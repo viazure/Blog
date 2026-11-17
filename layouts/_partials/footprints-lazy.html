@@ -1,0 +1,32 @@
+{{/* 足迹页：年份懒加载 + 深链 + 展开互斥。
+     分片路径：/data/footprints/index.json、/data/footprints/year-YYYY.json、year-unknown.json
+     （由 scripts/build_footprints.py 产出）。SSR 只出默认年份，其余年份切到才 fetch。
+
+     配置走 #fp-config，逻辑在 assets/js/footprints.js（脚本集中，便于 node 侧结构检查）。
+     SSR/JS 对照见 docs/ssr-js-fields.md：footprints-place-row.html ↔ renderRow，改字段须两边一起改。 */}}
+{{- $config := dict
+  "base" ("data/footprints/" | relURL)
+  "index" .index
+  "articles" .articles
+  "defaultChip" .default_chip
+  "text" (dict
+    "photo_open" (T "footprints.photo_open")
+    "photos_count" (T "footprints.photos_count")
+    "lit_prefix" (T "footprints.lit_prefix")
+    "unknown_note" (T "footprints.unknown_note")
+    "year_unknown" (T "footprints.year_unknown")
+    "invalid_year" (T "footprints.invalid_year")
+    "invalid_place" (T "footprints.invalid_place")
+    "place_years" (T "footprints.place_years")
+    "load_failed" (T "footprints.load_failed")
+    "retry" (T "footprints.retry")
+  )
+-}}
+<script type="application/json" id="fp-config">{{ $config | jsonify | safeJS }}</script>
+{{- $js := resources.Get "js/footprints.js" -}}
+{{- if hugo.IsProduction -}}
+  {{- $js = $js | minify | fingerprint }}
+<script src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}" defer></script>
+{{- else }}
+<script src="{{ $js.RelPermalink }}?v={{ $js.Content | md5 }}" defer></script>
+{{- end }}

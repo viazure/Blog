@@ -55,6 +55,11 @@ theme = "hugo-blog-awesome"
       url = "/posts/"
       weight = 10
     [[Languages.zh-cn.menu.main]]
+      pageRef="pages/footprints"
+      name = "足迹"
+      url = "/footprints/"
+      weight = 15
+    [[Languages.zh-cn.menu.main]]
       pageRef="pages/workouts"
       name = "运动"
       url = "/workouts/"

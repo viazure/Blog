@@ -6,7 +6,7 @@
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var el = ev.target;
     if (!el || el.tagName !== 'LABEL') return;
-    if (!el.matches('.tab-label, .chips label, .heat-chips label, .year-dd-list label')) return;
+    if (!el.matches('.tab-label, .chips label, .heat-chips label, .fp-chips label, .year-dd-list label')) return;
     ev.preventDefault();
     el.click();
     el.focus();

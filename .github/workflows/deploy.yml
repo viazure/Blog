@@ -106,13 +106,22 @@ jobs:
             public/data/footprints/year-unknown.json \
             public/media/index.html \
             public/music/index.html \
-            public/workouts/index.html
+            public/workouts/index.html \
+            public/footprints/index.html
           do
             if [ ! -s "$f" ]; then
               echo "missing or empty after hugo: $f" >&2
               exit 1
             fi
           done
+
+      # 足迹页与文末轻链的结构断言（只做 SSR 静态检查，不跑浏览器）。
+      - name: Check footprints page
+        run: node scripts/check_footprints_page.js public
+
+      # 手写片段必须在 hugo 产物里真的有对应 id；不在未构建的 lint 里重实现 slug。
+      - name: Check footprints fragments
+        run: python scripts/build_footprints.py --check-fragments public
 
       - name: Deploy Web
         uses: peaceiris/actions-gh-pages@v4

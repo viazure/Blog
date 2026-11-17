@@ -67,3 +67,40 @@
 
 - id: "errors.404_description"
   translation: "你好像来到了奇怪的地方，看看其他内容吧。"
+
+## FOOTPRINTS ##
+- id: "footprints.photo_open"
+  translation: "打开照片"
+
+- id: "footprints.photos_count"
+  translation: "{n} 张照片"
+
+- id: "footprints.lit_prefix"
+  translation: "本年去过"
+
+- id: "footprints.unknown_note"
+  translation: "这些地点的到访年份还不清楚。"
+
+- id: "footprints.year_unknown"
+  translation: "年份未定"
+
+- id: "footprints.invalid_year"
+  translation: "没有这一年的记录。"
+
+- id: "footprints.invalid_place"
+  translation: "没有找到这个地点。"
+
+- id: "footprints.place_years"
+  translation: "这个地点出现在："
+
+- id: "footprints.load_failed"
+  translation: "加载失败，请重试。"
+
+- id: "footprints.retry"
+  translation: "重试"
+
+- id: "footprints.related"
+  translation: "相关足迹"
+
+- id: "footprints.more_years"
+  translation: "更多年份"

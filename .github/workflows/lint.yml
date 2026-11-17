@@ -9,6 +9,13 @@ on:
       - "scripts/**"
       - "data/footprints/**"
       - "docs/footprints.md"
+      - "content/zh/pages/footprints.md"
+      - "layouts/page/footprints.html"
+      - "layouts/_partials/footprints-*.html"
+      - "assets/js/footprints.js"
+      - "assets/sass/_footprints*.scss"
+      - "assets/sass/page-footprints.scss"
+      - "i18n/zh-cn.yaml"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -23,6 +30,13 @@ on:
       - "scripts/**"
       - "data/footprints/**"
       - "docs/footprints.md"
+      - "content/zh/pages/footprints.md"
+      - "layouts/page/footprints.html"
+      - "layouts/_partials/footprints-*.html"
+      - "assets/js/footprints.js"
+      - "assets/sass/_footprints*.scss"
+      - "assets/sass/page-footprints.scss"
+      - "i18n/zh-cn.yaml"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -75,6 +89,53 @@ jobs:
 
       - name: Heart rate scrub regression
         run: node scripts/check_hr_scrub.js
+
+  footprints-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "latest"
+          extended: true
+
+      # 结构断言跑在 hugo 产物上：先出分片，再构建，不在 lint 里重实现 slug。
+      - name: Footprints shards
+        run: python scripts/build_footprints.py
+
+      # Hugo 0.170 dropped LibSass; toCSS needs Dart Sass on PATH.
+      - name: Setup Dart Sass
+        run: |
+          set -euo pipefail
+          version="1.108.2"
+          dest="${RUNNER_TEMP}/dart-sass"
+          curl -fsSL -o "${RUNNER_TEMP}/dart-sass.tgz" \
+            "https://github.com/sass/dart-sass/releases/download/${version}/dart-sass-${version}-linux-x64.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/dart-sass.tgz" -C "${RUNNER_TEMP}"
+          echo "${dest}" >> "${GITHUB_PATH}"
+          export PATH="${dest}:${PATH}"
+          sass --version
+
+      - name: Build site
+        run: hugo
+
+      - name: Footprints page structure
+        run: node scripts/check_footprints_page.js public
+
+      - name: Footprints fragments
+        run: python scripts/build_footprints.py --check-fragments public
 
   worker:
     runs-on: ubuntu-latest

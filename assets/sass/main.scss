@@ -15,6 +15,7 @@
 @import "dark";
 @import "listpage";
 @import "custom";
+@import "footprints-link";
 
 {{ with .Site.Params.goToTop }}
 @import "goToTop";

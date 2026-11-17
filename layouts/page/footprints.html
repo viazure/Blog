@@ -1,0 +1,110 @@
+{{ define "main" }}
+{{/* 足迹页：公开清单的静态分片由 scripts/build_footprints.py 产出。
+     SSR 只渲染默认年份（最近有记录年，没有年份时退到「年份未定」），其余年份由
+     footprints-lazy.html + assets/js/footprints.js 拉分片填充。
+     分片约定见 docs/lazy-shards.md，SSR↔JS 字段对照见 docs/ssr-js-fields.md。 */}}
+{{- $indexPath := "static/data/footprints/index.json" -}}
+{{- $hasIndex := os.FileExists $indexPath -}}
+{{- $index := dict -}}
+{{- if $hasIndex }}{{ $index = os.ReadFile $indexPath | transform.Unmarshal }}{{ end -}}
+{{- $years := $index.years | default (slice) -}}
+{{- $defaultYear := $index.default_year -}}
+{{- $unknownCount := 0 -}}
+{{- with $index.unknown }}{{ $unknownCount = .count }}{{ end -}}
+{{- $defaultChip := "" -}}
+{{- if $defaultYear }}{{ $defaultChip = printf "%v" $defaultYear }}{{ else if $unknownCount }}{{ $defaultChip = "unknown" }}{{ end -}}
+{{- $defaultShard := dict -}}
+{{- if $defaultYear -}}
+  {{- $path := printf "static/data/footprints/year-%v.json" $defaultYear -}}
+  {{- if os.FileExists $path }}{{ $defaultShard = os.ReadFile $path | transform.Unmarshal }}{{ end -}}
+{{- else if $unknownCount -}}
+  {{- $path := "static/data/footprints/year-unknown.json" -}}
+  {{- if os.FileExists $path }}{{ $defaultShard = os.ReadFile $path | transform.Unmarshal }}{{ end -}}
+{{- end -}}
+{{/* 文章内容路径 -> 永久链接。清单只存内容路径，模板侧解析一次，前端不重复拼。 */}}
+{{- $articleURLs := dict -}}
+{{- with hugo.Data.footprints -}}
+  {{- with index . "article-links" -}}
+    {{- range .links -}}
+      {{- $ref := .article_ref -}}
+      {{- if and $ref (not (index $articleURLs $ref)) -}}
+        {{- with site.GetPage (printf "/%s" $ref) -}}
+          {{- $articleURLs = merge $articleURLs (dict $ref .RelPermalink) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{/* 年份多时溢出到 year-dd 下拉；默认年份是最新一年，永远留在 chips 里。 */}}
+{{- $chipYears := $years -}}
+{{- $moreYears := slice -}}
+{{- if gt (len $years) 6 -}}
+  {{- $chipYears = first 6 $years -}}
+  {{- $moreYears = after 6 $years -}}
+{{- end -}}
+<div class="wrapper post data-page">
+    <main class="page-content" aria-label="Content">
+        <article>
+            <header class="header">
+                <h1 class="header-title">{{ .Title }}</h1>
+            </header>
+            <div class="page-content">
+                {{ if not $hasIndex }}
+                <p class="fp-hint">足迹数据还没有生成。先在仓库根目录运行 <code>python scripts/build_footprints.py</code>。</p>
+                {{ else }}
+                {{/* 类名用 fp- 前缀。radio 与 label 成对紧邻，选中态直接走 `input:checked + label`，
+                     不用按下标生成样式；键盘 Enter/Space 由 chip-keys.html 处理。 */}}
+                <section class="fp-year" aria-label="足迹年份">
+                    <div class="fp-yearbar">
+                        <nav class="fp-chips">
+                            {{ range $chipYears }}
+                            <input class="fp-radio" type="radio" name="fpyear" id="fp-year-{{ . }}" value="{{ . }}"{{ if eq (printf "%v" .) $defaultChip }} checked{{ end }} aria-hidden="true" tabindex="-1">
+                            <label for="fp-year-{{ . }}" tabindex="0">{{ . }}</label>
+                            {{ end }}
+                            {{ if $moreYears }}
+                            {{/* 溢出年份复用运动页 year-dd 下拉形态，不另做一套。未选溢出年份时标题写「更多年份」。 */}}
+                            <details class="year-dd fp-more" data-fp-more>
+                                <summary aria-haspopup="true"><span class="fp-more-label" data-fp-more-label>{{ T "footprints.more_years" }}</span></summary>
+                                <div class="year-dd-list">
+                                    {{ range $moreYears }}
+                                    <input class="fp-radio" type="radio" name="fpyear" id="fp-year-{{ . }}" value="{{ . }}"{{ if eq (printf "%v" .) $defaultChip }} checked{{ end }} aria-hidden="true" tabindex="-1">
+                                    <label for="fp-year-{{ . }}" tabindex="0">{{ . }}</label>
+                                    {{ end }}
+                                </div>
+                            </details>
+                            {{ end }}
+                            {{/* 「年份未定」始终是芯片栏里的一档，不藏进溢出下拉。 */}}
+                            {{ if $unknownCount }}
+                            <input class="fp-radio" type="radio" name="fpyear" id="fp-year-unknown" value="unknown"{{ if eq $defaultChip "unknown" }} checked{{ end }} aria-hidden="true" tabindex="-1">
+                            <label for="fp-year-unknown" tabindex="0">{{ T "footprints.year_unknown" }}</label>
+                            {{ end }}
+                        </nav>
+                    </div>
+                </section>
+
+                {{/* 安静名单行：只一行文字，不做徽章墙；地图失败或浅底看不清时也能读到。 */}}
+                {{ with $defaultShard.lit }}
+                <p class="fp-lit" data-fp-lit{{ if not .short }} hidden{{ end }}>{{ T "footprints.lit_prefix" }}：{{ delimit .short "、" }}</p>
+                {{ else }}
+                <p class="fp-lit" data-fp-lit hidden></p>
+                {{ end }}
+
+                <p class="fp-status" role="status" data-fp-status hidden></p>
+                <p class="fp-unknown-note" data-fp-unknown-note{{ if ne $defaultChip "unknown" }} hidden{{ end }}>{{ T "footprints.unknown_note" }}</p>
+
+                <section class="fp-list" data-fp-list>
+                    <ul class="fp-rows" data-fp-rows>
+                        {{ range $defaultShard.places }}
+                        {{ partial "footprints-place-row.html" (dict "row" . "articles" $articleURLs) }}
+                        {{ end }}
+                    </ul>
+                </section>
+
+                {{ partial "footprints-lazy.html" (dict "index" $index "articles" $articleURLs "default_chip" $defaultChip) }}
+                {{ end }}
+                {{ partial "chip-keys.html" . }}
+            </div>
+        </article>
+    </main>
+</div>
+{{ end }}

@@ -4,8 +4,8 @@
 `data/footprints/*.json`，不走 `viazure/life-data` 采集链；构建期由
 `python scripts/build_footprints.py` 校验后切出 `static/data/footprints/*.json` 分片。
 
-当前只落地阶段 A（数据与校验）。`/footprints/` 页面、地图与文末轻链在后续阶段，
-因此现在构建通过、没有该页面是正常的。
+当前已落地阶段 A（数据与校验）与阶段 B（页面与列表）。高德地图、区划浅底填色在阶段 C；
+B 阶段构建通过时 `/footprints/` 已可访问，但还没有地图。
 
 ## 1. 文件与实体
 
@@ -148,12 +148,20 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 | `static/data/footprints/year-YYYY.json` | 该年地点行（同年同地一行、按最近到访倒序）、`lit` |
 | `static/data/footprints/year-unknown.json` | 只有 `unknown` 到访的地点行与 `lit`；**总会生成** |
 
-- 行结构：`{id, name, region?, admin?, public_location, visits[], photos[], articles[]}`。
-  `visits[]` 是 `{id, when, note?}`，`photos[]` 是 `{id, asset, caption?, visit_id?, place_id?}`，
-  `articles[]` 是 `{article_ref, fragment}`。
+- 行结构：`{id, name, region?, admin?, public_location, visits[], photos[], articles[], visited_at}`。
+  `visits[]` 是 `{id, when, label, span?, note?}`，`photos[]` 是 `{id, asset, caption?, visit_id?, place_id?}`，
+  `articles[]` 是 `{article_ref, fragment, title?}`。
+- `label` 是**构建期格式化好**的到访日期（`2024年4月`、`2025年7月1日 09:30`），保留真实精度、不补
+  `-01`；`span` 只在跨日/跨月时出现。SSR 与前端共用这一份文字，不要在前端重写日期格式。
+- `visited_at` 是该行在这一年最近一次到访的 `label`，行首「次行」直接用它。
+- `articles[].title` 取文章 front matter 的 `title`，列表里用来替代泛称「文章」。
+- index 里每个地点带 `years`（倒序，出现过该地点的年份）与 `unknown: true`（有年份未定的到访）；
+  深链只给地点不给年份时，用它列出年份清单，不猜最近一年。
 - 跨年到访在相交的每个年份分片里都出现，但带同一个 `visit_id`，前端不做重复计数。
 - 无坐标地点 `public_location` 为 `null`，仍在该年列表里、仍计入 `lit`。
-- `lit` 是该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}]}`。
+- `lit` 是该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}], short: [...]}`。
+  `short` 是名单行用的短名（去掉「省」「自治区」等后缀、有省就不混国名），阶段 B 的
+  「本年去过：湖北、四川」直接取它。
 - `default_year` 是最近有记录的年份；没有任何有年份到访时为 `null`。
 - 每次写入前会清掉旧的 `year-*.json`，删年后不留残片。
 
@@ -176,14 +184,42 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 回归测试：`python scripts/test_footprints.py`（直接跑，不用 pytest），覆盖重复 ID、断外键、
 未知精度、可选 province、`article_ref` 规范、公开坐标不被泄露扫描误伤、拒绝 HEIC、年份未定分片。
 
-## 8. 日常改动
+## 8. 页面与文末轻链（阶段 B）
+
+- 页面：`content/zh/pages/footprints.md` + `layouts/page/footprints.html`。
+  SSR 只渲染默认年份（最近有记录年；一个年份都没有时退到「年份未定」），其余年份由
+  `layouts/_partials/footprints-lazy.html` + `assets/js/footprints.js` 切到才 fetch。
+- 年份控件是 chips（隐藏 radio + `label[for]`，选中态 `input:checked + label`），倒序；
+  超过 6 个年份时，多出的收进运动页同款 `year-dd` 下拉；「年份未定」单独一档。
+- 列表：同年同地一行，主为地名，次为该年最近到访日期（`visited_at`），辅为照片数与文题。
+  展开后是 `details`，缩略网格手机 2 列 / 桌面最多 3 列，格子下限 72px（**必须 >48px**，
+  否则现有灯箱的 `isContentImage` 会跳过）。缩略图是 `<img>` 且**不能**被 `<a>` 包住。
+- 空态：没有照片就不渲染 `.fp-shots`，没有文章就不渲染 `.fp-articles`，不写「暂无…」；
+  没有坐标的地点照常出现在列表里，也不提示「无坐标」。
+- 名单行：`.fp-lit` 一行文字（`lit.short`），不做徽章墙。
+- 深链：`/footprints/?year=2024&place=place_xxx`（只有到访时 `&visit=visit_xxx`）。
+  无效 `year`/`place` 在列表顶 `.fp-status[role=status]` 给提示，不静默跳走；
+  只给地点不给年份时，列出该地点出现过的年份，不猜最近一年。状态用 `history.replaceState`
+  回写（不污染后退栈），`popstate` 恢复。
+- 文末轻链：`layouts/_partials/footprints-link.html`，由 `layouts/single.html` 在正文后、
+  目录前调用。对当前文做一次线性匹配，命中才输出；未命中不输出任何节点（**不要空分隔线**）。
+- 样式：`assets/sass/_footprints.scss`（`fp-` 前缀，走 `page-footprints.scss`）与
+  `assets/sass/_footprints-link.scss`（正文页，只能用 `_variables.scss` 的主题变量，走 `main.scss`）。
+
+## 9. 日常改动
 
 ```
-python scripts/build_footprints.py   # 校验 + 写分片
-python scripts/test_footprints.py    # 回归测试
-hugo server                          # 预览
+python scripts/build_footprints.py       # 校验 + 写分片
+python scripts/test_footprints.py        # 回归测试
+hugo                                     # 构建
+node scripts/check_footprints_page.js public              # SSR 结构与灯箱钩子
+python scripts/build_footprints.py --check-fragments public   # 手写锚点
+hugo server                              # 预览
 ```
 
-新增地点/照片/文章链接时先改 `data/footprints/*.json`，再跑上面两条。要新增国家或省级代码，
+新增地点/照片/文章链接时先改 `data/footprints/*.json`，再跑上面几条。要新增国家或省级代码，
 先补 `admin-codes.json` 一行，否则构建失败。分片 URL、字段对照另见
 [lazy-shards.md](./lazy-shards.md) 与 [ssr-js-fields.md](./ssr-js-fields.md)。
+
+`--check-fragments` 必须在 `hugo` 之后跑：它直接读 `public/` 里的 `id="..."` 核对手写片段，
+不在未构建的 lint 里重实现 Hugo 的 slug（`### 龙泉山🚶` → `龙泉山` 这类规则）。

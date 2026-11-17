@@ -102,6 +102,7 @@ class Dataset:
     photo_place: dict = field(default_factory=dict)  # photo_id -> place_id
     visit_years: dict = field(default_factory=dict)  # visit_id -> frozenset[int]
     visit_keys: dict = field(default_factory=dict)  # visit_id -> 排序键（无年份时缺省）
+    article_titles: dict = field(default_factory=dict)  # article_ref -> 文章标题
 
     @property
     def updated(self) -> str:
@@ -591,6 +592,8 @@ def load_dataset(repo_root: Path) -> Dataset:
                 if owner and owner not in place_ids:
                     errors.append(f"{ctx}.{key}：{value!r} 属于 {owner!r}，不在 place_ids 内")
         ds.links.append(item)
+        if ref:
+            ds.article_titles[ref] = _front_matter_title(content_dir / f"{ref}.md")
 
     # ---- 泄露与仓库检查
     for name in ("meta.json", "places.json", "visits.json", "photos.json", "article-links.json"):
@@ -614,6 +617,67 @@ def load_dataset(repo_root: Path) -> Dataset:
 # ---------------------------------------------------------------- 分片生成
 
 
+# 名单行用的短名：去掉行政区后缀，得到「湖北」「广西」「香港」这类读起来不臃肿的名字。
+# 顺序要紧：先长后缀（维吾尔自治区）再短后缀（自治区），否则会切错。
+SHORT_SUFFIXES = ("维吾尔自治区", "回族自治区", "壮族自治区", "特别行政区", "自治区", "省", "市")
+
+
+def _short_name(name: str) -> str:
+    for suffix in SHORT_SUFFIXES:
+        if name.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _when_label(when: dict) -> str:
+    """到访日期标签，保留真实精度：只到月就写「2024年4月」，不补 1 日。
+
+    与 SSR 模板、前端 renderRow 共用同一套文字，三处不要各写一份。
+    """
+    precision = when.get("precision")
+    start = when.get("start")
+    if precision == "unknown" or not start:
+        return "年份未定"
+    if precision == "year":
+        return f"{start}年"
+    if precision == "month":
+        return f"{start[0:4]}年{int(start[5:7])}月"
+    if precision == "day":
+        return f"{start[0:4]}年{int(start[5:7])}月{int(start[8:10])}日"
+    return f"{start[0:4]}年{int(start[5:7])}月{int(start[8:10])}日 {start[11:16]}"
+
+
+def _when_span(when: dict) -> str:
+    """跨日/跨月的到访给出区间文字；没有 end 或与 start 相同则返回空串。"""
+    precision = when.get("precision")
+    start = when.get("start")
+    end = when.get("end")
+    if not start or not end or end == start:
+        return ""
+    start_label = _when_label(when)
+    if precision == "day" and start[:7] == end[:7]:
+        return f"{start_label}–{int(end[8:10])}日"
+    if precision == "month" and start[:4] == end[:4]:
+        return f"{start_label}–{int(end[5:7])}月"
+    return f"{start_label}–{_when_label({**when, 'start': end})}"
+
+
+def _front_matter_title(path: Path) -> str:
+    """取文章标题用于文末轻链/行内文章链，避免列表里泛称「文章」。"""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    block = text[3:end] if end > 0 else ""
+    for line in block.splitlines():
+        if line.startswith("title:"):
+            return line[len("title:") :].strip().strip('"').strip("'")
+    return ""
+
+
 def _photo_in_year(ds: Dataset, photo: dict, year: int | None) -> bool:
     visit_id = photo.get("visit_id")
     if not visit_id:
@@ -627,7 +691,11 @@ def _photo_in_year(ds: Dataset, photo: dict, year: int | None) -> bool:
 
 def _visit_entry(ds: Dataset, visit_id: str) -> dict:
     visit = ds.visit_by_id[visit_id]
-    entry = {"id": visit_id, "when": visit["when"]}
+    when = visit["when"]
+    entry = {"id": visit_id, "when": when, "label": _when_label(when)}
+    span = _when_span(when)
+    if span:
+        entry["span"] = span
     if visit.get("note"):
         entry["note"] = visit["note"]
     return entry
@@ -645,6 +713,8 @@ def _row(ds: Dataset, place_id: str, visit_ids: list[str], year: int | None) -> 
         row["admin"] = place["admin"]
     row["public_location"] = place.get("public_location")
     row["visits"] = [_visit_entry(ds, vid) for vid in ordered]
+    # 该地点在这一年最近一次到访的日期标签；行首「次行」直接用它，不另算。
+    row["visited_at"] = row["visits"][0]["label"] if row["visits"] else ""
     row["photos"] = []
     for photo in ds.photos:
         if ds.photo_place.get(photo["id"]) != place_id:
@@ -659,11 +729,15 @@ def _row(ds: Dataset, place_id: str, visit_ids: list[str], year: int | None) -> 
         if photo.get("place_id"):
             entry["place_id"] = photo["place_id"]
         row["photos"].append(entry)
-    articles = [
-        {"article_ref": link["article_ref"], "fragment": link["fragment"]}
-        for link in ds.links
-        if place_id in (link.get("place_ids") or [])
-    ]
+    articles = []
+    for link in ds.links:
+        if place_id not in (link.get("place_ids") or []):
+            continue
+        entry = {"article_ref": link["article_ref"], "fragment": link["fragment"]}
+        title = ds.article_titles.get(link["article_ref"], "")
+        if title:
+            entry["title"] = title
+        articles.append(entry)
     row["articles"] = sorted(articles, key=lambda a: (a["article_ref"], a["fragment"]))
     return row
 
@@ -678,16 +752,16 @@ def _lit(ds: Dataset, rows: list[dict]) -> dict:
         province = admin.get("province")
         if province:
             codes["province"].add(province)
-    return {
-        "countries": [
-            {"code": code, "name": ds.countries.get(code, code)}
-            for code in sorted(codes["country"])
-        ],
-        "provinces": [
-            {"code": code, "name": (ds.provinces.get(code) or {}).get("name", code)}
-            for code in sorted(codes["province"])
-        ],
-    }
+    countries = [
+        {"code": code, "name": ds.countries.get(code, code)} for code in sorted(codes["country"])
+    ]
+    provinces = [
+        {"code": code, "name": (ds.provinces.get(code) or {}).get("name", code)}
+        for code in sorted(codes["province"])
+    ]
+    # 名单行「本年去过：湖北、四川」：有省级就用省名，只有国家才退回国名，不混排。
+    short = [_short_name(item["name"]) for item in (provinces or countries)]
+    return {"countries": countries, "provinces": provinces, "short": short}
 
 
 def _shard(ds: Dataset, year: int | None, place_visits: dict[str, list[str]]) -> dict:
@@ -721,12 +795,23 @@ def build_shards(ds: Dataset) -> dict:
         "default_year": max(per_year) if per_year else None,
         "places": [],
     }
+    # 每个地点出现过的年份（倒序），用于「只有地点没有年份」的深链：给年份清单，不猜最近一年。
+    place_years: dict[str, list[int]] = {}
+    for year, place_visits in per_year.items():
+        for place_id in place_visits:
+            place_years.setdefault(place_id, []).append(year)
+    unknown_places = set(unknown)
     for place in ds.places:
         entry = {"id": place["id"], "name": place["name"]}
         if place.get("region"):
             entry["region"] = place["region"]
         if place.get("admin"):
             entry["admin"] = place["admin"]
+        years = sorted(place_years.get(place["id"], []), reverse=True)
+        if years:
+            entry["years"] = years
+        if place["id"] in unknown_places:
+            entry["unknown"] = True
         index["places"].append(entry)
     unknown_visits = sum(len(ids) for ids in unknown.values())
     if unknown_visits:
@@ -757,6 +842,40 @@ def write_shards(shards: dict, out_dir: Path) -> list[Path]:
     return written
 
 
+def check_fragments(repo_root: Path, public_dir: Path) -> list[str]:
+    """在 hugo 之后核对 article-links 的手写锚点。
+
+    只认清单里写的片段：Hugo 会把标点与 emoji 去掉（`### 龙泉山🚶` → `龙泉山`），
+    重实现那套 slug 必然跑偏，所以直接读构建产物里的 id。
+    """
+    errors: list[str] = []
+    links_path = repo_root / "data" / "footprints" / "article-links.json"
+    if not links_path.is_file():
+        return errors
+    try:
+        links = json.loads(links_path.read_text(encoding="utf-8")).get("links") or []
+    except json.JSONDecodeError as exc:
+        return [f"article-links.json：JSON 解析失败（{exc}）"]
+    checked: dict[str, str | None] = {}
+    for link in links:
+        ref = link.get("article_ref")
+        fragment = link.get("fragment")
+        if not ref or not fragment:
+            continue
+        if ref not in checked:
+            page = public_dir / ref / "index.html"
+            checked[ref] = page.read_text(encoding="utf-8") if page.is_file() else None
+        html = checked[ref]
+        if html is None:
+            errors.append(f"{ref}：hugo 产物里没有 public/{ref}/index.html")
+            continue
+        if f'id="{fragment}"' not in html:
+            errors.append(
+                f"{ref}：正文里找不到锚点 #{fragment}（片段要手写，且与 Hugo 生成的 id 一致）"
+            )
+    return errors
+
+
 def run(repo_root: Path = ROOT, out_dir: Path | None = None) -> dict:
     """校验 + 写分片。校验不过抛 FootprintsError，不写半成品。"""
     ds = load_dataset(repo_root)
@@ -767,6 +886,21 @@ def run(repo_root: Path = ROOT, out_dir: Path | None = None) -> dict:
 
 
 def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] == "--check-fragments":
+        # 放在 hugo 之后：对 public/ 核锚点，不在未构建的 lint 里重实现 slug。
+        public_dir = Path(args[1]) if len(args) > 1 else ROOT / "public"
+        try:
+            errors = check_fragments(ROOT, public_dir)
+        except OSError as exc:
+            print(f"读取 hugo 产物失败：{exc}", file=sys.stderr)
+            raise SystemExit(1) from None
+        if errors:
+            for message in errors:
+                print(message, file=sys.stderr)
+            raise SystemExit(1)
+        print(f"footprints fragments: 锚点全部存在（{public_dir}）")
+        return
     try:
         shards = run()
     except FootprintsError as exc:

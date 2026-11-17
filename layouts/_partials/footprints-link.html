@@ -1,0 +1,65 @@
+{{/* 文末「相关足迹」轻链：正文之后、目录之前的一块（见 layouts/single.html）。
+     对当前文做一次线性匹配（article-links 量小，够用），命中才渲染；
+     未命中不输出任何节点，包括不要空分隔线。不按 categories/tags 猜。
+
+     年份取该链接 visit_ids 里属于该地点的最近一次到访；年份未定或没有 visit_ids 时
+     不硬写年份，链接也不带 year 参数（足迹页会给该地点的年份清单）。 */}}
+{{- $ref := "" -}}
+{{- with .File -}}
+  {{- /* .File.Path 形如 posts/life/2024-journey.md，正好是清单里 article_ref 的形态；
+       Windows 上它用反斜杠，先统一成正斜杠再比。 */ -}}
+  {{- $ref = replace .Path "\\" "/" | strings.TrimSuffix ".md" -}}
+{{- end -}}
+{{- $links := slice -}}
+{{- $placeNames := dict -}}
+{{- $visitMeta := dict -}}
+{{- with hugo.Data.footprints -}}
+  {{- with index . "article-links" -}}
+    {{- range .links -}}
+      {{- if and $ref (eq .article_ref $ref) }}{{ $links = $links | append . }}{{ end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with .places -}}
+    {{- range .places }}{{ $placeNames = merge $placeNames (dict .id .name) }}{{ end -}}
+  {{- end -}}
+  {{- with .visits -}}
+    {{- range .visits -}}
+      {{- $year := "" -}}
+      {{- if ne .when.precision "unknown" }}{{ $year = substr .when.start 0 4 }}{{ end -}}
+      {{- $visitMeta = merge $visitMeta (dict .id (dict "place" .place_id "year" $year)) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $rows := slice -}}
+{{- $seen := slice -}}
+{{- range $links -}}
+  {{- $visitIDs := .visit_ids | default (slice) -}}
+  {{- $placeIDs := .place_ids | default (slice) -}}
+  {{- range $placeID := $placeIDs -}}
+    {{- $name := index $placeNames $placeID -}}
+    {{- if $name -}}
+      {{- $year := "" -}}
+      {{- range $visitID := $visitIDs -}}
+        {{- $meta := index $visitMeta $visitID -}}
+        {{- if and $meta (eq $meta.place $placeID) -}}
+          {{- if gt $meta.year $year }}{{ $year = $meta.year }}{{ end -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $key := printf "%s|%s" $placeID $year -}}
+      {{- if not (in $seen $key) -}}
+        {{- $seen = $seen | append $key -}}
+        {{- $rows = $rows | append (dict "place" $placeID "name" $name "year" $year) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $rows -}}
+<nav class="fp-related" aria-label="{{ T "footprints.related" }}">
+    <h2 class="fp-related-title">{{ T "footprints.related" }}</h2>
+    <ul>
+        {{- range $rows }}
+        <li><a href="/footprints/?{{ with .year }}year={{ . }}&amp;{{ end }}place={{ .place }}">{{ with .year }}{{ . }} · {{ end }}{{ .name }}</a></li>
+        {{- end }}
+    </ul>
+</nav>
+{{- end -}}

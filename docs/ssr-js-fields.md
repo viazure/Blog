@@ -50,10 +50,11 @@
 
 见 [lazy-shards.md](./lazy-shards.md)。
 
-## 足迹 · 分片 → 地点行（页面为阶段 B，模板尚未落地）
+## 足迹 · `footprints-place-row.html` ↔ `footprints.js` `renderRow`
 
-索引 `index.json`：`years`（倒序）、`default_year`、`places[]`（`id`/`name`/`region?`/`admin?`）、
-可选 `unknown.count`。
+索引 `index.json`：`years`（倒序）、`default_year`、`places[]`（`id`/`name`/`region?`/`admin?`/`years?`/`unknown?`）、
+可选 `unknown.count`。`places[].years` 是该地点出现过的年份（倒序），`unknown: true` 表示有年份未定的到访；
+深链只给地点不给年份时靠它列年份清单。
 
 年份分片 `year-{YYYY}.json` 与 `year-unknown.json` 的 `places[]` 每行：
 
@@ -61,9 +62,20 @@
 |------|------|
 | `id` / `name` / `region?` / `admin?` | 与 `Place` 同形；`admin` 为 `{country, province?}` |
 | `public_location` | `{lat, lng, crs: "WGS84", granularity}` 或 `null`；无坐标不打点、不提示 |
-| `visits[]` | `{id, when, note?}`；`when.precision` 原值保留（`year`/`month`/`day`/`minute`/`unknown`），展示时不补 `-01` |
+| `visits[]` | `{id, when, label, span?, note?}`；`label` 是构建期格式化好的日期（`2024年4月`），`when.precision` 保留原值，展示时不补 `-01` |
+| `visited_at` | 该行当年最近一次到访的 `label`，行首次行直接用 |
 | `photos[]` | `{id, asset, caption?, visit_id?, place_id?}` |
-| `articles[]` | `{article_ref, fragment}` |
-| `lit`（分片级） | 该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}]}` |
+| `articles[]` | `{article_ref, fragment, title?}`；`title` 用于替代泛称「文章」 |
+| `lit`（分片级） | 该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}], short: [...]}` |
 
-契约、精度与隐私分层见 [footprints.md](./footprints.md)，此处只登记字段，不另写一套。
+SSR 与 JS 的对应关系：
+
+| 表面 | SSR | JS |
+|------|-----|----|
+| 地点行 | `footprints-place-row.html` | `renderRow` |
+| 名单行 | `.fp-lit`（SSR 出默认年份的 `lit.short`） | `renderLit` |
+| 无效深链提示 | `.fp-status[role=status]` | `setStatus` |
+| 年份 chips | `footprints.html` 的 `input[name=fpyear]` + `label` | `showChip` / `setChecked` |
+
+改字段或 markup 须两边一起改；`node scripts/check_footprints_page.js public` 只断言 SSR 侧结构，
+不覆盖前端渲染。契约、精度与隐私分层见 [footprints.md](./footprints.md)。

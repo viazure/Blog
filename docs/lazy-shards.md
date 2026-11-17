@@ -12,7 +12,7 @@
 | Last.fm 周期 | `/data/media/lastfm/period-{id}.json` | `7day` `1month` `3month` `6month` `12month` `overall` |
 | NeoDB meta | `/data/media/neodb/meta.json` | categories |
 | NeoDB 分类 | `/data/media/neodb/cat-{id}.json` | `book` `movie` `tv` `game` `podcast`（**不含** `performance`） |
-| 足迹索引 | `/data/footprints/index.json` | `build_footprints.py`：`years` / `default_year` / `places` / `unknown` |
+| 足迹索引 | `/data/footprints/index.json` | `build_footprints.py`：`years` / `default_year` / `places`（带 `years`、`unknown`）/ `unknown` |
 | 足迹年份 | `/data/footprints/year-{YYYY}.json` | 该年地点行 + `lit` |
 | 足迹年份未定 | `/data/footprints/year-unknown.json` | `unknown` 精度的到访；**总生成**，不并进任何年份 |
 

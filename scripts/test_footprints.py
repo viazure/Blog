@@ -589,6 +589,89 @@ class FootprintsTest(unittest.TestCase):
         self.assertIsNone(shards["index"]["default_year"])
         self.assertEqual(shards["unknown"]["places"], [])
 
+    # ------------------------------------------------ 页面展示字段（阶段 B）
+
+    def test_visit_label_keeps_real_precision(self):
+        # 只到月就写「2024年4月」，不补 -01；精确到时刻才带时间。
+        def mutate(obj):
+            obj["visits"].append(
+                {
+                    "id": "visit_demo_month",
+                    "place_id": "place_demo_park",
+                    "when": {"precision": "month", "start": "2024-04"},
+                }
+            )
+            obj["visits"].append(
+                {
+                    "id": "visit_demo_minute",
+                    "place_id": "place_demo_park",
+                    "when": {"precision": "minute", "start": "2024-05-06T07:08"},
+                }
+            )
+
+        edit_json(self.repo, "visits.json", mutate)
+        shard = build_shards(self.load())["years"][2024]
+        labels = {}
+        for row in shard["places"]:
+            for visit in row["visits"]:
+                labels[visit["id"]] = visit["label"]
+        self.assertEqual(labels["visit_demo_day"], "2024年4月6日")
+        self.assertEqual(labels["visit_demo_month"], "2024年4月")
+        self.assertEqual(labels["visit_demo_minute"], "2024年5月6日 07:08")
+
+    def test_unknown_visit_label_is_not_a_guessed_year(self):
+        shard = build_shards(self.load())["unknown"]
+        label = shard["places"][0]["visits"][0]["label"]
+        self.assertEqual(label, "年份未定")
+        self.assertNotIn("2024", label)
+
+    def test_cross_day_visit_gets_span(self):
+        shard = build_shards(self.load())["years"][2024]
+        row = [r for r in shard["places"] if r["id"] == "place_demo_park"][0]
+        self.assertEqual(row["visits"][0]["span"], "2024年4月6日–8日")
+
+    def test_row_carries_latest_visit_label(self):
+        # 行首「次行」用 visited_at，等于该年最近一次到访的 label。
+        shard = build_shards(self.load())["years"][2024]
+        for row in shard["places"]:
+            self.assertEqual(row["visited_at"], row["visits"][0]["label"], row["id"])
+
+    def test_article_title_is_published_for_rows(self):
+        shard = build_shards(self.load())["years"][2024]
+        row = [r for r in shard["places"] if r["id"] == "place_demo_park"][0]
+        self.assertEqual(row["articles"][0]["title"], "示例文章")
+
+    def test_lit_short_names_drop_admin_suffix(self):
+        lit = build_shards(self.load())["years"][2024]["lit"]
+        self.assertEqual(lit["short"], ["湖北"])
+
+    def test_index_lists_years_per_place(self):
+        shards = build_shards(self.load())
+        places = {p["id"]: p for p in shards["index"]["places"]}
+        self.assertEqual(places["place_demo_park"]["years"], [2024])
+        self.assertTrue(places["place_demo_park"].get("unknown"))
+        self.assertNotIn("years", places["place_demo_town"])
+
+    def test_check_fragments_accepts_handwritten_anchor(self):
+        from build_footprints import check_fragments
+
+        public = self.base / "public"
+        page = public / "posts" / "life" / "demo" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text('<h2 id="示例小节">示例小节</h2>', encoding="utf-8")
+        self.assertEqual(check_fragments(self.repo, public), [])
+
+    def test_check_fragments_reports_missing_anchor(self):
+        from build_footprints import check_fragments
+
+        public = self.base / "public"
+        page = public / "posts" / "life" / "demo" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text('<h2 id="别的小节">别的小节</h2>', encoding="utf-8")
+        errors = check_fragments(self.repo, public)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("示例小节", errors[0])
+
 
 class RealRepoTest(unittest.TestCase):
     """仓库自带的示例清单必须能生成全部约定分片。"""
