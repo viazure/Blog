@@ -44,6 +44,7 @@ jobs:
           python scripts/build_lastfm.py
           python scripts/build_neodb.py
           python scripts/build_workouts.py
+          python scripts/build_footprints.py
 
       - name: Check data artifacts
         run: |
@@ -52,10 +53,18 @@ jobs:
             data/lastfm.json \
             data/neodb.json \
             data/workouts.json \
+            data/footprints/meta.json \
+            data/footprints/places.json \
+            data/footprints/visits.json \
+            data/footprints/photos.json \
+            data/footprints/article-links.json \
+            data/footprints/admin-codes.json \
             static/trails.json \
             static/data/workouts/index.json \
             static/data/media/lastfm/meta.json \
-            static/data/media/neodb/meta.json
+            static/data/media/neodb/meta.json \
+            static/data/footprints/index.json \
+            static/data/footprints/year-unknown.json
           do
             if [ ! -s "$f" ]; then
               echo "missing or empty: $f" >&2
@@ -93,6 +102,8 @@ jobs:
             public/data/workouts/index.json \
             public/data/media/lastfm/meta.json \
             public/data/media/neodb/meta.json \
+            public/data/footprints/index.json \
+            public/data/footprints/year-unknown.json \
             public/media/index.html \
             public/music/index.html \
             public/workouts/index.html

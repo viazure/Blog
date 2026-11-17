@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "crs": "WGS84",
+  "places": [
+    {
+      "id": "place_example_park",
+      "name": "示例公园",
+      "region": "示例市示例区",
+      "admin": { "country": "CN", "province": "CN-42" },
+      "public_location": {
+        "lat": 1.0,
+        "lng": 1.0,
+        "crs": "WGS84",
+        "granularity": "district"
+      }
+    },
+    {
+      "id": "place_example_lake",
+      "name": "示例湖畔",
+      "region": "示例县",
+      "admin": { "country": "CN", "province": "CN-51" },
+      "public_location": null
+    },
+    {
+      "id": "place_example_town",
+      "name": "示例小镇",
+      "region": "示例地区",
+      "admin": { "country": "JP" },
+      "public_location": {
+        "lat": 2.0,
+        "lng": 2.0,
+        "crs": "WGS84",
+        "granularity": "city"
+      }
+    }
+  ]
+}

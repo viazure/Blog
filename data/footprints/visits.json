@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "visits": [
+    {
+      "id": "visit_example_park_day",
+      "place_id": "place_example_park",
+      "when": {
+        "precision": "day",
+        "start": "2024-04-06",
+        "end": "2024-04-08",
+        "tz": "+08:00"
+      },
+      "note": "示例备注：只精确到日。"
+    },
+    {
+      "id": "visit_example_park_minute",
+      "place_id": "place_example_park",
+      "when": {
+        "precision": "minute",
+        "start": "2025-07-01T09:30",
+        "tz": "Asia/Shanghai"
+      }
+    },
+    {
+      "id": "visit_example_lake_month",
+      "place_id": "place_example_lake",
+      "when": { "precision": "month", "start": "2025-09" }
+    },
+    {
+      "id": "visit_example_lake_unknown",
+      "place_id": "place_example_lake",
+      "when": { "precision": "unknown" },
+      "note": "示例备注：只在旧相册里见过，年份不清楚。"
+    },
+    {
+      "id": "visit_example_town_year",
+      "place_id": "place_example_town",
+      "when": { "precision": "year", "start": "2023" }
+    },
+    {
+      "id": "visit_example_town_cross_year",
+      "place_id": "place_example_town",
+      "when": { "precision": "month", "start": "2024-11", "end": "2025-02" }
+    }
+  ]
+}

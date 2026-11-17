@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "sample_note": "阶段 A 示例：article_ref 指向真实文章只为让校验有东西可查，片段与示例地点无关，录入真实足迹时一并替换。",
+  "links": [
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "武当山",
+      "place_ids": ["place_example_park"],
+      "visit_ids": ["visit_example_park_day"],
+      "photo_ids": ["photo_example_park_day"]
+    }
+  ]
+}

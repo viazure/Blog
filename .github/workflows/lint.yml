@@ -7,6 +7,8 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
+      - "data/footprints/**"
+      - "docs/footprints.md"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -19,6 +21,8 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
+      - "data/footprints/**"
+      - "docs/footprints.md"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -50,6 +54,9 @@ jobs:
 
       - name: LTHR zone tests
         run: python scripts/test_lthr_zones.py
+
+      - name: Footprints data tests
+        run: python scripts/test_footprints.py
 
   tip-guard:
     runs-on: ubuntu-latest

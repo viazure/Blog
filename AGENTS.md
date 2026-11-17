@@ -35,3 +35,5 @@ python scripts/build_workouts.py
 ```
 
 会写出 `data/*.json`、`static/trails.json` 和 `static/data/` 分片，再执行 `hugo server`。源数据缺失或解析不到活动时，脚本以非零状态退出。
+
+足迹页相反：`data/footprints/*.json` 是手维护的公开清单，不走 life-data，改完跑 `python scripts/build_footprints.py`（细则见 [docs/footprints.md](docs/footprints.md)）。

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "photos": [
+    {
+      "id": "photo_example_park_day",
+      "asset": "https://webpimg.viazure.cc/footprints/sample-park-day.webp",
+      "caption": "示例照片：公园",
+      "visit_id": "visit_example_park_day"
+    },
+    {
+      "id": "photo_example_park_minute",
+      "asset": "https://webpimg.viazure.cc/footprints/sample-park-minute.jpg",
+      "visit_id": "visit_example_park_minute",
+      "place_id": "place_example_park"
+    },
+    {
+      "id": "photo_example_lake",
+      "asset": "https://webpimg.viazure.cc/footprints/sample-lake.webp",
+      "caption": "示例照片：湖畔",
+      "place_id": "place_example_lake"
+    },
+    {
+      "id": "photo_example_town",
+      "asset": "https://webpimg.viazure.cc/footprints/sample-town.avif",
+      "visit_id": "visit_example_town_cross_year"
+    }
+  ]
+}

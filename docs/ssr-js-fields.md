@@ -49,3 +49,21 @@
 ## 分片约定
 
 见 [lazy-shards.md](./lazy-shards.md)。
+
+## 足迹 · 分片 → 地点行（页面为阶段 B，模板尚未落地）
+
+索引 `index.json`：`years`（倒序）、`default_year`、`places[]`（`id`/`name`/`region?`/`admin?`）、
+可选 `unknown.count`。
+
+年份分片 `year-{YYYY}.json` 与 `year-unknown.json` 的 `places[]` 每行：
+
+| 字段 | 说明 |
+|------|------|
+| `id` / `name` / `region?` / `admin?` | 与 `Place` 同形；`admin` 为 `{country, province?}` |
+| `public_location` | `{lat, lng, crs: "WGS84", granularity}` 或 `null`；无坐标不打点、不提示 |
+| `visits[]` | `{id, when, note?}`；`when.precision` 原值保留（`year`/`month`/`day`/`minute`/`unknown`），展示时不补 `-01` |
+| `photos[]` | `{id, asset, caption?, visit_id?, place_id?}` |
+| `articles[]` | `{article_ref, fragment}` |
+| `lit`（分片级） | 该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}]}` |
+
+契约、精度与隐私分层见 [footprints.md](./footprints.md)，此处只登记字段，不另写一套。
