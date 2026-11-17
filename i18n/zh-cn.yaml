@@ -123,5 +123,8 @@
 - id: "footprints.map_drag_off"
   translation: "锁定地图"
 
+- id: "footprints.map_close"
+  translation: "关闭地图气泡"
+
 - id: "footprints.map_empty"
   translation: "这一年没有可上图的地点。"

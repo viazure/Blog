@@ -169,6 +169,12 @@
   border-radius: 12px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.035);
+  /* 区划浅底的填充/描边由这里下发（含透明度），脚本不另写色值；深色见下方 mixin。 */
+  --fp-map-fill: #{rgba($text-link-blue, 0.11)};
+  --fp-map-stroke: #{rgba($text-link-blue, 0.31)};
+  /* 点位图钉的主色与描边，脚本用它们拼 SVG（腾讯）与给 Mapbox 标注上色。 */
+  --fp-map-pin: #{$text-link-blue};
+  --fp-map-pin-ring: #{$white};
 }
 
 .fp-map-canvas {
@@ -227,7 +233,7 @@
   background: transparent;
 }
 
-/* 触摸端的拖动开关：地图内右下角的小 pill，避开高德署名，高度 ≥44px。
+/* 触摸端的拖动开关：地图内右下角的小 pill，避开腾讯/Mapbox 的署名区，高度 ≥44px。
    桌面不出现（滚轮不劫持页面，鼠标本来就能拖）。
    选择器故意比主题的 `.page-content button` 更具体，否则高度会被压回 20 多 px。 */
 .page-content .fp-map .fp-map-grip {
@@ -265,9 +271,40 @@
 }
 
 .fp-bubble {
+  position: relative;
   min-width: 8rem;
-  padding: 0.5rem 0.65rem 0.55rem;
+  padding: 0.5rem 1.5rem 0.55rem 0.65rem;
+  border-radius: 6px;
+  /* 两家的气泡壳不一样：腾讯走自定义窗体、Mapbox 去掉自带壳，所以这里自带底与圆角。 */
+  background: $white;
   font-size: 0.82rem;
+}
+
+/* 关闭按钮：两家共用同一个（腾讯用 enableCustom、Mapbox 关掉自带按钮）。 */
+.fp-bubble-close {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.2rem;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $gray;
+  font: inherit;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: $text-base-color;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -8px;
+  }
 }
 
 .fp-bubble-title {
@@ -285,6 +322,52 @@
   color: $text-link-blue;
   font: inherit;
   font-size: 0.78rem;
+  cursor: pointer;
+}
+
+/* Mapbox 备用底图的自绘标注：用与腾讯同一张 SVG 图钉（脚本按 CSS 变量拼 data URI），
+   背景图铺满 22×28 的按钮，点按区向四周扩到 44×44 但不影响视觉。 */
+.fp-map .fp-pin {
+  position: relative;
+  width: 22px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 22px 28px;
+  cursor: pointer;
+
+  /* 点按区向四周扩到 44×44，但不出现在视觉上。 */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -8px -11px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    filter: brightness(1.12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fp-map-pin);
+    outline-offset: 6px;
+  }
+}
+
+/* Mapbox 的气泡壳：内容已经是 .fp-bubble（自带底与圆角），这里只去掉它自带的
+   内边距与阴影，保留官方箭头。腾讯走自定义窗体，不会命中这些类。 */
+.fp-map .mapboxgl-popup-content {
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Mapbox 的标注是自绘 DOM：让它看起来像可点的东西。 */
+.fp-map .mapboxgl-marker {
   cursor: pointer;
 }
 
@@ -550,6 +633,11 @@
 
   .fp-map {
     background: $rule-dark;
+    /* 深色下浅底略提亮，透明度按 docs §9.5 的暗色区间。 */
+    --fp-map-fill: #{rgba($dark-text-link-blue, 0.19)};
+    --fp-map-stroke: #{rgba($dark-text-link-blue, 0.42)};
+    --fp-map-pin: #{$dark-text-link-blue};
+    --fp-map-pin-ring: #{$surface-dark};
   }
 
   .fp-map[data-fp-map-state="failed"] {
@@ -592,6 +680,23 @@
   .fp-bubble-action {
     border-color: rgba(255, 255, 255, 0.16);
     color: $dark-text-link-blue;
+  }
+
+  /* Mapbox 气泡的壳也要跟着深色走，否则箭头还是白的。 */
+  .fp-map .mapboxgl-popup-tip {
+    border-top-color: $surface-dark;
+    border-bottom-color: $surface-dark;
+    border-left-color: $surface-dark;
+    border-right-color: $surface-dark;
+  }
+
+  .fp-bubble-close {
+    color: $dark-gray;
+
+    &:hover,
+    &:focus-visible {
+      color: $dark-text;
+    }
   }
 
   .fp-fail button {

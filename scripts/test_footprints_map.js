@@ -3,12 +3,13 @@
  * 足迹地图适配层的静态断言（不是浏览器测试）。
  *
  * 它守的是几条容易在后续改动里被破坏的约定：
- *   1) 坐标只在 gcj02.js 里转，适配层不自己算偏移
- *   2) 不调用 PlaceSearch / Geocoder（搜索额度只有 5000 次/月）
- *   3) scrollWheel 恒为 false；触摸端默认 dragEnable=false，靠 pill 开
- *   4) 深色用 amap://styles/dark，html.dark 与系统暗色都切，切主题只改 style
+ *   1) 坐标只在 gcj02.js 里转，且只有腾讯路径转（Mapbox 用 WGS84 原值）
+ *   2) 不调用 PlaceSearch / Geocoder，也不加载腾讯 service 库
+ *   3) 滚动不劫持页面；触摸端默认锁拖动，靠 pill 开
+ *   4) 深色：腾讯 DARK / Mapbox dark，html.dark 与系统暗色都切，切主题只改样式
  *   5) 失败/无 Key 走一行「地图加载失败，重试」，不留空高
- *   6) 不把 Key 写死在代码里
+ *   6) 不把 Key 写死在代码里，页面不出现高德脚本与 amap:// 样式
+ *   7) 腾讯加载失败时回退 Mapbox；只有国外点的视图直接走 Mapbox
  *
  * 用法：node scripts/test_footprints_map.js
  */
@@ -41,6 +42,11 @@ function read(file, label) {
   return fs.readFileSync(file, "utf8");
 }
 
+/** 去掉注释后的代码，避免注释里提到厂商名就误判。 */
+function stripComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
 function main() {
   const map = read(MAP_JS, "footprints-map.js");
   const partial = read(PARTIAL, "footprint-map.html");
@@ -50,46 +56,82 @@ function main() {
     process.exit(1);
   }
 
-  // 1. 坐标转换只走 gcj02.js
+  const code = stripComments(map);
+
+  // 0. 高德必须彻底下线
+  for (const needle of ["webapi.amap.com", "_AMapSecurityConfig", "amap://styles", "AMap."]) {
+    if (code.includes(needle)) fail("适配层里还留着高德接线：" + needle);
+    if (partial.includes(needle)) fail("模板里还留着高德接线：" + needle);
+  }
+  if (/data-security|data-dark-style/.test(partial)) fail("模板里还留着高德安全密钥/样式属性");
+  pass("高德脚本、安全密钥与 amap:// 样式都已从生产路径移除");
+
+  // 1. 底图来源
+  if (!/https:\/\/map\.qq\.com\/api\/gljs\?v=1\.exp&key=/.test(map)) {
+    fail("腾讯脚本地址不是 map.qq.com/api/gljs?v=1.exp&key=");
+  }
+  if (/libraries=service/.test(map)) fail("腾讯脚本不应加载 service 库（会把搜索/地理编码带上）");
+  if (!/api\.mapbox\.com\/mapbox-gl-js\//.test(map)) fail("Mapbox 应走官方 CDN");
+  if (!/\/mapbox-gl(-js)?\//.test(map) || !/\/mapbox-gl\.js/.test(map)) {
+    fail("Mapbox 脚本/CSS 路径不完整");
+  }
+  if (!/MAPBOX_VERSION = "v\d+\.\d+\.\d+"/.test(map)) {
+    fail("Mapbox 版本应固定成 vX.Y.Z，不跟随 CDN 的 latest");
+  }
+  if (!/mapbox:\/\/styles\/mapbox\/streets-v12/.test(map)) fail("Mapbox 浅色样式不是 streets-v12");
+  if (!/mapbox:\/\/styles\/mapbox\/dark-v11/.test(map)) fail("Mapbox 深色样式不是 dark-v11");
+  pass("腾讯 JS GL 为主图，Mapbox GL JS 官方 CDN 为备用");
+
+  // 2. 坐标路径：只有腾讯转 GCJ-02，Mapbox 用原值
   if (!/window\.FootprintsGcj/.test(map)) fail("适配层没有使用 window.FootprintsGcj");
   if (!/gcj\.fromPublicLocation\(/.test(map)) fail("点位没有经过 fromPublicLocation");
   if (!/gcj\.convertGeoJson\(/.test(map)) fail("边界没有经过 convertGeoJson");
-  // 适配层里不应出现自己写的加偏常数
   if (/6378245|0\.0066934/.test(map)) fail("适配层里出现了椭球常数，加偏应在 gcj02.js 内");
-  pass("坐标转换只在 gcj02.js，适配层只调用纯函数");
-
-  // 2. 不调搜索/地理编码（注释里提到这些名字是允许的，只看代码）
-  const codeOnly = map
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:])\/\/.*$/gm, "$1");
-  const forbidden = ["PlaceSearch", "Geocoder", "AMap.AutoComplete", "DistrictLayer"];
-  for (const name of forbidden) {
-    if (codeOnly.includes(name)) fail("代码里出现了不允许的接口：" + name);
+  if (!/provider === "tencent" \? gcj\.convertGeoJson\(geojson\) : geojson/.test(map)) {
+    fail("边界转换必须只走腾讯路径（Mapbox 用 WGS84 原值）");
   }
-  pass("代码里不调用 PlaceSearch / Geocoder / DistrictLayer");
+  if (!/new TMap\.LatLng\(local\.lat, local\.lng\)/.test(map)) {
+    fail("腾讯坐标必须用 LatLng(lat, lng)（纬度在前）且已转 GCJ-02");
+  }
+  if (!/setLngLat\(\[point\.lng, point\.lat\]\)/.test(map)) {
+    fail("Mapbox 点位应直接用 WGS84 的 [lng, lat]");
+  }  pass("坐标只在 gcj02.js 里转，且只有腾讯路径加偏");
 
-  // 3. 手势策略
-  if (!/scrollWheel:\s*false/.test(map)) fail("scrollWheel 必须为 false（不能劫持页面滚动）");
-  if (!/dragEnable:\s*!touch/.test(map)) fail("触摸端应默认 dragEnable=false，桌面可拖");
+  // 3. 不调搜索/地理编码
+  for (const name of ["PlaceSearch", "Geocoder", "Autocomplete", "DistrictLayer"]) {
+    if (code.includes(name)) fail("代码里出现了不允许的接口：" + name);
+  }
+  pass("代码里不调用搜索 / 地理编码 / 厂商边界接口");
+
+  // 4. 手势策略
+  if (!/scrollable:\s*false/.test(map)) fail("腾讯 scrollable 必须为 false（不能劫持页面滚动）");
+  if (!/scrollZoom:\s*false/.test(map)) fail("Mapbox scrollZoom 必须为 false");
+  if (!/draggable:\s*!touch/.test(map)) fail("腾讯触摸端应默认不可拖，桌面可拖");
+  if (!/dragPan:\s*!touch/.test(map)) fail("Mapbox 触摸端应默认锁拖动");
   if (!/matchMedia\("\(hover: none\) and \(pointer: coarse\)"\)/.test(map)) {
     fail("缺少触摸端判定（hover:none + pointer:coarse）");
   }
   if (!/data-text-drag/.test(partial) || !/data-text-lock/.test(partial)) {
     fail("拖动 pill 的两套文案没有接到模板");
   }
-  pass("scrollWheel=false；触摸端默认锁拖动，靠 pill 切换");
+  if (!/setDraggable\(on\)/.test(map) || !/dragPan\.enable\(\)/.test(map)) {
+    fail("pill 应能同时切换两家的拖动手势");
+  }
+  pass("滚动不劫持页面；触摸端默认锁拖动，靠 pill 切换（两家都覆盖）");
 
-  // 4. 深色路径
-  if (!/amap:\/\/styles\/dark/.test(partial)) fail("模板没有默认深色样式 amap://styles/dark");
+  // 5. 深色路径
+  if (!/"DARK"/.test(map)) fail("腾讯深色应使用内置主题 DARK");
+  if (!/setMapStyleId\(/.test(map)) fail("切主题应调用 setMapStyleId，不重挂地图");
+  if (!/mapStyleId:/.test(map)) fail("创建腾讯地图时应带上 mapStyleId");
+  if (!/setStyle\(isDark\(\)/.test(map)) fail("Mapbox 切主题应 setStyle");
   if (!/classList\.contains\("dark"\)/.test(map)) fail("没有读 html.dark");
   if (!/prefers-color-scheme: dark/.test(map)) fail("没有覆盖系统暗色");
-  if (!/setMapStyle/.test(map)) fail("切主题应只 setMapStyle，不重挂地图");
-  if (/new\s+AMap\.Map\([^)]*\)[\s\S]{0,80}remove\(\)/.test(map)) {
+  if (/new\s+TMap\.Map\([^)]*\)[\s\S]{0,120}destroy\(\)/.test(code.replace(/function[\s\S]*?destroyMap/, ""))) {
     fail("切主题看起来会卸载地图（会闪白）");
   }
-  pass("深色走 amap://styles/dark，两种切换路径都覆盖且只改 style");
+  pass("腾讯 DARK / Mapbox dark，两种切换路径都覆盖且只改样式");
 
-  // 5. 失败降级
+  // 6. 失败降级
   if (!/data-fp-map-state", "failed"/.test(map)) fail("没有把容器标成 failed 态");
   if (!/data-fp-map-state="failed"/.test(partial)) {
     fail("无 Key 时模板没有直接输出 failed 态（会留空框）");
@@ -97,15 +139,42 @@ function main() {
   if (!/data-fp-map-fail/.test(partial)) fail("模板缺少失败文案节点");
   if (!/data-fp-map-retry/.test(partial)) fail("模板缺少重试按钮");
   if (!/IntersectionObserver/.test(map)) fail("地图脚本应懒加载，别阻塞首屏");
+  if (!/if \(\(!TENCENT_KEY && !MAPBOX_TOKEN\)/.test(map)) {
+    fail("两个 Key 都缺失时应直接失败，不请求外部脚本");
+  }
   pass("无 Key / 加载失败都是一行可重试的失败态，且有懒加载");
 
-  // 6. Key 不写死
+  // 7. 腾讯失败回退 Mapbox；国外视图直接走 Mapbox
+  if (!/bootTencent\(\)[\s\S]{0,400}catch\(function[\s\S]{0,200}bootMapbox\(\)/.test(map)) {
+    fail("腾讯脚本/创建失败时应回退 Mapbox");
+  }
+  if (!/gcj\.outOfChina\(lng, lat\)/.test(map)) fail("选路应该用 outOfChina 判断国外点");
+  if (!/function planProvider\(/.test(map)) fail("缺少底图选路函数");
+  pass("腾讯失败回退 Mapbox；只有境外点的视图也走 Mapbox");
+
+  // 8. Key 不写死、不出现私钥与 secret
   const literalKey = map.match(/key\s*=\s*"([A-Za-z0-9]{16,})"/);
   if (literalKey) fail("适配层疑似写死了 Key：" + literalKey[1].slice(0, 6) + "…");
-  if (!/data-key=/.test(partial)) fail("Key 应由模板从环境变量注入");
-  pass("Key 只从模板注入的环境变量来");
+  if (/sk\.[A-Za-z0-9]{10,}/.test(map) || /sk\.[A-Za-z0-9]{10,}/.test(partial)) {
+    fail("页面里出现了 Mapbox secret token（sk.）");
+  }
+  if (/servicesk/.test(map) || /servicesk/.test(partial)) fail("页面里出现了腾讯 servicesk");
+  if (!/data-tencent-key=/.test(partial)) fail("腾讯 Key 应由模板从环境变量注入");
+  if (!/data-mapbox-token=/.test(partial)) fail("Mapbox token 应由模板从环境变量注入");
+  pass("Key 只从模板注入的环境变量来，页面不带 secret");
 
-  // 7. 语法检查
+  // 9. 官方标识保留
+  if (/attributionControl:\s*false/.test(map)) fail("Mapbox 官方 attribution 不应关闭");
+  if (/showControl:\s*false/.test(map)) fail("腾讯默认控件（含 LOGO/版权）不应关闭");
+  pass("腾讯 LOGO/版权与 Mapbox attribution 都保留");
+
+  // 10. 2D 索引图
+  if (!/viewMode:\s*"2D"/.test(map)) fail("腾讯应使用 2D 视图");
+  if (!/pitch:\s*0/.test(map)) fail("索引图俯仰必须为 0");
+  if (!/dragRotate:\s*false/.test(map)) fail("Mapbox 不应允许旋转");
+  pass("索引图保持 2D（俯仰 0、不可旋转）");
+
+  // 11. 语法检查
   try {
     new vm.Script(map, { filename: "footprints-map.js" });
     pass("footprints-map.js 语法可解析");
@@ -113,7 +182,7 @@ function main() {
     fail("footprints-map.js 语法错误：" + e.message);
   }
 
-  // 8. 切年事件与首屏分片
+  // 12. 切年事件与首屏分片
   if (!/footprints:year-loaded/.test(map)) fail("没有监听 footprints:year-loaded，切年地图不会联动");
   if (!/loadInitialShard/.test(map)) fail("首屏没有自取默认年份分片（SSR 不派发事件）");
   pass("切年联动与首屏分片都接上了");
@@ -122,7 +191,7 @@ function main() {
     console.error("map adapter tests FAILED (" + failed + ")");
     process.exit(1);
   }
-  console.log("ALL PASS — 地图适配层守住了坐标、额度、手势、深色与降级约定");
+  console.log("ALL PASS — 地图适配层守住了坐标系、额度、手势、深色、选路与降级约定");
 }
 
 main();

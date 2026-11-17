@@ -1,18 +1,22 @@
 /**
- * 足迹地图适配层（高德 JS API 2.0）。
+ * 足迹地图适配层：腾讯位置服务 JavaScript API GL 为主，Mapbox GL JS 备用。
  *
  * 边界：
- *   - 清单里的坐标一律 WGS84，进入地图前只用 assets/js/gcj02.js 转一次（点位与边界都是）。
- *   - 不调用 PlaceSearch / Geocoder（额度只有 5000 次/月，且不需要）。
- *   - 不在页面里写死 Key；没有 Key 时保持失败态，不发任何坐标到外部。
- *   - 区划浅底只用自己托管的 GeoJSON，不用 DistrictLayer / 厂商边界接口。
+ *   - 清单里的坐标一律 WGS84。腾讯底图是 GCJ-02，所以**只在腾讯路径**里用
+ *     assets/js/gcj02.js 转一次（点位与边界都是）；Mapbox 路径直接用 WGS84，不转。
+ *   - 同一视图不混用两套坐标系：视图里只要有一个境外点就走 Mapbox，否则走腾讯。
+ *   - 不调用 PlaceSearch / Geocoder，也不加载腾讯的 service 库（额度与隐私都不需要）。
+ *   - 页面里不写死 Key；两个 Key 都没有时保持失败态，不请求外部脚本、不发坐标。
+ *   - 区划浅底只用自己托管的 GeoJSON，不用厂商边界接口。
  *
  * 交互：
- *   - scrollWheel 始终 false，页面滚动不被地图抢走。
- *   - 触摸端默认 dragEnable=false，地图内右下角一颗 ≥44px 的 pill 切换
- *     「启用地图拖动 / 锁定地图」；桌面不出现这颗按钮（鼠标直接拖）。
+ *   - 滚轮永不劫持页面：腾讯 scrollable=false；Mapbox scrollZoom 关闭。
+ *   - 触摸端默认锁住拖动，地图内右下角一颗 ≥44px 的 pill 切换「启用地图拖动 / 锁定地图」；
+ *     桌面不出现这颗按钮（鼠标直接拖）。
  *   - 气泡主按钮「在列表中查看」，点了滚到对应行。
- *   - 深色用 amap://styles/dark；html.dark 与系统暗色都切，切主题只改 style 不重挂地图。
+ *   - 深色：腾讯用内置主题 DARK（setMapStyleId），Mapbox 换官方 dark 样式（setStyle）；
+ *     html.dark 与系统暗色都切，切主题只改样式不重挂地图。
+ *   - 两家的官方 LOGO / 版权标识都保留，不隐藏。
  *   - 加载失败或超时 → 一行「地图加载失败，重试」，不留 260/420 空白框。
  */
 (function () {
@@ -21,9 +25,8 @@
   var host = document.querySelector("[data-fp-map]");
   if (!host) return;
 
-  var KEY = host.getAttribute("data-key") || "";
-  var SECURITY = host.getAttribute("data-security") || "";
-  var DARK_STYLE = host.getAttribute("data-dark-style") || "amap://styles/dark";
+  var TENCENT_KEY = host.getAttribute("data-tencent-key") || "";
+  var MAPBOX_TOKEN = host.getAttribute("data-mapbox-token") || "";
   var GEO_BASE = host.getAttribute("data-geo-base") || "";
   var GEO_ASSET = host.getAttribute("data-geo-asset") || "";
   var FAILED_TEXT = host.getAttribute("data-text-failed") || "地图加载失败";
@@ -32,15 +35,46 @@
     inList: host.getAttribute("data-text-inlist") || "在列表中查看",
     dragOn: host.getAttribute("data-text-drag") || "启用地图拖动",
     dragOff: host.getAttribute("data-text-lock") || "锁定地图",
+    close: host.getAttribute("data-text-close") || "关闭地图气泡",
   };
+
+  // 腾讯内置主题与 key 无关，不必在控制台绑定自定义样式；浅色取更安静的 LIGHT。
+  var TENCENT_DARK_STYLE = "DARK";
+  var TENCENT_LIGHT_STYLE = "LIGHT";
+  var TENCENT_SRC = "https://map.qq.com/api/gljs?v=1.exp&key=";
+  var MAPBOX_VERSION = "v3.35.0";
+  var MAPBOX_JS = "https://api.mapbox.com/mapbox-gl-js/" + MAPBOX_VERSION + "/mapbox-gl.js";
+  var MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/" + MAPBOX_VERSION + "/mapbox-gl.css";
+  var MAPBOX_LIGHT_STYLE = "mapbox://styles/mapbox/streets-v12";
+  var MAPBOX_DARK_STYLE = "mapbox://styles/mapbox/dark-v11";
+  var SCRIPT_TIMEOUT = 12000;
+  var PIN_STYLE_ID = "fp-pin";
 
   var canvas = host.querySelector("[data-fp-map-canvas]");
   var failBox = host.querySelector("[data-fp-map-fail]");
   var grip = host.querySelector("[data-fp-map-grip]");
   var gcj = window.FootprintsGcj;
 
-  // 没有 Key、没有容器或没拿到转换模块：保持一行失败态，不请求外部、不发坐标。
-  if (!KEY || !canvas || !gcj) {
+  var state = {
+    map: null,
+    provider: "", // "" | "tencent" | "mapbox"
+    shard: null,
+    rows: Object.create(null),
+    markers: [],
+    markerLayer: null,
+    boundaryLayer: null,
+    infoWindow: null,
+    popup: null,
+    // 腾讯脚本失败过一次就别再试它，免得每次重试都先等 12s 超时。
+    tencentBroken: false,
+  };
+
+  var booting = false;
+  var chain = Promise.resolve();
+  var scriptPool = Object.create(null);
+
+  // 两个 Key 都没有、没有容器或没拿到转换模块：保持一行失败态，不请求外部、不发坐标。
+  if ((!TENCENT_KEY && !MAPBOX_TOKEN) || !canvas || !gcj) {
     if (failBox) failBox.hidden = false;
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
@@ -50,11 +84,7 @@
     return;
   }
 
-  var map = null;
-  var scriptState = "idle"; // idle | loading | ready | failed
-  var markers = [];
-  var boundaryLayer = null;
-  var currentShard = null;
+  /* ------------------------------------------------------------- 环境 */
 
   function reducedMotion() {
     return (
@@ -74,8 +104,19 @@
     return !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
   }
 
+  function cssVar(name) {
+    var cs = window.getComputedStyle(host);
+    return (cs.getPropertyValue(name) || "").trim();
+  }
+
+  /** 区划浅底的填充/描边（含透明度）由 SCSS 下发，脚本不另写色值。 */
+  function boundaryColors() {
+    return { fill: cssVar("--fp-map-fill"), stroke: cssVar("--fp-map-stroke") };
+  }
+
+  /* --------------------------------------------------------- 失败与容器 */
+
   function showFail() {
-    scriptState = "failed";
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
     if (failBox) {
@@ -99,77 +140,130 @@
 
   /* --------------------------------------------------------- 脚本加载 */
 
-  function loadScript() {
-    if (scriptState === "ready" && window.AMap) return Promise.resolve(window.AMap);
-    if (scriptState === "loading") {
-      return new Promise(function (resolve, reject) {
-        var waited = 0;
-        var timer = setInterval(function () {
-          waited += 100;
-          if (window.AMap) {
-            clearInterval(timer);
-            resolve(window.AMap);
-          } else if (scriptState === "failed" || waited > 12000) {
-            clearInterval(timer);
-            reject(new Error("amap timeout"));
-          }
-        }, 100);
-      });
-    }
-    scriptState = "loading";
-    if (SECURITY) {
-      window._AMapSecurityConfig = { securityJsCode: SECURITY };
-    }
-    return new Promise(function (resolve, reject) {
-      var done = false;
-      function finish(fn, arg) {
-        if (done) return;
-        done = true;
+  function loadScript(src, isReady) {
+    if (isReady()) return Promise.resolve();
+    if (scriptPool[src]) return scriptPool[src];
+    scriptPool[src] = new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        settle(reject, new Error("script timeout"));
+      }, SCRIPT_TIMEOUT);
+
+      function settle(fn, arg) {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        // 失败不缓存，重试时会重新请求。
+        if (fn === reject) delete scriptPool[src];
         fn(arg);
       }
-      var timer = setTimeout(function () {
-        scriptState = "failed";
-        finish(reject, new Error("amap timeout"));
-      }, 12000);
+
       var el = document.createElement("script");
-      el.src = "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(KEY);
+      el.src = src;
       el.async = true;
       el.onload = function () {
-        if (!window.AMap) {
-          scriptState = "failed";
-          finish(reject, new Error("amap missing"));
+        if (!isReady()) {
+          settle(reject, new Error("script missing global"));
           return;
         }
-        scriptState = "ready";
-        finish(resolve, window.AMap);
+        settle(resolve);
       };
       el.onerror = function () {
-        scriptState = "failed";
-        finish(reject, new Error("amap error"));
+        settle(reject, new Error("script error"));
       };
       document.head.appendChild(el);
     });
+    return scriptPool[src];
+  }
+
+  function loadMapboxCss() {
+    if (document.querySelector("[data-fp-mapbox-css]")) return;
+    var link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = MAPBOX_CSS;
+    link.setAttribute("data-fp-mapbox-css", "");
+    document.head.appendChild(link);
+  }
+
+  /* ------------------------------------------------------------- 选路 */
+
+  /** 视图里只要有一个境外点就走 Mapbox：同一块底图上不混用 GCJ-02 与 WGS84。 */
+  function hasGlobalPoint(shard) {
+    var places = (shard && shard.places) || [];
+    for (var i = 0; i < places.length; i++) {
+      var loc = places[i] && places[i].public_location;
+      if (!loc || loc.crs !== "WGS84") continue;
+      var lng = Number(loc.lng);
+      var lat = Number(loc.lat);
+      if (!isFinite(lng) || !isFinite(lat)) continue;
+      // 境外坐标在 gcj02.js 里会原样返回（不加偏），混进腾讯底图就会与国内点错位。
+      if (gcj.outOfChina(lng, lat)) return true;
+    }
+    return false;
+  }
+
+  /** 有境外点 → Mapbox；其余 → 腾讯；腾讯不可用 → Mapbox。 */
+  function planProvider(shard) {
+    if (MAPBOX_TOKEN && hasGlobalPoint(shard)) return "mapbox";
+    if (TENCENT_KEY && !state.tencentBroken) return "tencent";
+    if (MAPBOX_TOKEN) return "mapbox";
+    return "";
   }
 
   /* ------------------------------------------------------------- 地图 */
 
-  function createMap(AMap) {
+  function createTencentMap() {
+    var TMap = window.TMap;
     var touch = isTouch();
-    map = new AMap.Map(canvas, {
+    if (!canvas.id) canvas.id = "fp-map-canvas";
+    state.map = new TMap.Map(canvas.id, {
+      center: new TMap.LatLng(35.5, 104.2),
       zoom: 4,
-      center: [104.2, 35.5],
-      // 滚轮永不劫持页面；触摸端默认锁住拖动，靠 pill 显式开。
-      scrollWheel: false,
-      dragEnable: !touch,
-      touchZoom: touch ? false : true,
-      doubleClickZoom: !touch,
-      keyboardEnable: false,
-      showLabel: true,
-      mapStyle: isDark() ? DARK_STYLE : "amap://styles/normal",
+      // 索引图保持 2D：俯仰 0、不旋转。
       viewMode: "2D",
+      pitch: 0,
+      rotation: 0,
+      // 滚轮永不劫持页面；触摸端默认锁住拖动，靠 pill 显式开。
+      scrollable: false,
+      draggable: !touch,
+      touchZoomable: !touch,
+      doubleClickZoom: !touch,
+      mapStyleId: isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE,
     });
-    if (grip && touch) {
+    state.provider = "tencent";
+  }
+
+  function createMapboxMap() {
+    var mapboxgl = window.mapboxgl;
+    mapboxgl.accessToken = MAPBOX_TOKEN;
+    var touch = isTouch();
+    state.map = new mapboxgl.Map({
+      container: canvas,
+      style: isDark() ? MAPBOX_DARK_STYLE : MAPBOX_LIGHT_STYLE,
+      center: [104.2, 35.5],
+      zoom: 3.2,
+      pitch: 0,
+      bearing: 0,
+      // 2D 索引图：不要倾斜、不要旋转；滚轮不劫持页面。
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      scrollZoom: false,
+      dragPan: !touch,
+      touchZoomRotate: !touch,
+      doubleClickZoom: !touch,
+      // 官方 attribution 必须保留（Mapbox 的授权要求）。
+      attributionControl: true,
+    });
+    state.provider = "mapbox";
+    // 换样式会丢掉图层：浅底在 style.load 里按当前分片重建；DOM 标注不受影响。
+    state.map.on("style.load", function () {
+      if (state.provider === "mapbox" && state.shard) drawBoundary(state.shard);
+    });
+  }
+
+  function afterMapReady() {
+    if (grip && isTouch()) {
       grip.hidden = false;
       grip.textContent = TEXT.dragOn;
       grip.setAttribute("aria-pressed", "false");
@@ -180,147 +274,471 @@
     }
   }
 
+  function bootTencent() {
+    return loadScript(TENCENT_SRC + encodeURIComponent(TENCENT_KEY), function () {
+      return !!window.TMap;
+    }).then(function () {
+      createTencentMap();
+    });
+  }
+
+  function bootMapbox() {
+    loadMapboxCss();
+    return loadScript(MAPBOX_JS, function () {
+      return !!window.mapboxgl;
+    }).then(function () {
+      createMapboxMap();
+    });
+  }
+
+  function destroyMap() {
+    if (!state.map) return;
+    try {
+      if (state.markerLayer) state.markerLayer.setMap(null);
+      if (state.boundaryLayer) state.boundaryLayer.setMap(null);
+      if (state.infoWindow) state.infoWindow.destroy();
+    } catch (e) {
+      /* 销毁失败不阻塞重建 */
+    }
+    try {
+      if (state.popup) state.popup.remove();
+    } catch (e) {
+      /* 同上 */
+    }
+    try {
+      if (state.provider === "tencent") state.map.destroy();
+      else state.map.remove();
+    } catch (e) {
+      /* 同上 */
+    }
+    state.map = null;
+    state.provider = "";
+    state.markers = [];
+    state.markerLayer = null;
+    state.boundaryLayer = null;
+    state.infoWindow = null;
+    state.popup = null;
+    if (canvas) {
+      canvas.innerHTML = "";
+      canvas.removeAttribute("id");
+    }
+  }
+
+  function ensureMap(shard) {
+    var provider = planProvider(shard);
+    if (!provider) return Promise.reject(new Error("no map key"));
+    if (state.provider === provider && state.map) return Promise.resolve();
+
+    destroyMap();
+    if (provider === "mapbox") return bootMapbox().then(afterMapReady);
+
+    return bootTencent()
+      .then(afterMapReady)
+      .catch(function (err) {
+        state.tencentBroken = true;
+        if (!MAPBOX_TOKEN) throw err;
+        destroyMap();
+        return bootMapbox().then(afterMapReady);
+      });
+  }
+
+  /* ------------------------------------------------------------- 主题 */
+
+  function pinImage() {
+    // 颜色同样由 SCSS 下发（--fp-map-pin / --fp-map-pin-ring），脚本只负责拼 SVG。
+    var fill = cssVar("--fp-map-pin");
+    var ring = cssVar("--fp-map-pin-ring");
+    var svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="28" viewBox="0 0 22 28">' +
+      '<path d="M11 26.5C11 26.5 2.2 16.4 2.2 10.1A8.8 8.8 0 0 1 19.8 10.1C19.8 16.4 11 26.5 11 26.5Z" ' +
+      'fill="' + fill + '" stroke="' + ring + '" stroke-width="1.4"/>' +
+      '<circle cx="11" cy="10" r="3.1" fill="' + ring + '"/></svg>';
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function pinStyles() {
+    var TMap = window.TMap;
+    var style = {};
+    style[PIN_STYLE_ID] = new TMap.MarkerStyle({
+      width: 22,
+      height: 28,
+      // 锚点放在针尖，标注位置才不会偏。
+      anchor: { x: 11, y: 27 },
+      src: pinImage(),
+    });
+    return style;
+  }
+
   function syncStyle() {
-    if (!map) return;
-    map.setMapStyle(isDark() ? DARK_STYLE : "amap://styles/normal");
+    if (!state.map) return;
+    if (state.provider === "tencent") {
+      state.map.setMapStyleId(isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE);
+      // 针尖颜色跟着主题走；只换样式，不重挂地图。
+      if (state.markerLayer) state.markerLayer.setStyles(pinStyles());
+      return;
+    }
+    state.map.setStyle(isDark() ? MAPBOX_DARK_STYLE : MAPBOX_LIGHT_STYLE);
+    // Mapbox 的标注是自绘 DOM，换样式不会重画它们的底图，这里补一次。
+    var pin = pinImage();
+    state.markers.forEach(function (marker) {
+      var el = marker.getElement();
+      if (el && el.classList.contains("fp-pin")) el.style.backgroundImage = 'url("' + pin + '")';
+    });
   }
 
   /* ------------------------------------------------------------- 点位 */
 
-  function clearMarkers() {
-    if (!map) return;
-    if (markers.length) map.remove(markers);
-    markers = [];
-  }
-
-  function renderMarkers(AMap, shard) {
-    clearMarkers();
-    var places = (shard && shard.places) || [];
-    places.forEach(function (row) {
-      var point = gcj.fromPublicLocation(row.public_location);
-      if (!point) return; // 无坐标：不上图，列表里也不提示
-      var marker = new AMap.Marker({
-        position: [point.lng, point.lat],
-        title: row.name,
-        anchor: "bottom-center",
-      });
-      marker.on("click", function () {
-        openInfo(AMap, marker, row);
-      });
-      markers.push(marker);
-    });
-    if (markers.length) {
-      map.add(markers);
-      map.setFitView(markers, false, [40, 40, 40, 40], 12);
+  function clearOverlays() {
+    if (!state.map) return;
+    if (state.provider === "tencent") {
+      if (state.markerLayer) state.markerLayer.setGeometries([]);
+      if (state.infoWindow) state.infoWindow.close();
+      return;
     }
+    state.markers.forEach(function (marker) {
+      marker.remove();
+    });
+    state.markers = [];
+    if (state.popup) state.popup.remove();
   }
 
-  function openInfo(AMap, marker, row) {
+  function collectPoints(shard) {
+    var places = (shard && shard.places) || [];
+    var points = [];
+    state.rows = Object.create(null);
+    places.forEach(function (row) {
+      if (!row || !row.id) return;
+      var loc = row.public_location;
+      if (!loc || loc.crs !== "WGS84") return; // 无坐标：不上图，列表里也不提示
+      var lng = Number(loc.lng);
+      var lat = Number(loc.lat);
+      if (!isFinite(lng) || !isFinite(lat)) return;
+      state.rows[row.id] = row;
+      points.push({ row: row, lng: lng, lat: lat });
+    });
+    return points;
+  }
+
+  function drawTencent(points) {
+    var TMap = window.TMap;
+    if (!state.markerLayer) {
+      state.markerLayer = new TMap.MultiMarker({
+        id: "fp-marker",
+        map: state.map,
+        styles: pinStyles(),
+        geometries: [],
+      });
+      state.markerLayer.on("click", function (evt) {
+        var geometry = evt && evt.geometry;
+        var props = (geometry && geometry.properties) || {};
+        var row = state.rows[props.placeId];
+        if (row) openInfo(row, geometry.position);
+      });
+    }
+    var geometries = [];
+    var latlngs = [];
+    points.forEach(function (point) {
+      // 腾讯底图是 GCJ-02：LatLng(纬度, 经度)，且必须是转换后的值。
+      var local = gcj.fromPublicLocation(point.row.public_location);
+      if (!local) return;
+      var position = new TMap.LatLng(local.lat, local.lng);
+      latlngs.push(position);
+      geometries.push({
+        id: String(point.row.id),
+        styleId: PIN_STYLE_ID,
+        position: position,
+        properties: { placeId: point.row.id, title: point.row.name },
+      });
+    });
+    state.markerLayer.setGeometries(geometries);
+    if (!latlngs.length) return;
+    var bounds = new TMap.LatLngBounds();
+    latlngs.forEach(function (position) {
+      bounds.extend(position);
+    });
+    state.map.fitBounds(bounds, { padding: 40, maxZoom: 12 });
+  }
+
+  function drawMapbox(points) {
+    var mapboxgl = window.mapboxgl;
+    var lngLats = [];
+    var pin = pinImage();
+    points.forEach(function (point) {
+      // 图钉与腾讯路径共用同一张 SVG，避免两家长得不一样。
+      var el = document.createElement("button");
+      el.type = "button";
+      el.className = "fp-pin";
+      el.setAttribute("aria-label", point.row.name);
+      el.style.backgroundImage = 'url("' + pin + '")';
+      el.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        openInfo(point.row, [point.lng, point.lat]);
+      });
+      // Mapbox 底图是 WGS84：清单原值直接用，不做加偏。
+      var marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
+        .setLngLat([point.lng, point.lat])
+        .addTo(state.map);
+      state.markers.push(marker);
+      lngLats.push([point.lng, point.lat]);
+    });
+    if (!lngLats.length) return;
+    var bounds = new mapboxgl.LngLatBounds();
+    lngLats.forEach(function (lngLat) {
+      bounds.extend(lngLat);
+    });
+    state.map.fitBounds(bounds, { padding: 40, maxZoom: 12 });
+  }
+
+  /* ------------------------------------------------------------- 气泡 */
+
+  function bubbleNode(row) {
     var content = document.createElement("div");
     content.className = "fp-bubble";
+    // 两家的气泡壳样式不一样，所以关闭按钮自己做：腾讯用自定义窗体、Mapbox 关掉自带按钮。
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "fp-bubble-close";
+    close.setAttribute("data-fp-bubble-close", "");
+    close.setAttribute("aria-label", TEXT.close);
+    close.textContent = "×";
     var title = document.createElement("p");
     title.className = "fp-bubble-title";
     title.textContent = row.name;
     var action = document.createElement("button");
     action.type = "button";
     action.className = "fp-bubble-action";
+    // 腾讯气泡是字符串 HTML，绑不到直接监听，所以点击统一在 host 上代理。
+    action.setAttribute("data-fp-bubble-action", row.id);
     action.textContent = TEXT.inList;
-    action.addEventListener("click", function () {
-      var target = document.getElementById("fp-place-" + row.id);
-      if (!target) return;
-      var detail = target.querySelector("details[data-fp-detail]");
-      if (detail) detail.open = true;
-      target.scrollIntoView({
-        block: "center",
-        behavior: reducedMotion() ? "auto" : "smooth",
-      });
-      var summary = target.querySelector("summary[data-fp-sum]");
-      if (summary) summary.focus({ preventScroll: true });
-      if (map) map.clearInfoWindow();
-    });
+    content.appendChild(close);
     content.appendChild(title);
     content.appendChild(action);
-    var info = new AMap.InfoWindow({
-      content: content,
-      offset: new AMap.Pixel(0, -28),
-      isCustom: false,
-    });
-    info.open(map, marker.getPosition());
+    return content;
+  }
+
+  function openInfo(row, position) {
+    if (state.provider === "tencent") {
+      var TMap = window.TMap;
+      if (!state.infoWindow) {
+        state.infoWindow = new TMap.InfoWindow({
+          map: state.map,
+          position: position,
+          offset: { x: 0, y: -30 },
+          // 自定义窗体：自带白壳在深色模式下太亮，气泡样式统一交给 .fp-bubble。
+          enableCustom: true,
+          content: "<div class=\"fp-bubble-slot\"></div>",
+        });
+        state.infoWindow.close();
+      }
+      state.infoWindow.setPosition(position);
+      state.infoWindow.setContent('<div class="fp-bubble-slot">' + bubbleNode(row).outerHTML + "</div>");
+      state.infoWindow.open();
+      return;
+    }
+    var mapboxgl = window.mapboxgl;
+    if (!state.popup) {
+      state.popup = new mapboxgl.Popup({
+        offset: 24,
+        // 关闭按钮自己做在 .fp-bubble 里，两家的气泡长得一样。
+        closeButton: false,
+        className: "fp-popup",
+      });
+    }
+    state.popup.setLngLat(position).setDOMContent(bubbleNode(row)).addTo(state.map);
+  }
+
+  function closeInfo() {
+    if (state.provider === "tencent" && state.infoWindow) state.infoWindow.close();
+    if (state.popup) state.popup.remove();
   }
 
   /* --------------------------------------------------------- 区划浅底 */
 
-  function loadBoundary(AMap, shard) {
-    if (!GEO_ASSET) return; // 没配边界资产就只上点位，不编造底图
+  function litProvinces(shard) {
     var lit = (shard && shard.lit) || {};
-    var provinces = (lit.provinces || []).map(function (p) {
+    return (lit.provinces || []).map(function (p) {
       return p.code;
     });
-    if (!provinces.length) {
-      if (boundaryLayer) {
-        map.remove(boundaryLayer);
-        boundaryLayer = null;
+  }
+
+  function featuresByCode(geojson, provinces) {
+    return ((geojson && geojson.features) || []).filter(function (feature) {
+      var code =
+        (feature.properties && (feature.properties.code || feature.properties.adcode)) || "";
+      return provinces.indexOf(code) >= 0;
+    });
+  }
+
+  function clearBoundary() {
+    if (!state.map) return;
+    if (state.provider === "tencent") {
+      if (state.boundaryLayer) {
+        state.boundaryLayer.setMap(null);
+        state.boundaryLayer = null;
       }
       return;
     }
-    var url = GEO_BASE + GEO_ASSET;
-    fetch(url)
+    ["fp-boundary-fill", "fp-boundary-line"].forEach(function (id) {
+      if (state.map.getLayer(id)) state.map.removeLayer(id);
+    });
+    if (state.map.getSource("fp-boundary")) state.map.removeSource("fp-boundary");
+  }
+
+  function drawBoundary(shard) {
+    if (!state.map) return;
+    if (!GEO_ASSET) return; // 没配边界资产就只上点位，不编造底图
+    var provinces = litProvinces(shard);
+    if (!provinces.length) {
+      clearBoundary();
+      return;
+    }
+    var provider = state.provider;
+    fetch(GEO_BASE + GEO_ASSET)
       .then(function (res) {
         if (!res.ok) throw new Error("boundary " + res.status);
         return res.json();
       })
       .then(function (geojson) {
-        // 自己托管的边界是 WGS84，先整片转 GCJ-02 再铺，避免与底图错位。
-        var local = gcj.convertGeoJson(geojson);
-        var dark = isDark();
-        var features = (local.features || []).filter(function (feature) {
-          var code =
-            (feature.properties && (feature.properties.code || feature.properties.adcode)) || "";
-          return provinces.indexOf(code) >= 0;
-        });
-        if (boundaryLayer) {
-          map.remove(boundaryLayer);
-          boundaryLayer = null;
+        // 视图已经换了底图或销毁：这次结果作废，别往旧地图上铺。
+        if (!state.map || state.provider !== provider) return;
+        // 腾讯要 GCJ-02，Mapbox 要 WGS84：同一视图只按一条坐标路径铺。
+        var local = provider === "tencent" ? gcj.convertGeoJson(geojson) : geojson;
+        var features = featuresByCode(local, provinces);
+        if (!features.length) {
+          clearBoundary();
+          return;
         }
-        if (!features.length) return;
-        boundaryLayer = new AMap.GeoJSON({
-          geoJSON: { type: "FeatureCollection", features: features },
-          getPolygon: function (geojson, lnglats) {
-            return new AMap.Polygon({
-              path: lnglats,
-              // 单色浅 tint，不按省换色（深色填色略提亮）。
-              fillColor: dark ? "#8fb4ff" : "#003fff",
-              fillOpacity: dark ? 0.19 : 0.11,
-              strokeColor: dark ? "#8fb4ff" : "#003fff",
-              strokeOpacity: dark ? 0.42 : 0.31,
-              strokeWeight: 1,
-              bubble: false,
-            });
-          },
-        });
-        map.add(boundaryLayer);
+        if (provider === "tencent") drawTencentBoundary(features);
+        else drawMapboxBoundary(features);
       })
       .catch(function () {
         // 边界失败不阻塞列表与点位：静默放弃浅底即可。
       });
   }
 
+  function drawTencentBoundary(features) {
+    var TMap = window.TMap;
+    var colors = boundaryColors();
+    var geometries = [];
+    features.forEach(function (feature, index) {
+      var geometry = feature && feature.geometry;
+      if (!geometry) return;
+      var polygons =
+        geometry.type === "MultiPolygon"
+          ? geometry.coordinates
+          : geometry.type === "Polygon"
+            ? [geometry.coordinates]
+            : [];
+      polygons.forEach(function (rings) {
+        var paths = rings.map(function (ring) {
+          return ring.map(function (pair) {
+            return new TMap.LatLng(Number(pair[1]), Number(pair[0]));
+          });
+        });
+        geometries.push({
+          id: "fp-b-" + index + "-" + geometries.length,
+          styleId: "fp-boundary",
+          paths: paths,
+        });
+      });
+    });
+    // 同一视图只留一层浅底：重复调用（切年、切主题）先摘旧的。
+    clearBoundary();
+    if (!geometries.length || !state.map) return;
+    // 单色浅 tint，不按省换色。
+    state.boundaryLayer = new TMap.MultiPolygon({
+      id: "fp-boundary",
+      map: state.map,
+      styles: {
+        "fp-boundary": new TMap.PolygonStyle({
+          color: colors.fill,
+          showBorder: true,
+          borderColor: colors.stroke,
+          borderWidth: 1,
+        }),
+      },
+      geometries: geometries,
+    });
+  }
+
+  function drawMapboxBoundary(features) {
+    var colors = boundaryColors();
+    clearBoundary();
+    if (!state.map) return;
+    state.map.addSource("fp-boundary", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: features },
+    });
+    state.map.addLayer({
+      id: "fp-boundary-fill",
+      type: "fill",
+      source: "fp-boundary",
+      paint: { "fill-color": colors.fill, "fill-opacity": 1 },
+    });
+    state.map.addLayer({
+      id: "fp-boundary-line",
+      type: "line",
+      source: "fp-boundary",
+      paint: { "line-color": colors.stroke, "line-width": 1 },
+    });
+  }
+
   /* ------------------------------------------------------------- 联动 */
 
-  function applyShard(shard) {
-    currentShard = shard;
-    if (!map || !window.AMap) return;
-    renderMarkers(window.AMap, shard);
-    loadBoundary(window.AMap, shard);
+  function draw(shard) {
+    if (!state.map) return;
+    clearOverlays();
+    var points = collectPoints(shard);
+    if (state.provider === "tencent") drawTencent(points);
+    else drawMapbox(points);
+    drawBoundary(shard);
+  }
+
+  /** 把一份分片铺到地图上；底图要不要换（国内外、腾讯可用性）都在这里判定。 */
+  function applyShard() {
+    var shard = state.shard;
+    return ensureMap(shard).then(function () {
+      // 期间又切了年份或重试：让队列里的下一次处理最新的分片。
+      if (!state.map || state.shard !== shard) return;
+      draw(shard);
+      hideFail();
+    });
+  }
+
+  /** 串行执行地图相关动作：前一次失败不拖累后一次（重试、切年都要能继续）。 */
+  function enqueue(task) {
+    chain = chain.catch(function () {}).then(task);
+    chain.catch(showFail);
+    return chain;
+  }
+
+  function requestShard(shard) {
+    if (!shard) return;
+    state.shard = shard;
+    // 地图还没起（懒加载未触发）就只记下分片，等 boot 一起画：
+    // footprints.js 在首屏也会派发这个事件，不能让它提前把底图拉起来。
+    if (!state.map) return;
+    enqueue(applyShard);
   }
 
   // 足迹页切年后广播；地图不在页面里时什么也不做。
   document.addEventListener("footprints:year-loaded", function (ev) {
-    applyShard(ev.detail && ev.detail.shard);
+    requestShard(ev.detail && ev.detail.shard);
   });
 
   /** 首屏：SSR 只把默认年份写进 DOM，不会派发事件，所以这里自己取一次分片。
       小样页没有年份 chips，则回退到 index.json 的 default_year。 */
+  function fetchShard(base, value) {
+    if (!value) return Promise.resolve(null);
+    return fetch(base + "year-" + value + ".json")
+      .then(function (res) {
+        return res.ok ? res.json() : null;
+      })
+      .catch(function () {
+        return null;
+      });
+  }
+
   function loadInitialShard() {
     var cfgEl = document.getElementById("fp-config");
     var base = "data/footprints/";
@@ -333,35 +751,19 @@
       }
     }
     var checked = document.querySelector('input[name="fpyear"]:checked');
-    var chip = checked ? checked.value : "";
-    function fetchShard(value) {
-      if (!value) return Promise.resolve(null);
-      return fetch(base + "year-" + value + ".json")
-        .then(function (res) {
-          return res.ok ? res.json() : null;
-        })
-        .then(function (shard) {
-          if (shard) applyShard(shard);
-        })
-        .catch(function () {
-          /* 首屏分片失败：保留失败态，列表与名单行仍然可读 */
-        });
-    }
-    if (chip) {
-      fetchShard(chip);
-      return;
-    }
-    fetch(base + "index.json")
+    if (checked) return fetchShard(base, checked.value);
+    return fetch(base + "index.json")
       .then(function (res) {
         return res.ok ? res.json() : null;
       })
       .then(function (index) {
         if (!index) return null;
-        if (index.default_year) return String(index.default_year);
-        return index.unknown ? "unknown" : null;
+        if (index.default_year) return fetchShard(base, String(index.default_year));
+        return index.unknown ? fetchShard(base, "unknown") : null;
       })
-      .then(fetchShard)
-      .catch(function () {});
+      .catch(function () {
+        return null;
+      });
   }
 
   // 主题切换：只改 map style，不卸载重挂（避免闪白）。
@@ -375,21 +777,64 @@
 
   /* --------------------------------------------------------- 手势 pill */
 
+  function setDragEnabled(on) {
+    if (!state.map) return;
+    if (state.provider === "tencent") {
+      state.map.setDraggable(on);
+      state.map.setTouchZoomable(on);
+      state.map.setDoubleClickZoom(on);
+      return;
+    }
+    var map = state.map;
+    if (on) {
+      map.dragPan.enable();
+      map.touchZoomRotate.enable();
+      map.doubleClickZoom.enable();
+    } else {
+      map.dragPan.disable();
+      map.touchZoomRotate.disable();
+      map.doubleClickZoom.disable();
+    }
+  }
+
   if (grip) {
     grip.addEventListener("click", function () {
-      if (!map) return;
+      if (!state.map) return;
       var on = grip.getAttribute("aria-pressed") !== "true";
-      map.setStatus({ dragEnable: on, touchZoom: on, doubleClickZoom: on });
+      setDragEnabled(on);
       grip.setAttribute("aria-pressed", on ? "true" : "false");
       grip.textContent = on ? TEXT.dragOff : TEXT.dragOn;
     });
   }
 
+  // 气泡按钮：展开列表行并滚过去。腾讯气泡是字符串 HTML，只能走代理。
+  host.addEventListener("click", function (ev) {
+    var target = ev.target;
+    if (!target || !target.closest) return;
+    if (target.closest("[data-fp-bubble-close]")) {
+      closeInfo();
+      return;
+    }
+    var btn = target.closest("[data-fp-bubble-action]");
+    if (!btn) return;
+    var row = document.getElementById("fp-place-" + btn.getAttribute("data-fp-bubble-action"));
+    if (!row) return;
+    var detail = row.querySelector("details[data-fp-detail]");
+    if (detail) detail.open = true;
+    row.scrollIntoView({
+      block: "center",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+    var summary = row.querySelector("summary[data-fp-sum]");
+    if (summary) summary.focus({ preventScroll: true });
+    closeInfo();
+  });
+
   if (failBox) {
     var retry = failBox.querySelector("[data-fp-map-retry]");
     if (retry) {
       retry.addEventListener("click", function () {
-        scriptState = "idle";
+        if (retry.disabled) return;
         boot();
       });
     }
@@ -399,14 +844,22 @@
 
   // 用户滚到地图附近或主动交互才加载，别阻塞首屏。
   function boot() {
-    loadScript()
-      .then(function (AMap) {
-        if (!map) createMap(AMap);
-        syncStyle();
-        if (currentShard) applyShard(currentShard);
-        else loadInitialShard();
-      })
-      .catch(showFail);
+    if (booting) return;
+    booting = true;
+    var init = state.shard ? Promise.resolve(state.shard) : loadInitialShard();
+    enqueue(function () {
+      return init.then(function (shard) {
+        if (shard) state.shard = shard;
+        return applyShard();
+      });
+    }).then(
+      function () {
+        booting = false;
+      },
+      function () {
+        booting = false;
+      }
+    );
   }
 
   if ("IntersectionObserver" in window) {

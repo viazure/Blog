@@ -122,17 +122,17 @@ function checkPage() {
     if (!/aria-label="地图，可用下方列表替代"/.test(block)) {
       fail("地图容器缺少「可用下方列表替代」的 aria-label");
     }
-    const hasKey = /data-key="[^"]+"/.test(block);
+    const hasKey = /data-tencent-key="[^"]+"|data-mapbox-token="[^"]+"/.test(block);
     if (!hasKey) {
       if (!/data-fp-map-state="failed"/.test(block)) {
-        fail("没有高德 Key 时地图容器应直接是 failed 态");
+        fail("腾讯与 Mapbox Key 都没有时地图容器应直接是 failed 态");
       }
       if (/<p class="fp-map-fail" data-fp-map-fail hidden/.test(block)) {
         fail("没有 Key 时失败文案不应被 hidden（会留一片空框）");
       }
       pass("无 Key 时地图已是一行失败态，不留空高");
     } else {
-      pass("地图容器注入了 Key（值来自环境变量，仓库不存明文）");
+      pass("地图容器注入了底图 Key（值来自环境变量，仓库不存明文）");
     }
     if (!/data-fp-map-canvas/.test(block)) fail("地图容器缺少 canvas 挂载点");
   } else {

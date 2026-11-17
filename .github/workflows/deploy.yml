@@ -92,6 +92,11 @@ jobs:
           sass --version
 
       - name: Build Web
+        env:
+          # 足迹地图凭据：先预留 Secrets，缺失时 Hugo 拿到的就是空串，
+          # 页面自动走「地图加载失败，重试」，构建仍然成功。
+          HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY: ${{ secrets.FOOTPRINTS_TENCENT_KEY }}
+          HUGO_PARAMS_FOOTPRINTS_MAP_MAPBOXTOKEN: ${{ secrets.FOOTPRINTS_MAPBOX_TOKEN }}
         run: hugo
 
       - name: Check published data pages
