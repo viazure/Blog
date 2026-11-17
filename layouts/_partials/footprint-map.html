@@ -1,7 +1,6 @@
 {{/* 足迹地图容器（阶段 C3：腾讯主图 + Mapbox 备用）。
-     - 尺寸按 §9.3：桌面左图右表（列表 36%、300–380px，地图吃剩余宽度），地图默认 420px、
-       最矮 360px；手机竖屏 260px，横屏或视口高 ≤500px 时 200px；768px 单列顺序 年份 → 地图 → 列表。
-     - 失败或没有可用 Key 时不留 260/420 的空框：容器立刻塌成一行「地图加载失败，重试」。
+     - 尺寸按 §9.3：导航栏以下整幅地图作主画布；年份浮在地图底部，地点列表是右侧轻量浮栏。
+     - 失败或没有可用 Key 时，画布保持原尺寸，中央给出「地图加载失败，重试」，列表仍可浏览。
      - 两个 Key 都只用环境变量注入（HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY / MAPBOXTOKEN），
        仓库不存明文；两者都没有时不请求任何外部脚本、不发送坐标。
      - 页面不调用 PlaceSearch / Geocoder，也不加载腾讯 service 库；腾讯路径的坐标只经
@@ -34,5 +33,9 @@
   {{- if and (not $tencentKey) (not $mapboxToken) }} data-fp-map-state="failed"{{ end }}>
   <div class="fp-map-canvas" data-fp-map-canvas></div>
   <p class="fp-map-fail" data-fp-map-fail{{ if or $tencentKey $mapboxToken }} hidden{{ end }}>{{ T "footprints.map_failed" }} <button type="button" data-fp-map-retry>{{ T "footprints.map_retry" }}</button></p>
+  <div class="fp-map-zoom" data-fp-map-zoom hidden>
+    <button type="button" data-fp-zoom-in aria-label="{{ T "footprints.map_zoom_in" }}">+</button>
+    <button type="button" data-fp-zoom-out aria-label="{{ T "footprints.map_zoom_out" }}">−</button>
+  </div>
   <button class="fp-map-grip" type="button" data-fp-map-grip hidden aria-pressed="false">{{ T "footprints.map_drag_on" }}</button>
 </section>

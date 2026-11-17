@@ -139,34 +139,67 @@
 
 /* ------------------------------------------------------------ 版面 */
 
-/* 桌面（>768px）左图右表：列表 36%、下限 300px、上限 380px，地图吃剩余宽度。
-   768px 及以下单列，DOM 顺序即「年份 → 地图 → 列表」。
-   地图高度固定，不随列表拉高、不粘视口。 */
+/* 足迹页：导航栏以下整幅地图作主画布，年份和列表叠在地图上，而不是挤在 720px 正文栏里的小卡片。
+   桌面列表是右侧轻量浮栏；手机年份仍叠在地图上，列表放在地图下方，避免把地图挤成窄条。 */
+.wrapper.fp-page {
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.wrapper.fp-page > .page-content {
+  padding: 0;
+}
+
+body:has(.fp-page) {
+  .footer,
+  #totop {
+    display: none;
+  }
+}
+
+@media screen and (min-width: $on-tablet) {
+  body:has(.fp-page) {
+    overflow: hidden;
+  }
+}
+
+.fp-page {
+  --fp-chrome: 63px;
+  --fp-hud-gap: 0.85rem;
+  --fp-list-width: #{unquote("clamp(20rem, 25vw, 26rem)")};
+  --fp-list-offset: 0px;
+}
+
 .fp-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 380px);
-  gap: 1.6rem;
-  align-items: start;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: calc(100dvh - var(--fp-chrome));
+  min-height: 28rem;
+}
+
+.fp-stage[data-fp-list-open] {
+  --fp-list-offset: calc(var(--fp-list-width) + 0.75rem);
 }
 
 .fp-stage > .fp-map {
-  grid-column: 1;
-  grid-row: 1;
   min-width: 0;
 }
 
 .fp-stage > .fp-list {
-  grid-column: 2;
-  grid-row: 1;
   min-width: 0;
 }
 
 .fp-map {
-  position: relative;
+  position: absolute;
+  inset: 0;
   margin: 0;
-  height: 420px; /* 桌面默认；最矮 360px */
-  min-height: 360px;
-  border-radius: 12px;
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.035);
   /* 区划浅底的填充/描边由这里下发（含透明度），脚本不另写色值；深色见下方 mixin。 */
@@ -187,7 +220,7 @@
   animation: fp-fade 0.16s ease-out both;
 }
 
-/* 失败态：一行文字，不留 260/420 的空白框。 */
+/* 失败文案：中央浮层药丸；画布尺寸由 .fp-map 保持，不收成一行。 */
 .fp-map-fail {
   display: flex;
   align-items: center;
@@ -226,19 +259,35 @@
   }
 }
 
-/* 地图没起来时，容器塌成一行高度而不是留空框。 */
+/* 失败时仍保持整幅画布，只在中央给出一行失败与重试；列表继续可浏览。 */
 .fp-map[data-fp-map-state="failed"] {
-  height: auto;
-  min-height: 0;
-  background: transparent;
+  background: rgba(0, 0, 0, 0.035);
+}
+
+.fp-map[data-fp-map-state="failed"] .fp-map-fail {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.fp-stage[data-fp-list-open] .fp-map[data-fp-map-state="failed"] .fp-map-fail {
+  translate: calc(-50% - (var(--fp-list-width) + var(--fp-hud-gap)) / 2) -50%;
 }
 
 /* 触摸端的拖动开关：地图内右下角的小 pill，避开腾讯/Mapbox 的署名区，高度 ≥44px。
    桌面不出现（滚轮不劫持页面，鼠标本来就能拖）。
-   选择器故意比主题的 `.page-content button` 更具体，否则高度会被压回 20 多 px。 */
+   选择器故意比主题的 `.page-content button` 更具体，否则高度会被压回 20 多 px。
+   必须显式写 `[hidden] { display: none }`：上面的 `display: inline-flex` 会盖掉
+   浏览器对 hidden 属性的 user-agent 样式，否则桌面也会看到「启用地图拖动」。 */
 .page-content .fp-map .fp-map-grip {
   position: absolute;
-  right: 0.6rem;
+  right: calc(0.6rem + var(--fp-list-offset));
   bottom: 1.9rem;
   z-index: 3;
   display: inline-flex;
@@ -249,9 +298,10 @@
   min-height: 44px;
   height: 44px;
   padding: 0 0.95rem;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
   color: $text-base-color;
   font: inherit;
   font-size: 0.78rem;
@@ -266,8 +316,214 @@
 
   &[aria-pressed="true"] {
     background: $text-base-color;
-    color: #fff;
+    color: $white;
   }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* 放大/缩小：滚轮不劫持页面，变焦靠这组按钮。失败态随 hidden 收起。
+   桌面放在右侧浮栏左侧，避免压到列表。 */
+.page-content .fp-map .fp-map-zoom {
+  position: absolute;
+  right: calc(0.6rem + var(--fp-list-offset));
+  bottom: 4.7rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(6px);
+
+  &[hidden] {
+    display: none;
+  }
+
+  button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: $text-base-color;
+    font: inherit;
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+
+    + button {
+      border-top: 1px solid rgba(0, 0, 0, 0.08);
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: rgba(0, 0, 0, 0.06);
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* 年份浮层：叠在地图底部居中，不占独立通栏。
+   多行（chips + 名单行）时用 14px 圆角卡片，不要 999px 胶囊。 */
+.fp-stage > .fp-year {
+  position: absolute;
+  left: 50%;
+  bottom: 1.15rem;
+  z-index: 4;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: unquote("min(40rem, calc(100% - 2rem))");
+  margin: 0;
+  padding: 0.45rem 0.75rem 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(14px);
+}
+
+.fp-stage > .fp-year .fp-yearbar,
+.fp-stage > .fp-year .fp-chips {
+  justify-content: center;
+}
+
+.fp-stage > .fp-year .fp-lit,
+.fp-stage > .fp-year .fp-status,
+.fp-stage > .fp-year .fp-unknown-note,
+.fp-stage > .fp-year .fp-hint {
+  margin: 0;
+  text-align: center;
+}
+
+.fp-stage[data-fp-list-open] > .fp-year {
+  translate: calc(-50% - (var(--fp-list-width) + var(--fp-hud-gap)) / 2) 0;
+}
+
+/* 打开列表：右侧约 1/4 宽、几乎全高的圆角白卡片；关掉后地图回到全屏。 */
+.fp-stage > .fp-list {
+  position: absolute;
+  top: var(--fp-hud-gap);
+  right: var(--fp-hud-gap);
+  bottom: var(--fp-hud-gap);
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  width: var(--fp-list-width);
+  overflow: hidden;
+  padding: 0.55rem 0.15rem 0.5rem 0.15rem;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(14px);
+}
+
+.fp-stage[data-fp-list-open] > .fp-list {
+  display: flex;
+}
+
+.fp-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  padding: 0.15rem 0.75rem 0.45rem 0.9rem;
+}
+
+.fp-list-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: $bold-weight;
+  line-height: 1.3;
+}
+
+.page-content .fp-list-close,
+.page-content .fp-list-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: $text-base-color;
+  font: inherit;
+  cursor: pointer;
+}
+
+.page-content .fp-list-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  line-height: 1;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+.page-content .fp-list-toggle {
+  position: absolute;
+  top: var(--fp-hud-gap);
+  right: var(--fp-hud-gap);
+  z-index: 4;
+  min-height: 36px;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(14px);
+  font-size: 0.82rem;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: $white;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+.fp-stage > .fp-list .fp-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.75rem 0.2rem 0.9rem;
+  margin: 0;
 }
 
 .fp-bubble {
@@ -669,6 +925,45 @@
     }
   }
 
+  .fp-map[data-fp-map-state="failed"] .fp-map-fail,
+  .fp-stage > .fp-year,
+  .fp-stage > .fp-list,
+  .page-content .fp-map .fp-map-zoom,
+  .page-content .fp-list-toggle {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba($surface-dark, 0.88);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+
+  .page-content .fp-list-close,
+  .page-content .fp-list-toggle {
+    color: $dark-text;
+  }
+
+  .page-content .fp-list-close:hover,
+  .page-content .fp-list-close:focus-visible,
+  .page-content .fp-list-toggle:hover,
+  .page-content .fp-list-toggle:focus-visible {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .page-content .fp-map .fp-map-zoom {
+    border-color: rgba(255, 255, 255, 0.14);
+
+    button {
+      color: $dark-text;
+
+      + button {
+        border-top-color: rgba(255, 255, 255, 0.14);
+      }
+
+      &:hover,
+      &:focus-visible {
+        background: rgba(255, 255, 255, 0.08);
+      }
+    }
+  }
+
   .fp-bubble {
     background: $surface-dark;
   }
@@ -734,28 +1029,87 @@ html.dark {
 
 /* ------------------------------------------------------------ 响应式 */
 
-/* 768px 单列：顺序 年份 → 地图 → 列表（DOM 顺序已经是这个）。
-   地图高：竖屏 260px；视口高 ≤500px（含手机横屏）时 200px；不全屏。 */
+/* 768px：地图仍尽量占满视口上半，年份继续叠在地图上；列表改回地图下方，方便展开照片。
+   手机顶栏是 fixed 50px，给舞台留出这段高度。 */
 @include media-query($on-mobile) {
-  .fp-stage {
-    display: block;
+  .fp-page {
+    --fp-chrome: 50px;
+    --fp-list-width: auto;
   }
 
-  .fp-stage > .fp-map,
-  .fp-stage > .fp-list {
-    grid-column: auto;
-    grid-row: auto;
+  .fp-stage {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    margin-top: 50px;
   }
 
   .fp-map {
-    height: 260px;
-    min-height: 260px;
-    margin-bottom: 1.1rem;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: unquote("min(70vh, 34rem)");
+    min-height: 20rem;
+    margin: 0;
   }
 
-  .fp-map[data-fp-map-state="failed"] {
-    height: auto;
-    min-height: 0;
+  .fp-stage > .fp-year {
+    /* 舞台在手机上包含地图下方的列表，bottom 会落到列表上。年份锚在地图下沿。 */
+    top: calc(#{unquote("min(70vh, 34rem)")} - 0.7rem);
+    bottom: auto;
+    translate: -50% -100%;
+    max-width: calc(100% - 1.2rem);
+    padding: 0.4rem 0.55rem 0.45rem;
+  }
+
+  .fp-stage[data-fp-list-open] > .fp-year {
+    translate: -50% -100%;
+  }
+
+  .fp-stage > .fp-list,
+  .fp-stage[data-fp-list-open] > .fp-list {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    display: block;
+    width: auto;
+    margin: 0;
+    padding: 0.8rem 1rem 1.4rem;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    overflow: visible;
+  }
+
+  .fp-list-head {
+    display: none;
+  }
+
+  .page-content .fp-list-toggle {
+    display: none;
+  }
+
+  .fp-stage > .fp-list .fp-rows {
+    overflow: visible;
+    padding: 0;
+  }
+
+
+  .page-content .fp-map .fp-map-grip,
+  .page-content .fp-map .fp-map-zoom {
+    right: 0.6rem;
+  }
+
+  .page-content .fp-map .fp-map-zoom {
+    bottom: 4.7rem;
+  }
+
+  .page-content .fp-map .fp-map-zoom button {
+    width: 44px;
+    height: 44px;
   }
 
   .fp-shots {
@@ -767,24 +1121,18 @@ html.dark {
   }
 }
 
-/* 桌面但视口矮：地图收到最矮 360px，不跟着视口一起缩到看不见。 */
+/* 桌面矮窗：舞台仍占满导航以下，不再把地图收到 360px。 */
 @media screen and (min-width: $on-tablet) and (max-height: 700px) {
-  .fp-map {
-    height: 360px;
-    min-height: 360px;
+  .fp-stage {
+    min-height: 22rem;
   }
 }
 
 /* 视口高 ≤500px（手机横屏、小窗）：地图再降一档，但不占满屏。放最后以确保优先。 */
 @media screen and (max-height: 500px) {
   .fp-map {
-    height: 200px;
-    min-height: 200px;
-  }
-
-  .fp-map[data-fp-map-state="failed"] {
-    height: auto;
-    min-height: 0;
+    height: unquote("min(62vh, 20rem)");
+    min-height: 14rem;
   }
 }
 

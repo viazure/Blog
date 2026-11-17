@@ -115,7 +115,7 @@ function checkPage() {
   if (!/\/js\/footprints[.\-]/.test(html)) fail("缺少 footprints.js 引入");
   pass("SSR 带上了名单行、状态行、年份未定说明与前端配置");
 
-  // 地图容器：无 Key 时必须已经是一行失败态，且不能有 260/420 的空白框。
+  // 地图容器：无 Key 时直接 failed；画布保持整幅，中央给出失败与重试。
   const map = html.match(/<section class="fp-map"[\s\S]*?<\/section>/);
   if (map) {
     const block = map[0];
@@ -128,19 +128,26 @@ function checkPage() {
         fail("腾讯与 Mapbox Key 都没有时地图容器应直接是 failed 态");
       }
       if (/<p class="fp-map-fail" data-fp-map-fail hidden/.test(block)) {
-        fail("没有 Key 时失败文案不应被 hidden（会留一片空框）");
+        fail("没有 Key 时失败文案不应被 hidden");
       }
-      pass("无 Key 时地图已是一行失败态，不留空高");
+      pass("无 Key 时地图已是中央失败态（画布不收成一行）");
     } else {
       pass("地图容器注入了底图 Key（值来自环境变量，仓库不存明文）");
     }
     if (!/data-fp-map-canvas/.test(block)) fail("地图容器缺少 canvas 挂载点");
+    if (!/data-fp-map-zoom/.test(block) || !/data-fp-zoom-in/.test(block)) {
+      fail("地图容器缺少放大/缩小按钮");
+    }
   } else {
     fail("缺少 .fp-map 地图容器");
   }
 
-  // 列表与地图的版面：桌面左图右表、768px 单列顺序靠 CSS 的 order/block。
-  if (!/class="fp-stage"/.test(html)) fail("缺少 .fp-stage 左右分栏容器");
+  // 整幅舞台：地图铺满，列表/年份是浮层；桌面可关列表，手机列表在地图下方。
+  if (!/class="fp-stage"/.test(html)) fail("缺少 .fp-stage 整幅舞台容器");
+  if (!/data-fp-list-toggle/.test(html) || !/data-fp-list-close/.test(html)) {
+    fail("缺少列表开关（打开/关闭）");
+  }
+  if (!/\bfp-page\b/.test(html)) fail("足迹页根节点应带 .fp-page（整幅布局）");
 
   return { html, rows, radios };
 }

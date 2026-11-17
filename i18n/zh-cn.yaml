@@ -126,5 +126,20 @@
 - id: "footprints.map_close"
   translation: "关闭地图气泡"
 
+- id: "footprints.map_zoom_in"
+  translation: "放大地图"
+
+- id: "footprints.map_zoom_out"
+  translation: "缩小地图"
+
+- id: "footprints.list_title"
+  translation: "地点"
+
+- id: "footprints.list_show"
+  translation: "列表"
+
+- id: "footprints.list_close"
+  translation: "关闭列表"
+
 - id: "footprints.map_empty"
   translation: "这一年没有可上图的地点。"

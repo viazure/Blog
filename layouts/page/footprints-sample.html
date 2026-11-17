@@ -2,20 +2,24 @@
 {{/* C1 小样：只用于本机核对，不进生产导航（menu.main 没有它），且 front matter 里
      _build.render/list = never，构建产物不会发布。这里复用正式的地图容器与适配层，
      用同一批公开示例数据验证坐标转换、亮暗两套、手势与失败重试。 */}}
-<div class="wrapper post data-page">
+<div class="wrapper post data-page fp-page">
     <main class="page-content" aria-label="Content">
         <article>
-            <header class="header">
-                <h1 class="header-title">{{ .Title }}</h1>
-            </header>
-            <div class="page-content">
-                <p class="fp-hint">本页是小样核对页，不对外发布；验证 WGS84→GCJ-02、亮暗两套、手势与失败重试。</p>
-                <div class="fp-stage">
-                    <section class="fp-list" data-fp-list>
-                        <ul class="fp-rows" data-fp-rows></ul>
-                    </section>
-                    {{ partial "footprint-map.html" . }}
-                </div>
+            <h1 class="visually-hidden">{{ .Title }}</h1>
+            <div class="fp-stage" data-fp-list-open>
+                {{ partial "footprint-map.html" . }}
+                <section class="fp-year" aria-label="足迹年份">
+                    <p class="fp-hint">本页是小样核对页，不对外发布；验证 WGS84→GCJ-02、亮暗两套、手势与失败重试。</p>
+                </section>
+                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.list_show" }}</button>
+                <section class="fp-list" data-fp-list id="fp-list">
+                    <header class="fp-list-head">
+                        <h2 class="fp-list-title">{{ T "footprints.list_title" }}</h2>
+                        <button class="fp-list-close" type="button" data-fp-list-close aria-label="{{ T "footprints.list_close" }}">×</button>
+                    </header>
+                    <ul class="fp-rows" data-fp-rows></ul>
+                </section>
+            </div>
                 {{- $js := resources.Get "js/gcj02.js" -}}
                 {{- $mapjs := resources.Get "js/footprints-map.js" -}}
                 {{- $bundle := slice $js $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
@@ -25,7 +29,6 @@
                 {{- else }}
 <script src="{{ $bundle.RelPermalink }}?v={{ $bundle.Content | md5 }}" defer></script>
                 {{- end }}
-            </div>
         </article>
     </main>
 </div>

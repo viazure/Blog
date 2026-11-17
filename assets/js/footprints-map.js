@@ -12,7 +12,7 @@
  * 交互：
  *   - 滚轮永不劫持页面：腾讯 scrollable=false；Mapbox scrollZoom 关闭。
  *   - 触摸端默认锁住拖动，地图内右下角一颗 ≥44px 的 pill 切换「启用地图拖动 / 锁定地图」；
- *     桌面不出现这颗按钮（鼠标直接拖）。
+ *     桌面不出现这颗按钮（鼠标直接拖），另有放大/缩小按钮（滚轮仍不劫持页面）。
  *   - 气泡主按钮「在列表中查看」，点了滚到对应行。
  *   - 深色：腾讯用内置主题 DARK（setMapStyleId），Mapbox 换官方 dark 样式（setStyle）；
  *     html.dark 与系统暗色都切，切主题只改样式不重挂地图。
@@ -53,6 +53,12 @@
   var canvas = host.querySelector("[data-fp-map-canvas]");
   var failBox = host.querySelector("[data-fp-map-fail]");
   var grip = host.querySelector("[data-fp-map-grip]");
+  var zoomBox = host.querySelector("[data-fp-map-zoom]");
+  var zoomInBtn = host.querySelector("[data-fp-zoom-in]");
+  var zoomOutBtn = host.querySelector("[data-fp-zoom-out]");
+  var stage = host.closest(".fp-stage");
+  var listToggle = document.querySelector("[data-fp-list-toggle]");
+  var listClose = document.querySelector("[data-fp-list-close]");
   var gcj = window.FootprintsGcj;
 
   var state = {
@@ -78,6 +84,7 @@
     if (failBox) failBox.hidden = false;
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
+    if (zoomBox) zoomBox.hidden = true;
     host.setAttribute("data-fp-map-state", "failed");
     var deadRetry = failBox && failBox.querySelector("[data-fp-map-retry]");
     if (deadRetry) deadRetry.disabled = true;
@@ -119,6 +126,7 @@
   function showFail() {
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
+    if (zoomBox) zoomBox.hidden = true;
     if (failBox) {
       failBox.hidden = false;
       // 文案统一为一行「地图加载失败，重试」，重试按钮可点。
@@ -262,16 +270,71 @@
     });
   }
 
+  function resizeMap() {
+    if (!state.map) return;
+    try {
+      if (typeof state.map.resize === "function") state.map.resize();
+    } catch (e) {
+      /* 容器尺寸变了再试一次即可 */
+    }
+  }
+
+  /** fitBounds 的边距：避开右侧列表浮栏与底部年份浮层，别把点压到控件底下。 */
+  function fitPadding() {
+    var pad = { top: 56, right: 56, bottom: 110, left: 56 };
+    if (
+      stage &&
+      stage.hasAttribute("data-fp-list-open") &&
+      window.matchMedia("(min-width: 769px)").matches
+    ) {
+      var list = stage.querySelector(".fp-list");
+      var w = list ? list.getBoundingClientRect().width : 0;
+      pad.right = Math.max(56, Math.round(w + 28));
+    }
+    return pad;
+  }
+
+  function zoomBy(delta) {
+    if (!state.map) return;
+    try {
+      if (state.provider === "tencent" && typeof state.map.getZoom === "function") {
+        state.map.setZoom(state.map.getZoom() + delta);
+      } else if (state.provider === "mapbox") {
+        if (delta > 0 && state.map.zoomIn) state.map.zoomIn();
+        else if (delta < 0 && state.map.zoomOut) state.map.zoomOut();
+      }
+    } catch (e) {
+      /* 缩放失败不打断页面 */
+    }
+  }
+
+  function setListOpen(on) {
+    if (!stage) return;
+    if (on) stage.setAttribute("data-fp-list-open", "");
+    else stage.removeAttribute("data-fp-list-open");
+    if (listToggle) {
+      listToggle.hidden = !!on;
+      listToggle.setAttribute("aria-expanded", on ? "true" : "false");
+    }
+    // 列表开合会改可用视野：先 resize，再按新 padding 重 fit（有分片才重画）。
+    window.requestAnimationFrame(function () {
+      resizeMap();
+      if (state.map && state.shard) draw(state.shard);
+    });
+  }
+
   function afterMapReady() {
     if (grip && isTouch()) {
       grip.hidden = false;
       grip.textContent = TEXT.dragOn;
       grip.setAttribute("aria-pressed", "false");
     }
+    if (zoomBox) zoomBox.hidden = false;
     hideFail();
     if (!reducedMotion()) {
       canvas.classList.add("fp-map-fade");
     }
+    resizeMap();
   }
 
   function bootTencent() {
@@ -456,7 +519,7 @@
     latlngs.forEach(function (position) {
       bounds.extend(position);
     });
-    state.map.fitBounds(bounds, { padding: 40, maxZoom: 12 });
+    state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
   }
 
   function drawMapbox(points) {
@@ -486,7 +549,7 @@
     lngLats.forEach(function (lngLat) {
       bounds.extend(lngLat);
     });
-    state.map.fitBounds(bounds, { padding: 40, maxZoom: 12 });
+    state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
   }
 
   /* ------------------------------------------------------------- 气泡 */
@@ -796,6 +859,28 @@
       map.doubleClickZoom.disable();
     }
   }
+
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener("click", function () {
+      zoomBy(1);
+    });
+  }
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener("click", function () {
+      zoomBy(-1);
+    });
+  }
+  if (listToggle) {
+    listToggle.addEventListener("click", function () {
+      setListOpen(true);
+    });
+  }
+  if (listClose) {
+    listClose.addEventListener("click", function () {
+      setListOpen(false);
+    });
+  }
+  window.addEventListener("resize", resizeMap);
 
   if (grip) {
     grip.addEventListener("click", function () {

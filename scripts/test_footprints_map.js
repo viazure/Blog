@@ -142,7 +142,14 @@ function main() {
   if (!/if \(\(!TENCENT_KEY && !MAPBOX_TOKEN\)/.test(map)) {
     fail("两个 Key 都缺失时应直接失败，不请求外部脚本");
   }
-  pass("无 Key / 加载失败都是一行可重试的失败态，且有懒加载");
+  if (!/fitPadding\(/.test(map)) fail("fitBounds 应按列表开合计算边距，别把点压到浮栏下");
+  if (!/data-fp-zoom-in/.test(partial) || !/data-fp-zoom-out/.test(partial)) {
+    fail("模板缺少放大/缩小按钮");
+  }
+  if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
+    fail("适配层应能开关右侧列表并触发 resize/重 fit");
+  }
+  pass("无 Key / 加载失败走中央可重试失败态；有懒加载、缩放与列表开合");
 
   // 7. 腾讯失败回退 Mapbox；国外视图直接走 Mapbox
   if (!/bootTencent\(\)[\s\S]{0,400}catch\(function[\s\S]{0,200}bootMapbox\(\)/.test(map)) {

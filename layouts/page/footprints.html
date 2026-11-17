@@ -42,18 +42,18 @@
   {{- $chipYears = first 6 $years -}}
   {{- $moreYears = after 6 $years -}}
 {{- end -}}
-<div class="wrapper post data-page">
+<div class="wrapper post data-page fp-page">
     <main class="page-content" aria-label="Content">
         <article>
-            <header class="header">
-                <h1 class="header-title">{{ .Title }}</h1>
-            </header>
-            <div class="page-content">
-                {{ if not $hasIndex }}
-                <p class="fp-hint">足迹数据还没有生成。先在仓库根目录运行 <code>python scripts/build_footprints.py</code>。</p>
-                {{ else }}
-                {{/* 类名用 fp- 前缀。radio 与 label 成对紧邻，选中态直接走 `input:checked + label`，
-                     不用按下标生成样式；键盘 Enter/Space 由 chip-keys.html 处理。 */}}
+            <h1 class="visually-hidden">{{ .Title }}</h1>
+            {{ if not $hasIndex }}
+            <p class="fp-hint">足迹数据还没有生成。先在仓库根目录运行 <code>python scripts/build_footprints.py</code>。</p>
+            {{ else }}
+            {{/* 主画布是整幅地图：年份浮在地图底部，地点列表是右侧轻量浮栏。
+                 类名用 fp- 前缀。radio 与 label 成对紧邻，选中态直接走 `input:checked + label`，
+                 不用按下标生成样式；键盘 Enter/Space 由 chip-keys.html 处理。 */}}
+            <div class="fp-stage" data-fp-list-open>
+                {{ partial "footprint-map.html" . }}
                 <section class="fp-year" aria-label="足迹年份">
                     <div class="fp-yearbar">
                         <nav class="fp-chips">
@@ -80,7 +80,6 @@
                             {{ end }}
                         </nav>
                     </div>
-                </section>
 
                 {{/* 安静名单行：只一行文字，不做徽章墙；地图失败或浅底看不清时也能读到。 */}}
                 {{ with $defaultShard.lit }}
@@ -91,19 +90,20 @@
 
                 <p class="fp-status" role="status" data-fp-status hidden></p>
                 <p class="fp-unknown-note" data-fp-unknown-note{{ if ne $defaultChip "unknown" }} hidden{{ end }}>{{ T "footprints.unknown_note" }}</p>
-
-                {{/* 布局：桌面左图右表（列表 clamp(300px,36%,380px)，地图吃剩余宽度）。
-                    DOM 顺序就是手机单列顺序：年份 → 地图 → 列表，不需要 order 兜底。 */}}
-                <div class="fp-stage">
-                    {{ partial "footprint-map.html" . }}
-                    <section class="fp-list" data-fp-list>
+                </section>
+                    <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.list_show" }}</button>
+                    <section class="fp-list" data-fp-list id="fp-list">
+                        <header class="fp-list-head">
+                            <h2 class="fp-list-title">{{ T "footprints.list_title" }}</h2>
+                            <button class="fp-list-close" type="button" data-fp-list-close aria-label="{{ T "footprints.list_close" }}">×</button>
+                        </header>
                         <ul class="fp-rows" data-fp-rows>
                             {{ range $defaultShard.places }}
                             {{ partial "footprints-place-row.html" (dict "row" . "articles" $articleURLs) }}
                             {{ end }}
                         </ul>
                     </section>
-                </div>
+            </div>
 
                 {{/* 地图脚本：无 Key 时也照常引入——适配层自身会判断 Key 缺失并保持一行失败态，
                      这样「重试」与失败降级都在同一条代码路径上，不需要两套逻辑。 */}}
@@ -117,9 +117,8 @@
                 {{- else }}
 <script src="{{ $bundle.RelPermalink }}?v={{ $bundle.Content | md5 }}" defer></script>
                 {{- end }}
-                {{ end }}
-                {{ partial "chip-keys.html" . }}
-            </div>
+            {{ end }}
+            {{ partial "chip-keys.html" . }}
         </article>
     </main>
 </div>
