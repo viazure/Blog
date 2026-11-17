@@ -135,6 +135,7 @@ function checkPage() {
       pass("地图容器注入了底图 Key（值来自环境变量，仓库不存明文）");
     }
     if (!/data-fp-map-canvas/.test(block)) fail("地图容器缺少 canvas 挂载点");
+    if (!/data-fp-map-loading/.test(block)) fail("地图容器缺少加载中文案节点");
     if (!/data-fp-map-zoom/.test(block) || !/data-fp-zoom-in/.test(block)) {
       fail("地图容器缺少放大/缩小按钮");
     }

@@ -131,13 +131,23 @@ function main() {
   }
   pass("腾讯 DARK / Mapbox dark，两种切换路径都覆盖且只改样式");
 
-  // 6. 失败降级
+  // 6. 失败降级与加载态
   if (!/data-fp-map-state", "failed"/.test(map)) fail("没有把容器标成 failed 态");
   if (!/data-fp-map-state="failed"/.test(partial)) {
     fail("无 Key 时模板没有直接输出 failed 态（会留空框）");
   }
   if (!/data-fp-map-fail/.test(partial)) fail("模板缺少失败文案节点");
   if (!/data-fp-map-retry/.test(partial)) fail("模板缺少重试按钮");
+  if (!/data-fp-map-loading/.test(partial)) fail("模板缺少加载中文案节点");
+  if (!/showLoading\(/.test(map) || !/data-fp-map-state", "loading"/.test(map)) {
+    fail("脚本加载慢时应有 loading 态，别长时间空白");
+  }
+  const timeoutMatch = map.match(/SCRIPT_TIMEOUT\s*=\s*(\d+)/);
+  if (!timeoutMatch || Number(timeoutMatch[1]) < 45000) {
+    fail("脚本超时应 ≥45s，避免本机慢速 CDN 被误判失败");
+  }
+  if (!/function whenMapIdle\(/.test(map)) fail("缺少 style/idle 就绪等待（瓦片空白首屏）");
+  if (!/whenMapIdle\(\)\.then\(/.test(map)) fail("fitBounds 应等 idle/tilesloaded 后再跑");
   if (!/IntersectionObserver/.test(map)) fail("地图脚本应懒加载，别阻塞首屏");
   if (!/if \(\(!TENCENT_KEY && !MAPBOX_TOKEN\)/.test(map)) {
     fail("两个 Key 都缺失时应直接失败，不请求外部脚本");
@@ -149,7 +159,7 @@ function main() {
   if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
     fail("适配层应能开关右侧列表并触发 resize/重 fit");
   }
-  pass("无 Key / 加载失败走中央可重试失败态；有懒加载、缩放与列表开合");
+  pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与列表开合");
 
   // 7. 腾讯失败回退 Mapbox；国外视图直接走 Mapbox
   if (!/bootTencent\(\)[\s\S]{0,400}catch\(function[\s\S]{0,200}bootMapbox\(\)/.test(map)) {

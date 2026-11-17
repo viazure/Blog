@@ -47,11 +47,13 @@
   var MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/" + MAPBOX_VERSION + "/mapbox-gl.css";
   var MAPBOX_LIGHT_STYLE = "mapbox://styles/mapbox/streets-v12";
   var MAPBOX_DARK_STYLE = "mapbox://styles/mapbox/dark-v11";
-  var SCRIPT_TIMEOUT = 12000;
+  // Mapbox GL JS 体积大，本机偶发要十几秒；12s 会把成功请求误判成失败。
+  var SCRIPT_TIMEOUT = 45000;
   var PIN_STYLE_ID = "fp-pin";
 
   var canvas = host.querySelector("[data-fp-map-canvas]");
   var failBox = host.querySelector("[data-fp-map-fail]");
+  var loadingBox = host.querySelector("[data-fp-map-loading]");
   var grip = host.querySelector("[data-fp-map-grip]");
   var zoomBox = host.querySelector("[data-fp-map-zoom]");
   var zoomInBtn = host.querySelector("[data-fp-zoom-in]");
@@ -81,6 +83,7 @@
 
   // 两个 Key 都没有、没有容器或没拿到转换模块：保持一行失败态，不请求外部、不发坐标。
   if ((!TENCENT_KEY && !MAPBOX_TOKEN) || !canvas || !gcj) {
+    if (loadingBox) loadingBox.hidden = true;
     if (failBox) failBox.hidden = false;
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
@@ -123,7 +126,20 @@
 
   /* --------------------------------------------------------- 失败与容器 */
 
+  function showLoading() {
+    if (failBox) failBox.hidden = true;
+    if (loadingBox) loadingBox.hidden = false;
+    // 加载中仍留着画布：脚本起来后直接画进去，别先收成空框。
+    if (canvas) canvas.hidden = false;
+    host.setAttribute("data-fp-map-state", "loading");
+  }
+
+  function hideLoading() {
+    if (loadingBox) loadingBox.hidden = true;
+  }
+
   function showFail() {
+    hideLoading();
     if (canvas) canvas.hidden = true;
     if (grip) grip.hidden = true;
     if (zoomBox) zoomBox.hidden = true;
@@ -141,6 +157,7 @@
   }
 
   function hideFail() {
+    hideLoading();
     if (failBox) failBox.hidden = true;
     if (canvas) canvas.hidden = false;
     host.setAttribute("data-fp-map-state", "ready");
@@ -239,6 +256,7 @@
       mapStyleId: isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE,
     });
     state.provider = "tencent";
+    return whenMapIdle();
   }
 
   function createMapboxMap() {
@@ -265,8 +283,76 @@
     });
     state.provider = "mapbox";
     // 换样式会丢掉图层：浅底在 style.load 里按当前分片重建；DOM 标注不受影响。
+    // 容器尺寸若在 style 就绪前是 0，这里补一次 resize，避免首屏只有图钉没有瓦片。
     state.map.on("style.load", function () {
       if (state.provider === "mapbox" && state.shard) drawBoundary(state.shard);
+      resizeMap();
+    });
+    return whenMapIdle();
+  }
+
+  /**
+   * style / 瓦片就绪后再继续：先 resize，再等 idle（或腾讯 tilesloaded）。
+   * 过早 fitBounds 容易画出「有图钉、底图空白」的首屏。
+   */
+  function whenMapIdle() {
+    return new Promise(function (resolve) {
+      if (!state.map) {
+        resolve();
+        return;
+      }
+      resizeMap();
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        resizeMap();
+        resolve();
+      }
+
+      if (state.provider === "mapbox") {
+        var map = state.map;
+        function waitIdle() {
+          resizeMap();
+          if (typeof map.areTilesLoaded === "function" && map.areTilesLoaded()) {
+            finish();
+            return;
+          }
+          map.once("idle", finish);
+          // 已经 idle 时 once 不会立刻触发，短延迟再确认一次。
+          setTimeout(function () {
+            if (typeof map.areTilesLoaded === "function" && map.areTilesLoaded()) finish();
+          }, 0);
+        }
+        if (typeof map.isStyleLoaded === "function" && map.isStyleLoaded()) {
+          waitIdle();
+        } else {
+          map.once("load", waitIdle);
+        }
+        setTimeout(finish, 8000);
+        return;
+      }
+
+      var tmap = state.map;
+      function onTiles() {
+        try {
+          if (tmap && typeof tmap.off === "function") tmap.off("tilesloaded", onTiles);
+        } catch (e) {
+          /* 卸监听失败也不阻塞 */
+        }
+        finish();
+      }
+      try {
+        if (tmap && typeof tmap.on === "function") tmap.on("tilesloaded", onTiles);
+        else {
+          finish();
+          return;
+        }
+      } catch (e) {
+        finish();
+        return;
+      }
+      setTimeout(onTiles, 2500);
     });
   }
 
@@ -341,7 +427,7 @@
     return loadScript(TENCENT_SRC + encodeURIComponent(TENCENT_KEY), function () {
       return !!window.TMap;
     }).then(function () {
-      createTencentMap();
+      return createTencentMap();
     });
   }
 
@@ -350,7 +436,7 @@
     return loadScript(MAPBOX_JS, function () {
       return !!window.mapboxgl;
     }).then(function () {
-      createMapboxMap();
+      return createMapboxMap();
     });
   }
 
@@ -514,12 +600,15 @@
       });
     });
     state.markerLayer.setGeometries(geometries);
-    if (!latlngs.length) return;
+    if (!latlngs.length) return Promise.resolve();
     var bounds = new TMap.LatLngBounds();
     latlngs.forEach(function (position) {
       bounds.extend(position);
     });
-    state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+    return whenMapIdle().then(function () {
+      if (!state.map || state.provider !== "tencent") return;
+      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+    });
   }
 
   function drawMapbox(points) {
@@ -544,12 +633,15 @@
       state.markers.push(marker);
       lngLats.push([point.lng, point.lat]);
     });
-    if (!lngLats.length) return;
+    if (!lngLats.length) return Promise.resolve();
     var bounds = new mapboxgl.LngLatBounds();
     lngLats.forEach(function (lngLat) {
       bounds.extend(lngLat);
     });
-    state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+    return whenMapIdle().then(function () {
+      if (!state.map || state.provider !== "mapbox") return;
+      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+    });
   }
 
   /* ------------------------------------------------------------- 气泡 */
@@ -749,21 +841,25 @@
   /* ------------------------------------------------------------- 联动 */
 
   function draw(shard) {
-    if (!state.map) return;
+    if (!state.map) return Promise.resolve();
     clearOverlays();
     var points = collectPoints(shard);
-    if (state.provider === "tencent") drawTencent(points);
-    else drawMapbox(points);
+    var painted =
+      state.provider === "tencent" ? drawTencent(points) : drawMapbox(points);
     drawBoundary(shard);
+    return Promise.resolve(painted);
   }
 
   /** 把一份分片铺到地图上；底图要不要换（国内外、腾讯可用性）都在这里判定。 */
   function applyShard() {
     var shard = state.shard;
+    showLoading();
     return ensureMap(shard).then(function () {
       // 期间又切了年份或重试：让队列里的下一次处理最新的分片。
       if (!state.map || state.shard !== shard) return;
-      draw(shard);
+      return draw(shard);
+    }).then(function () {
+      if (!state.map || state.shard !== shard) return;
       hideFail();
     });
   }
@@ -931,6 +1027,7 @@
   function boot() {
     if (booting) return;
     booting = true;
+    showLoading();
     var init = state.shard ? Promise.resolve(state.shard) : loadInitialShard();
     enqueue(function () {
       return init.then(function (shard) {

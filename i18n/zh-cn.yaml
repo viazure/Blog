@@ -111,6 +111,9 @@
 - id: "footprints.map_failed"
   translation: "地图加载失败"
 
+- id: "footprints.map_loading"
+  translation: "地图加载中…"
+
 - id: "footprints.map_retry"
   translation: "重试"
 

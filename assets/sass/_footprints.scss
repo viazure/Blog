@@ -220,7 +220,8 @@ body:has(.fp-page) {
   animation: fp-fade 0.16s ease-out both;
 }
 
-/* 失败文案：中央浮层药丸；画布尺寸由 .fp-map 保持，不收成一行。 */
+/* 加载 / 失败文案：中央浮层药丸；画布尺寸由 .fp-map 保持，不收成一行。 */
+.fp-map-loading,
 .fp-map-fail {
   display: flex;
   align-items: center;
@@ -229,7 +230,9 @@ body:has(.fp-page) {
   padding: 0.6rem 0.75rem;
   color: $gray;
   font-size: 0.82rem;
+}
 
+.fp-map-fail {
   button {
     appearance: none;
     margin: 0;
@@ -264,6 +267,7 @@ body:has(.fp-page) {
   background: rgba(0, 0, 0, 0.035);
 }
 
+.fp-map[data-fp-map-state="loading"] .fp-map-loading,
 .fp-map[data-fp-map-state="failed"] .fp-map-fail {
   position: absolute;
   left: 50%;
@@ -276,6 +280,7 @@ body:has(.fp-page) {
   backdrop-filter: blur(12px);
 }
 
+.fp-stage[data-fp-list-open] .fp-map[data-fp-map-state="loading"] .fp-map-loading,
 .fp-stage[data-fp-list-open] .fp-map[data-fp-map-state="failed"] .fp-map-fail {
   translate: calc(-50% - (var(--fp-list-width) + var(--fp-hud-gap)) / 2) -50%;
 }
@@ -900,9 +905,12 @@ body:has(.fp-page) {
     background: transparent;
   }
 
+  .fp-map-loading,
   .fp-map-fail {
     color: $dark-gray;
+  }
 
+  .fp-map-fail {
     button {
       border-color: $rule-dark;
       color: $dark-text;
@@ -925,6 +933,7 @@ body:has(.fp-page) {
     }
   }
 
+  .fp-map[data-fp-map-state="loading"] .fp-map-loading,
   .fp-map[data-fp-map-state="failed"] .fp-map-fail,
   .fp-stage > .fp-year,
   .fp-stage > .fp-list,

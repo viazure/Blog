@@ -40,7 +40,7 @@
     {
       "id": "visit_example_town_cross_year",
       "place_id": "place_example_town",
-      "when": { "precision": "month", "start": "2024-11", "end": "2025-02" }
+      "when": { "precision": "month", "start": "2023-11", "end": "2024-02" }
     }
   ]
 }
