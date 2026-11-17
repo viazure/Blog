@@ -180,10 +180,18 @@ function main() {
   if (!/data-mapbox-token=/.test(partial)) fail("Mapbox token 应由模板从环境变量注入");
   pass("Key 只从模板注入的环境变量来，页面不带 secret");
 
-  // 9. 官方标识保留
+  // 9. 官方标识保留：可单独去掉腾讯默认 Zoom，但不可一刀关整组默认控件
   if (/attributionControl:\s*false/.test(map)) fail("Mapbox 官方 attribution 不应关闭");
-  if (/showControl:\s*false/.test(map)) fail("腾讯默认控件（含 LOGO/版权）不应关闭");
-  pass("腾讯 LOGO/版权与 Mapbox attribution 都保留");
+  if (/showControl:\s*false/.test(map)) {
+    fail("不要用 showControl:false 关整组默认控件（会连 LOGO/版权/比例尺一起关掉）");
+  }
+  if (!/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.ZOOM\s*\)/.test(map)) {
+    fail("应 removeControl 腾讯默认 Zoom，只留自定义 +/-");
+  }
+  if (/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.SCALE\s*\)/.test(map)) {
+    fail("不应移除腾讯比例尺控件");
+  }
+  pass("腾讯 LOGO/版权/比例尺与 Mapbox attribution 都保留；仅去掉默认 Zoom");
 
   // 10. 2D 索引图
   if (!/viewMode:\s*"2D"/.test(map)) fail("腾讯应使用 2D 视图");

@@ -255,6 +255,12 @@
       doubleClickZoom: !touch,
       mapStyleId: isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE,
     });
+    // 只用自定义 +/-；去掉默认 Zoom，保留 LOGO / 版权 / 比例尺（勿一刀关整组默认控件）。
+    try {
+      state.map.removeControl(TMap.constants.DEFAULT_CONTROL_ID.ZOOM);
+    } catch (e) {
+      /* 旧 SDK 无此控件时忽略 */
+    }
     state.provider = "tencent";
     return whenMapIdle();
   }
