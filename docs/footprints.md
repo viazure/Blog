@@ -206,15 +206,87 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 样式：`assets/sass/_footprints.scss`（`fp-` 前缀，走 `page-footprints.scss`）与
   `assets/sass/_footprints-link.scss`（正文页，只能用 `_variables.scss` 的主题变量，走 `main.scss`）。
 
-## 9. 日常改动
+## 9. 地图（阶段 C2）
+
+### 9.1 坐标系
+
+清单存 WGS84，**只在进入地图前**用 `assets/js/gcj02.js` 转一次 GCJ-02（点位与边界都是）。
+转换集中在这一个文件，别的模块不得自行换算；`node scripts/test_gcj02.js` 断言加偏是百米级、
+境外原样返回、`fromPublicLocation` 只接受显式 `crs: "WGS84"`。
+不要假设相机 EXIF 里的 GPS 已经是 GCJ-02——清单契约只允许 WGS84。
+
+### 9.2 Key 与降级
+
+- Key 与安全密钥只从环境变量注入，仓库不存明文、也不放 config 下的 secrets 文件：
+
+  ```
+  HUGO_PARAMS_FOOTPRINTS_MAP_KEY=...          # 高德 Web 端 Key
+  HUGO_PARAMS_FOOTPRINTS_MAP_SECURITY=...     # 安全密钥（可选）
+  ```
+
+  这两个是受域名白名单约束的可公开凭据，页面**不得**调用 PlaceSearch / Geocoder
+  （搜索类每月仅 5000 次）。
+- 没有 Key 时：`footprint-map.html` 直接渲染 `data-fp-map-state="failed"`，
+  `footprints-map.js` 立刻保持一行「地图加载失败 重试」（按钮 `disabled`），
+  不请求任何外部脚本、不发坐标，容器不留 260/420 的空框。
+- 有 Key 但脚本加载失败/超时（12s）：同样塌成一行可重试的失败态，列表、名单行、文章链完全可用。
+- 地图脚本懒加载：`IntersectionObserver` 滚到地图附近才加载，不阻塞首屏。
+
+### 9.3 尺寸与布局
+
+| 场景 | 地图 | 列表 |
+|------|------|------|
+| 桌面 >768px | 吃剩余宽度；高 420px，视口高 ≤700px 时 360px | `clamp(300px, 36%, 380px)`，右侧 |
+| 768px | 单列，260px | 整宽，地图下方 |
+| 视口高 ≤500px（含手机横屏） | 200px，不全屏 | 整宽 |
+
+768px 单列顺序：年份 → 地图 → 列表（DOM 顺序即此，不靠 `order`）。
+地图不随列表拉高、不 sticky。
+
+### 9.4 交互
+
+- `scrollWheel: false` 始终成立，页面滚动不被地图抢走。
+- 触摸端（`hover: none` + `pointer: coarse`）默认 `dragEnable: false`，地图内右下角一颗
+  44px 的 pill 切换「启用地图拖动 / 锁定地图」，避让高德署名；桌面不出现这颗按钮。
+- 标记气泡标题是地名，主按钮「在列表中查看」→ 展开并滚到对应行、焦点落到 `summary`。
+- 深色用 `amap://styles/dark`，`html.dark` 与系统暗色都切；切主题只 `setMapStyle`，不重挂地图
+  （避免闪白）。淡入走 `prefers-reduced-motion`，降级时无淡入。
+- 容器 `aria-label` 声明「地图，可用下方列表替代」。
+
+### 9.5 区划浅底（**未落地，阻塞**）
+
+计划要求自己托管、来源清晰、允许静态站再分发的粗粒度边界（国家 + 中国省界），
+放在 `static/geo/v1/` 并配 `LICENSES.md`。本轮**没有**落地，原因：
+
+- 高德底图使用官方审图边界；Natural Earth（公有领域）把台湾列为独立的
+  「中华民国 / Sovereign country」要素，藏南等处的画法与官方不一致。叠加到高德底图上
+  既会明显错位，也会踩边界政策红线，属于「用可疑数据凑合」。
+- DataV / 阿里云地理边界等国内常见来源的再分发许可不明确，按计划不得使用。
+
+因此 `lit` 目前只驱动「本年去过：湖北、四川」这一行名单；`footprint-map.html` 的
+`data-geo-asset` 为空时地图只上点位、不铺浅底（代码路径已就绪，填上合规资产即可启用）。
+补资产时还要：单色 tint（不按省换色）、亮色 `fillOpacity 0.10–0.12` / `strokeOpacity 0.28–0.35`、
+暗色 `0.18–0.20` / `0.40–0.45`、`/geo/v1/*` 单独长期缓存、`LICENSES.md` 记来源/版本/争议边界政策。
+
+## 10. C1 小样页
+
+`content/zh/pages/footprints-sample.md` + `layouts/page/footprints-sample.html`：
+**`draft: true`**，且 `sitemap.disable`，生产 `hugo` 构建不产出、不进导航、不被搜索抓；
+本机核对用 `hugo server --buildDrafts` 打开 `/footprints-sample/`。
+它复用正式地图容器与适配层，用同一批公开示例数据验证转换、亮暗、手势与失败重试。
+首版发布前不需要撤掉（draft 天然不发布），但不要给它加菜单项。
+
+## 11. 日常改动
 
 ```
 python scripts/build_footprints.py       # 校验 + 写分片
 python scripts/test_footprints.py        # 回归测试
 hugo                                     # 构建
 node scripts/check_footprints_page.js public              # SSR 结构与灯箱钩子
+node scripts/test_gcj02.js                               # WGS84→GCJ-02 纯函数
 python scripts/build_footprints.py --check-fragments public   # 手写锚点
 hugo server                              # 预览
+hugo server --buildDrafts                # C1 小样 /footprints-sample/
 ```
 
 新增地点/照片/文章链接时先改 `data/footprints/*.json`，再跑上面几条。要新增国家或省级代码，

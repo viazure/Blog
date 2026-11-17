@@ -257,6 +257,10 @@
         return;
       }
       renderShard(shard);
+      // 地图（阶段 C）靠这个事件拿当年前片；页面没有地图时没人监听，无副作用。
+      document.dispatchEvent(
+        new CustomEvent("footprints:year-loaded", { detail: { chip: chip, shard: shard } })
+      );
       if (done) done(true);
     });
   }

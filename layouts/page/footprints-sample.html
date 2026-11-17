@@ -1,0 +1,32 @@
+{{ define "main" }}
+{{/* C1 小样：只用于本机核对，不进生产导航（menu.main 没有它），且 front matter 里
+     _build.render/list = never，构建产物不会发布。这里复用正式的地图容器与适配层，
+     用同一批公开示例数据验证坐标转换、亮暗两套、手势与失败重试。 */}}
+<div class="wrapper post data-page">
+    <main class="page-content" aria-label="Content">
+        <article>
+            <header class="header">
+                <h1 class="header-title">{{ .Title }}</h1>
+            </header>
+            <div class="page-content">
+                <p class="fp-hint">本页是小样核对页，不对外发布；验证 WGS84→GCJ-02、亮暗两套、手势与失败重试。</p>
+                <div class="fp-stage">
+                    <section class="fp-list" data-fp-list>
+                        <ul class="fp-rows" data-fp-rows></ul>
+                    </section>
+                    {{ partial "footprint-map.html" . }}
+                </div>
+                {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $mapjs := resources.Get "js/footprints-map.js" -}}
+                {{- $bundle := slice $js $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- if hugo.IsProduction -}}
+                  {{- $bundle = $bundle | minify | fingerprint }}
+<script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>
+                {{- else }}
+<script src="{{ $bundle.RelPermalink }}?v={{ $bundle.Content | md5 }}" defer></script>
+                {{- end }}
+            </div>
+        </article>
+    </main>
+</div>
+{{ end }}

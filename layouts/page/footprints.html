@@ -92,15 +92,31 @@
                 <p class="fp-status" role="status" data-fp-status hidden></p>
                 <p class="fp-unknown-note" data-fp-unknown-note{{ if ne $defaultChip "unknown" }} hidden{{ end }}>{{ T "footprints.unknown_note" }}</p>
 
-                <section class="fp-list" data-fp-list>
-                    <ul class="fp-rows" data-fp-rows>
-                        {{ range $defaultShard.places }}
-                        {{ partial "footprints-place-row.html" (dict "row" . "articles" $articleURLs) }}
-                        {{ end }}
-                    </ul>
-                </section>
+                {{/* 布局：桌面左图右表（列表 clamp(300px,36%,380px)，地图吃剩余宽度）。
+                    DOM 顺序就是手机单列顺序：年份 → 地图 → 列表，不需要 order 兜底。 */}}
+                <div class="fp-stage">
+                    {{ partial "footprint-map.html" . }}
+                    <section class="fp-list" data-fp-list>
+                        <ul class="fp-rows" data-fp-rows>
+                            {{ range $defaultShard.places }}
+                            {{ partial "footprints-place-row.html" (dict "row" . "articles" $articleURLs) }}
+                            {{ end }}
+                        </ul>
+                    </section>
+                </div>
 
+                {{/* 地图脚本：无 Key 时也照常引入——适配层自身会判断 Key 缺失并保持一行失败态，
+                     这样「重试」与失败降级都在同一条代码路径上，不需要两套逻辑。 */}}
                 {{ partial "footprints-lazy.html" (dict "index" $index "articles" $articleURLs "default_chip" $defaultChip) }}
+                {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $mapjs := resources.Get "js/footprints-map.js" -}}
+                {{- $bundle := slice $js $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- if hugo.IsProduction -}}
+                  {{- $bundle = $bundle | minify | fingerprint }}
+<script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>
+                {{- else }}
+<script src="{{ $bundle.RelPermalink }}?v={{ $bundle.Content | md5 }}" defer></script>
+                {{- end }}
                 {{ end }}
                 {{ partial "chip-keys.html" . }}
             </div>

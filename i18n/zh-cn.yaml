@@ -104,3 +104,24 @@
 
 - id: "footprints.more_years"
   translation: "更多年份"
+
+- id: "footprints.map_label"
+  translation: "地图，可用下方列表替代"
+
+- id: "footprints.map_failed"
+  translation: "地图加载失败"
+
+- id: "footprints.map_retry"
+  translation: "重试"
+
+- id: "footprints.map_in_list"
+  translation: "在列表中查看"
+
+- id: "footprints.map_drag_on"
+  translation: "启用地图拖动"
+
+- id: "footprints.map_drag_off"
+  translation: "锁定地图"
+
+- id: "footprints.map_empty"
+  translation: "这一年没有可上图的地点。"

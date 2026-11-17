@@ -137,6 +137,157 @@
   font-size: 0.85rem;
 }
 
+/* ------------------------------------------------------------ 版面 */
+
+/* 桌面（>768px）左图右表：列表 36%、下限 300px、上限 380px，地图吃剩余宽度。
+   768px 及以下单列，DOM 顺序即「年份 → 地图 → 列表」。
+   地图高度固定，不随列表拉高、不粘视口。 */
+.fp-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 380px);
+  gap: 1.6rem;
+  align-items: start;
+}
+
+.fp-stage > .fp-map {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.fp-stage > .fp-list {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.fp-map {
+  position: relative;
+  margin: 0;
+  height: 420px; /* 桌面默认；最矮 360px */
+  min-height: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.035);
+}
+
+.fp-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* 淡入走 prefers-reduced-motion 降级：reduce 时 JS 不加这个类。 */
+.fp-map-fade {
+  animation: fp-fade 0.16s ease-out both;
+}
+
+/* 失败态：一行文字，不留 260/420 的空白框。 */
+.fp-map-fail {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: $gray;
+  font-size: 0.82rem;
+
+  button {
+    appearance: none;
+    margin: 0;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid $rule;
+    border-radius: 999px;
+    background: transparent;
+    color: $text-base-color;
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: $text-base-color;
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+
+    &[disabled] {
+      cursor: default;
+      opacity: 0.55;
+    }
+  }
+}
+
+/* 地图没起来时，容器塌成一行高度而不是留空框。 */
+.fp-map[data-fp-map-state="failed"] {
+  height: auto;
+  min-height: 0;
+  background: transparent;
+}
+
+/* 触摸端的拖动开关：地图内右下角的小 pill，避开高德署名，高度 ≥44px。
+   桌面不出现（滚轮不劫持页面，鼠标本来就能拖）。
+   选择器故意比主题的 `.page-content button` 更具体，否则高度会被压回 20 多 px。 */
+.page-content .fp-map .fp-map-grip {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 1.9rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: $text-base-color;
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed="true"] {
+    background: $text-base-color;
+    color: #fff;
+  }
+}
+
+.fp-bubble {
+  min-width: 8rem;
+  padding: 0.5rem 0.65rem 0.55rem;
+  font-size: 0.82rem;
+}
+
+.fp-bubble-title {
+  margin: 0 0 0.3rem;
+  color: $chrome-ink;
+  font-weight: $bold-weight;
+}
+
+.fp-bubble-action {
+  appearance: none;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: $text-link-blue;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
 /* ------------------------------------------------------------ 地点行 */
 
 .fp-rows {
@@ -397,6 +548,52 @@
     background: $rule-dark;
   }
 
+  .fp-map {
+    background: $rule-dark;
+  }
+
+  .fp-map[data-fp-map-state="failed"] {
+    background: transparent;
+  }
+
+  .fp-map-fail {
+    color: $dark-gray;
+
+    button {
+      border-color: $rule-dark;
+      color: $dark-text;
+
+      &:hover,
+      &:focus-visible {
+        border-color: $dark-text;
+      }
+    }
+  }
+
+  .fp-map-grip {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba($surface-dark, 0.88);
+    color: $dark-text;
+
+    &[aria-pressed="true"] {
+      background: $dark-text;
+      color: $surface-dark;
+    }
+  }
+
+  .fp-bubble {
+    background: $surface-dark;
+  }
+
+  .fp-bubble-title {
+    color: $dark-text;
+  }
+
+  .fp-bubble-action {
+    border-color: rgba(255, 255, 255, 0.16);
+    color: $dark-text-link-blue;
+  }
+
   .fp-fail button {
     border-color: $rule-dark;
     color: $dark-text;
@@ -432,9 +629,30 @@ html.dark {
 
 /* ------------------------------------------------------------ 响应式 */
 
-/* 768px 单列：目前只有年份 → 名单行 → 列表，顺序天然成立；
-   这里只收掉横向多余留白，并保证缩略网格在窄屏仍是 2 列、不被挤到 48px 以下。 */
+/* 768px 单列：顺序 年份 → 地图 → 列表（DOM 顺序已经是这个）。
+   地图高：竖屏 260px；视口高 ≤500px（含手机横屏）时 200px；不全屏。 */
 @include media-query($on-mobile) {
+  .fp-stage {
+    display: block;
+  }
+
+  .fp-stage > .fp-map,
+  .fp-stage > .fp-list {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .fp-map {
+    height: 260px;
+    min-height: 260px;
+    margin-bottom: 1.1rem;
+  }
+
+  .fp-map[data-fp-map-state="failed"] {
+    height: auto;
+    min-height: 0;
+  }
+
   .fp-shots {
     max-width: none;
   }
@@ -444,7 +662,28 @@ html.dark {
   }
 }
 
-/* 桌面宽屏：3 列缩略图，宽度仍压在 96px 以内。 */
+/* 桌面但视口矮：地图收到最矮 360px，不跟着视口一起缩到看不见。 */
+@media screen and (min-width: $on-tablet) and (max-height: 700px) {
+  .fp-map {
+    height: 360px;
+    min-height: 360px;
+  }
+}
+
+/* 视口高 ≤500px（手机横屏、小窗）：地图再降一档，但不占满屏。放最后以确保优先。 */
+@media screen and (max-height: 500px) {
+  .fp-map {
+    height: 200px;
+    min-height: 200px;
+  }
+
+  .fp-map[data-fp-map-state="failed"] {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* 桌面：3 列缩略图，宽度仍压在 96px 以内。 */
 @media screen and (min-width: $on-tablet) {
   .fp-shots {
     grid-template-columns: repeat(3, minmax(72px, 96px));

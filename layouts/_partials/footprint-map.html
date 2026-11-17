@@ -1,0 +1,37 @@
+{{/* 足迹地图容器（阶段 C2）。
+     - 尺寸按 §9.3：桌面左图右表（列表 36%、300–380px，地图吃剩余宽度），地图默认 420px、
+       最矮 360px；手机竖屏 260px，横屏或视口高 ≤500px 时 200px；768px 单列顺序 年份 → 地图 → 列表。
+     - 失败或无 Key 时不留 260/420 的空框：容器立刻塌成一行「地图加载失败，重试」。
+     - Key 只用环境变量注入（HUGO_PARAMS_FOOTPRINTS_MAP_KEY / _SECURITY），仓库不存明文；
+       没有 Key 时不请求任何外部脚本、不发送坐标。
+     - 页面不调用 PlaceSearch / Geocoder；坐标只经 assets/js/gcj02.js 转一次。 */}}
+{{- $map := dict -}}
+{{- $boundary := dict -}}
+{{- with site.Params.footprints -}}
+  {{- if reflect.IsMap . -}}
+    {{- with .map }}{{ if reflect.IsMap . }}{{ $map = . }}{{ end }}{{ end -}}
+    {{- with .boundary }}{{ if reflect.IsMap . }}{{ $boundary = . }}{{ end }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- $key := $map.key | default "" -}}
+{{- $security := $map.security | default "" -}}
+{{- $darkStyle := $map.darkStyle | default "amap://styles/dark" -}}
+{{- $geoVersion := $boundary.version | default "v1" -}}
+{{- $geoAsset := $boundary.asset | default "" -}}
+<section class="fp-map" data-fp-map
+  aria-label="{{ T "footprints.map_label" }}"
+  data-key="{{ $key }}"
+  data-security="{{ $security }}"
+  data-dark-style="{{ $darkStyle }}"
+  data-geo-base="{{ printf "geo/%s/" $geoVersion | relURL }}"
+  data-geo-asset="{{ $geoAsset }}"
+  data-text-failed="{{ T "footprints.map_failed" }}"
+  data-text-retry="{{ T "footprints.map_retry" }}"
+  data-text-inlist="{{ T "footprints.map_in_list" }}"
+  data-text-drag="{{ T "footprints.map_drag_on" }}"
+  data-text-lock="{{ T "footprints.map_drag_off" }}"
+  {{- if not $key }} data-fp-map-state="failed"{{ end }}>
+  <div class="fp-map-canvas" data-fp-map-canvas></div>
+  <p class="fp-map-fail" data-fp-map-fail{{ if $key }} hidden{{ end }}>{{ T "footprints.map_failed" }} <button type="button" data-fp-map-retry>{{ T "footprints.map_retry" }}</button></p>
+  <button class="fp-map-grip" type="button" data-fp-map-grip hidden aria-pressed="false">{{ T "footprints.map_drag_on" }}</button>
+</section>

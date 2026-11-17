@@ -13,9 +13,12 @@ on:
       - "layouts/page/footprints.html"
       - "layouts/_partials/footprints-*.html"
       - "assets/js/footprints.js"
+      - "assets/js/footprints-map.js"
+      - "assets/js/gcj02.js"
       - "assets/sass/_footprints*.scss"
       - "assets/sass/page-footprints.scss"
       - "i18n/zh-cn.yaml"
+      - "static/_headers"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -34,9 +37,12 @@ on:
       - "layouts/page/footprints.html"
       - "layouts/_partials/footprints-*.html"
       - "assets/js/footprints.js"
+      - "assets/js/footprints-map.js"
+      - "assets/js/gcj02.js"
       - "assets/sass/_footprints*.scss"
       - "assets/sass/page-footprints.scss"
       - "i18n/zh-cn.yaml"
+      - "static/_headers"
       - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
@@ -89,6 +95,12 @@ jobs:
 
       - name: Heart rate scrub regression
         run: node scripts/check_hr_scrub.js
+
+      - name: WGS84 to GCJ-02 conversion
+        run: node scripts/test_gcj02.js
+
+      - name: Footprints map adapter
+        run: node scripts/test_footprints_map.js
 
   footprints-page:
     runs-on: ubuntu-latest

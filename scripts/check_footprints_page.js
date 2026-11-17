@@ -115,6 +115,33 @@ function checkPage() {
   if (!/\/js\/footprints[.\-]/.test(html)) fail("缺少 footprints.js 引入");
   pass("SSR 带上了名单行、状态行、年份未定说明与前端配置");
 
+  // 地图容器：无 Key 时必须已经是一行失败态，且不能有 260/420 的空白框。
+  const map = html.match(/<section class="fp-map"[\s\S]*?<\/section>/);
+  if (map) {
+    const block = map[0];
+    if (!/aria-label="地图，可用下方列表替代"/.test(block)) {
+      fail("地图容器缺少「可用下方列表替代」的 aria-label");
+    }
+    const hasKey = /data-key="[^"]+"/.test(block);
+    if (!hasKey) {
+      if (!/data-fp-map-state="failed"/.test(block)) {
+        fail("没有高德 Key 时地图容器应直接是 failed 态");
+      }
+      if (/<p class="fp-map-fail" data-fp-map-fail hidden/.test(block)) {
+        fail("没有 Key 时失败文案不应被 hidden（会留一片空框）");
+      }
+      pass("无 Key 时地图已是一行失败态，不留空高");
+    } else {
+      pass("地图容器注入了 Key（值来自环境变量，仓库不存明文）");
+    }
+    if (!/data-fp-map-canvas/.test(block)) fail("地图容器缺少 canvas 挂载点");
+  } else {
+    fail("缺少 .fp-map 地图容器");
+  }
+
+  // 列表与地图的版面：桌面左图右表、768px 单列顺序靠 CSS 的 order/block。
+  if (!/class="fp-stage"/.test(html)) fail("缺少 .fp-stage 左右分栏容器");
+
   return { html, rows, radios };
 }
 
