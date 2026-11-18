@@ -4,18 +4,20 @@
  * 行为对齐 moment.upstairs.cn 的 window.lightbox：
  * 点击正文图片打开全屏查看器，左右切换、键盘、计数、点空白关闭。
  * 覆盖层由本脚本创建并在关闭时移除，不观察、不改写其它 DOM。
- * 选择器限定 article 内的 .page-content，避免评论区（Twikoo）图片误入图集。
+ * 选择器限定 article 内的 .page-content，避免评论区（Twikoo）图片误入图集；
+ * 另认足迹页 .fp-shot（同 .fp-row 内切换），不放宽成泛用 .page-content img。
  */
 (function () {
   "use strict";
 
   var CONTENT_SELECTOR = "article .page-content";
+  var FP_SHOT_SELECTOR = ".fp-shot";
   var SWIPE_THRESHOLD = 50;
 
   var ICON_PREV =
     '<svg viewBox="0 0 320 512" width="10" height="16" fill="currentColor" aria-hidden="true"><path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/></svg>';
   var ICON_NEXT =
-    '<svg viewBox="0 0 320 512" width="10" height="16" fill="currentColor" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>';
+    '<svg viewBox="0 0 320 512" width="10" height="16" fill="currentColor" aria-hidden="true"><path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s12.5-32.8 0-45.3L242.7 256 73.4 86.6c12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>';
   var ICON_CLOSE =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><g transform="translate(12 12) scale(0.66666667) translate(-12 -12)"><path d="M21 3 3 21"/><path d="m3 3 18 18"/></g></svg>';
   // Lucide rotate-cw。默认没有圆底，悬停才出圆。笔画外沿统一为 12。
@@ -27,19 +29,53 @@
   var ICON_FIT =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(12 12) scale(0.66666667) translate(-12 -12)"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></g></svg>';
 
-  /** 正文图片：跳过外链包裹的图，以及未排开或不足 48px 的装饰图 */
+  var activeClose = null;
+  var returnFocusEl = null;
+
+  /** 正文 / 足迹缩略图：跳过外链包裹的图，以及未排开或不足 48px 的装饰图 */
   function isContentImage(img) {
-    if (!img.getAttribute("src") || img.closest("a")) return false;
+    if (!img || !img.getAttribute || !img.getAttribute("src")) return false;
+    if (img.closest("a")) return false;
     if (img.clientWidth < 48) return false;
     if (img.complete && img.naturalWidth > 0 && img.naturalWidth < 48) return false;
     return true;
   }
 
-  function collectImages() {
+  function collectArticleImages() {
     return Array.prototype.filter.call(
       document.querySelectorAll(CONTENT_SELECTOR + " img"),
       isContentImage
     );
+  }
+
+  function collectRowShots(row) {
+    if (!row) return [];
+    return Array.prototype.filter.call(row.querySelectorAll(FP_SHOT_SELECTOR), isContentImage);
+  }
+
+  function itemSrc(item) {
+    if (!item) return "";
+    if (typeof item === "string") return item;
+    if (item.nodeType === 1) return item.currentSrc || item.src || item.getAttribute("src") || "";
+    return item.src || item.asset || "";
+  }
+
+  function itemTitle(item) {
+    if (!item || typeof item === "string") return "";
+    if (item.nodeType === 1) {
+      return item.getAttribute("title") || item.alt || "";
+    }
+    return item.title || item.caption || "";
+  }
+
+  function normalizeItems(images) {
+    var out = [];
+    for (var i = 0; i < images.length; i++) {
+      var src = itemSrc(images[i]);
+      if (!src) continue;
+      out.push({ src: src, title: itemTitle(images[i]), ref: images[i] });
+    }
+    return out;
   }
 
   // 看过的图留在页面里，关掉灯箱也不销毁。再次打开直接用已经解码的那张。
@@ -102,10 +138,15 @@
     poolRoot.appendChild(el);
   }
 
-  function open(images, index) {
-    if (!images.length || document.querySelector(".lb-overlay")) return;
+  function open(images, index, opts) {
+    opts = opts || {};
+    var items = normalizeItems(images);
+    if (!items.length || document.querySelector(".lb-overlay")) return;
 
-    var cur = index;
+    if (typeof activeClose === "function") activeClose();
+
+    var cur = Math.max(0, Math.min(index | 0, items.length - 1));
+    returnFocusEl = opts.returnFocus || null;
     var root = document.documentElement;
     var prevOverflow = root.style.overflow;
     var prevPad = root.style.paddingRight;
@@ -213,7 +254,7 @@
       stage.scrollTop = 0;
       applyView();
     }
-    var many = images.length > 1;
+    var many = items.length > 1;
     prevBtn.hidden = nextBtn.hidden = !many;
     counter.hidden = !many;
 
@@ -228,8 +269,8 @@
     }
 
     function preload(i) {
-      var item = images[(i + images.length) % images.length];
-      if (item) take(item.currentSrc || item.src);
+      var item = items[(i + items.length) % items.length];
+      if (item) take(item.src);
     }
 
     function onImgEnter() {
@@ -245,15 +286,15 @@
     }
 
     function reveal(index, el) {
-      var item = images[index];
-      var title = item.getAttribute("title") || item.alt || "";
+      var item = items[index];
+      var title = item.title || "";
       el.onload = null;
       el.onerror = null;
       el.alt = title;
       el.setAttribute("aria-hidden", "false");
       titleEl.textContent = title;
       titleEl.hidden = !title;
-      counter.textContent = index + 1 + " / " + images.length;
+      counter.textContent = index + 1 + " / " + items.length;
       if (front && front !== el) {
         clearTitleHover(front);
         park(front);
@@ -280,7 +321,7 @@
     }
 
     function render(i) {
-      var index = (i + images.length) % images.length;
+      var index = (i + items.length) % items.length;
       if (index === shown) {
         cur = shown;
         pending = -1;
@@ -291,8 +332,8 @@
       if (index === pending) return;
       cur = index;
       pending = index;
-      var item = images[index];
-      var src = item.currentSrc || item.src;
+      var item = items[index];
+      var src = item.src;
       var seq = ++token;
       var el = take(src);
       hideSpinner();
@@ -332,6 +373,7 @@
     function finish() {
       if (closed) return;
       closed = true;
+      if (activeClose === close) activeClose = null;
       clearTimeout(spinnerTimer);
       clearTimeout(idleTimer);
       window.removeEventListener("resize", applyView);
@@ -342,13 +384,28 @@
       document.removeEventListener("keydown", onKey);
       unlock();
       if (ov.isConnected) ov.remove();
+      var focusEl = returnFocusEl;
+      returnFocusEl = null;
+      if (focusEl && typeof focusEl.focus === "function") {
+        try {
+          focusEl.focus({ preventScroll: true });
+        } catch (e) {
+          /* 节点可能已卸 */
+        }
+      }
     }
     function close() {
       if (ov.open) ov.close();
       else finish();
     }
+    activeClose = close;
 
     function onKey(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+        return;
+      }
       if (e.key === "ArrowLeft" && many) {
         e.preventDefault();
         render(cur - 1);
@@ -436,13 +493,57 @@
     ov.focus({ preventScroll: true, focusVisible: false });
   }
 
+  function closeActive() {
+    if (typeof activeClose === "function") activeClose();
+  }
+
+  function isOpen() {
+    return !!document.querySelector(".lb-overlay");
+  }
+
+  /**
+   * 公开入口：地图照片钉等用 {src, title} 列表打开同一盏灯箱。
+   * opts.returnFocus — 关闭后焦点回到的节点。
+   */
+  function openItems(list, index, opts) {
+    open(list || [], index || 0, opts || {});
+  }
+
   document.addEventListener("click", function (e) {
-    var img = e.target.closest(CONTENT_SELECTOR + " img");
+    var shot = e.target && e.target.closest && e.target.closest(FP_SHOT_SELECTOR);
+    if (shot) {
+      if (!isContentImage(shot)) return;
+      var row = shot.closest(".fp-row");
+      var shots = collectRowShots(row);
+      var shotIndex = shots.indexOf(shot);
+      if (shotIndex < 0) return;
+      e.preventDefault();
+      // 列表缩略图：行已展开，不必再滚；关掉后焦点回到这张缩略图。
+      open(shots, shotIndex, { returnFocus: shot });
+      return;
+    }
+
+    var img = e.target && e.target.closest && e.target.closest(CONTENT_SELECTOR + " img");
     if (!img || !isContentImage(img)) return;
-    var images = collectImages();
+    var images = collectArticleImages();
     var index = images.indexOf(img);
     if (index < 0) return;
     e.preventDefault();
-    open(images, index);
+    open(images, index, { returnFocus: img });
   });
+
+  // 切年份：关掉灯箱，别把上一年度的图留在罩层。
+  document.addEventListener("footprints:year-loaded", closeActive);
+
+  // 离开足迹页（同文档内改 path 时）或地点筛选变化时关掉。
+  document.addEventListener("footprints:place-filter", closeActive);
+  window.addEventListener("popstate", function () {
+    if (!/^\/footprints\/?$/.test(location.pathname || "")) closeActive();
+  });
+
+  window.SiteLightbox = {
+    open: openItems,
+    close: closeActive,
+    isOpen: isOpen,
+  };
 })();

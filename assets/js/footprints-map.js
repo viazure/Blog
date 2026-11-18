@@ -51,8 +51,6 @@
   var MAPBOX_DARK_STYLE = "mapbox://styles/mapbox/dark-v11";
   // Mapbox GL JS 体积大，本机偶发要十几秒；12s 会把成功请求误判成失败。
   var SCRIPT_TIMEOUT = 45000;
-  var PIN_STYLE_ID = "fp-pin";
-
   var canvas = host.querySelector("[data-fp-map-canvas]");
   var failBox = host.querySelector("[data-fp-map-fail]");
   var loadingBox = host.querySelector("[data-fp-map-loading]");
@@ -65,6 +63,7 @@
   var listClose = document.querySelector("[data-fp-list-close]");
   var gcj = window.FootprintsGcj;
 
+  var planApi = window.FootprintsMapPlan;
   var state = {
     map: null,
     provider: "", // "" | "tencent" | "mapbox"
@@ -72,13 +71,16 @@
     providerReason: "default",
     shard: null,
     rows: Object.create(null),
+    points: [],
     markers: [],
     markerLayer: null,
     boundaryLayer: null,
     infoWindow: null,
     popup: null,
+    DomOverlay: null,
     // 腾讯脚本失败过一次就别再试它，免得每次重试都先等超时；同一会话不再回退腾讯。
     tencentBroken: false,
+    pinSyncBound: false,
   };
 
   var booting = false;
@@ -360,9 +362,15 @@
     }
   }
 
-  /** fitBounds 的边距：避开右侧列表浮栏与底部年份浮层，别把点压到控件底下。 */
+  function isNarrow() {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+  }
+
+  /** fitBounds 的边距：避开右侧列表浮栏与底部年份浮层；按照片钉半径留白，别把圆裁掉。 */
   function fitPadding() {
-    var pad = { top: 56, right: 56, bottom: 110, left: 56 };
+    var pinR = Math.ceil((planApi ? planApi.pinDiameter(isNarrow()) : 62) / 2);
+    var base = 56 + pinR;
+    var pad = { top: base, right: base, bottom: 110 + pinR, left: base };
     if (
       stage &&
       stage.hasAttribute("data-fp-list-open") &&
@@ -370,7 +378,7 @@
     ) {
       var list = stage.querySelector(".fp-list");
       var w = list ? list.getBoundingClientRect().width : 0;
-      pad.right = Math.max(56, Math.round(w + 28));
+      pad.right = Math.max(base, Math.round(w + 28 + pinR));
     }
     return pad;
   }
@@ -437,8 +445,8 @@
 
   function destroyMap() {
     if (!state.map) return;
+    clearMarkers();
     try {
-      if (state.markerLayer) state.markerLayer.setMap(null);
       if (state.boundaryLayer) state.boundaryLayer.setMap(null);
       if (state.infoWindow) state.infoWindow.destroy();
     } catch (e) {
@@ -458,10 +466,14 @@
     state.map = null;
     state.provider = "";
     state.markers = [];
+    state.points = [];
     state.markerLayer = null;
     state.boundaryLayer = null;
     state.infoWindow = null;
     state.popup = null;
+    state.DomOverlay = null;
+    state.pinSyncBound = false;
+    blankClickBound = false;
     if (canvas) {
       canvas.innerHTML = "";
       canvas.removeAttribute("id");
@@ -507,50 +519,49 @@
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
 
-  function pinStyles() {
-    var TMap = window.TMap;
-    var style = {};
-    style[PIN_STYLE_ID] = new TMap.MarkerStyle({
-      width: 22,
-      height: 28,
-      // 锚点放在针尖，标注位置才不会偏。
-      anchor: { x: 11, y: 27 },
-      src: pinImage(),
-    });
-    return style;
-  }
-
   function syncStyle() {
     if (!state.map) return;
     if (state.provider === "tencent") {
       state.map.setMapStyleId(isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE);
-      // 针尖颜色跟着主题走；只换样式，不重挂地图。
-      if (state.markerLayer) state.markerLayer.setStyles(pinStyles());
+      // 水滴钉颜色跟着主题走；照片钉白边不变。只换样式，不重挂地图。
+      refreshMarkerChrome();
       return;
     }
     state.map.setStyle(isDark() ? MAPBOX_DARK_STYLE : MAPBOX_LIGHT_STYLE);
-    // Mapbox 的标注是自绘 DOM，换样式不会重画它们的底图，这里补一次。
+    refreshMarkerChrome();
+  }
+
+  function refreshMarkerChrome() {
     var pin = pinImage();
-    state.markers.forEach(function (marker) {
-      var el = marker.getElement();
-      if (el && el.classList.contains("fp-pin")) el.style.backgroundImage = 'url("' + pin + '")';
+    state.markers.forEach(function (entry) {
+      var el = entry && entry.el;
+      if (!el) return;
+      if (el.classList.contains("fp-pin--tear")) {
+        el.style.backgroundImage = 'url("' + pin + '")';
+      }
     });
+    syncLinkedPins();
   }
 
   /* ------------------------------------------------------------- 点位 */
 
-  function clearOverlays() {
-    if (!state.map) return;
-    if (state.provider === "tencent") {
-      if (state.markerLayer) state.markerLayer.setGeometries([]);
-      if (state.infoWindow) state.infoWindow.close();
-      return;
-    }
-    state.markers.forEach(function (marker) {
-      marker.remove();
+  function clearMarkers() {
+    state.markers.forEach(function (entry) {
+      try {
+        if (!entry) return;
+        if (entry.mb && entry.mb.remove) entry.mb.remove();
+        if (entry.overlay && entry.overlay.setMap) entry.overlay.setMap(null);
+      } catch (e) {
+        /* 卸钉失败不阻塞 */
+      }
     });
     state.markers = [];
-    if (state.popup) state.popup.remove();
+  }
+
+  function clearOverlays() {
+    if (!state.map) return;
+    clearMarkers();
+    closeInfo();
   }
 
   function collectPoints(shard) {
@@ -565,85 +576,406 @@
       var lat = Number(loc.lat);
       if (!isFinite(lng) || !isFinite(lat)) return;
       state.rows[row.id] = row;
-      points.push({ row: row, lng: lng, lat: lat });
+      points.push({ id: row.id, row: row, lng: lng, lat: lat });
     });
     return points;
   }
 
-  function drawTencent(points) {
+  function ensureTencentOverlayClass() {
+    if (state.DomOverlay || !window.TMap || !window.TMap.DOMOverlay) return state.DomOverlay;
     var TMap = window.TMap;
-    if (!state.markerLayer) {
-      state.markerLayer = new TMap.MultiMarker({
-        id: "fp-marker",
-        map: state.map,
-        styles: pinStyles(),
-        geometries: [],
-      });
-      state.markerLayer.on("click", function (evt) {
-        var geometry = evt && evt.geometry;
-        var props = (geometry && geometry.properties) || {};
-        var row = state.rows[props.placeId];
-        if (row) openInfo(row, geometry.position);
-      });
+    function FpPinOverlay(options) {
+      TMap.DOMOverlay.call(this, options);
     }
-    var geometries = [];
-    var latlngs = [];
+    FpPinOverlay.prototype = new TMap.DOMOverlay();
+    FpPinOverlay.prototype.onInit = function (options) {
+      this.position = options.position;
+      this.el = options.el;
+      this.anchorMode = options.anchorMode || "center";
+      this.offsetX = options.offsetX || 0;
+      this.offsetY = options.offsetY || 0;
+    };
+    FpPinOverlay.prototype.createDOM = function () {
+      return this.el;
+    };
+    FpPinOverlay.prototype.updateDOM = function () {
+      if (!this.map || !this.dom) return;
+      var pixel = this.map.projectToContainer(this.position);
+      var w = this.dom.offsetWidth || 62;
+      var h = this.dom.offsetHeight || 62;
+      var ax = w / 2;
+      var ay = this.anchorMode === "bottom" ? h : h / 2;
+      this.dom.style.transform =
+        "translate(" +
+        (pixel.x - ax + this.offsetX) +
+        "px, " +
+        (pixel.y - ay + this.offsetY) +
+        "px)";
+    };
+    state.DomOverlay = FpPinOverlay;
+    return state.DomOverlay;
+  }
+
+  function photosLabel(n) {
+    return String(n) + " 张照片";
+  }
+
+  function createPinElement(plan) {
+    var el = document.createElement("button");
+    el.type = "button";
+    el.className = "fp-pin";
+    el.style.zIndex = String(10 + (plan.z || 1));
+    if (plan.type === "tear") {
+      el.classList.add("fp-pin--tear");
+      el.setAttribute("aria-label", (plan.row && plan.row.name) || "");
+      el.style.backgroundImage = 'url("' + pinImage() + '")';
+    } else if (plan.type === "photo") {
+      el.classList.add("fp-pin--photo");
+      el.setAttribute(
+        "aria-label",
+        ((plan.row && plan.row.name) || "") + "，" + photosLabel(plan.count || 0)
+      );
+      var img = document.createElement("img");
+      img.className = "fp-pin-img";
+      img.src = plan.cover;
+      img.alt = "";
+      img.draggable = false;
+      img.setAttribute("aria-hidden", "true");
+      el.appendChild(img);
+    } else if (plan.type === "cluster") {
+      el.classList.add("fp-pin--cluster");
+      el.setAttribute("aria-label", photosLabel(plan.count || 0));
+      var cimg = document.createElement("img");
+      cimg.className = "fp-pin-img";
+      cimg.src = plan.cover || "";
+      cimg.alt = "";
+      cimg.draggable = false;
+      cimg.setAttribute("aria-hidden", "true");
+      el.appendChild(cimg);
+      var badge = document.createElement("span");
+      badge.className = "fp-pin-count";
+      badge.textContent = String(plan.count || 0);
+      el.appendChild(badge);
+    }
+    el.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      onPinClick(plan, el);
+    });
+    el.addEventListener("focus", function () {
+      el.classList.add("is-raised");
+      syncLinkedPins();
+    });
+    el.addEventListener("blur", function () {
+      el.classList.remove("is-raised");
+      syncLinkedPins();
+    });
+    return el;
+  }
+
+  function projectPoints(points) {
+    var out = [];
+    if (!state.map) return out;
+    if (state.provider === "tencent") {
+      var TMap = window.TMap;
+      points.forEach(function (point) {
+        var local = gcj.fromPublicLocation(point.row.public_location);
+        if (!local) return;
+        var position = new TMap.LatLng(local.lat, local.lng);
+        var pixel = state.map.projectToContainer(position);
+        out.push({
+          id: point.id,
+          row: point.row,
+          lng: point.lng,
+          lat: point.lat,
+          position: position,
+          x: pixel.x,
+          y: pixel.y,
+        });
+      });
+      return out;
+    }
     points.forEach(function (point) {
-      // 腾讯底图是 GCJ-02：LatLng(纬度, 经度)，且必须是转换后的值。
-      var local = gcj.fromPublicLocation(point.row.public_location);
-      if (!local) return;
-      var position = new TMap.LatLng(local.lat, local.lng);
-      latlngs.push(position);
-      geometries.push({
-        id: String(point.row.id),
-        styleId: PIN_STYLE_ID,
-        position: position,
-        properties: { placeId: point.row.id, title: point.row.name },
+      // Mapbox 底图是 WGS84：清单原值直接用，不做加偏。
+      var pixel = state.map.project([point.lng, point.lat]);
+      out.push({
+        id: point.id,
+        row: point.row,
+        lng: point.lng,
+        lat: point.lat,
+        position: [point.lng, point.lat],
+        x: pixel.x,
+        y: pixel.y,
       });
     });
-    state.markerLayer.setGeometries(geometries);
-    if (!latlngs.length) return Promise.resolve();
-    var bounds = new TMap.LatLngBounds();
-    latlngs.forEach(function (position) {
-      bounds.extend(position);
-    });
-    return whenMapIdle().then(function () {
-      if (!state.map || state.provider !== "tencent") return;
-      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+    return out;
+  }
+
+  function paintMarkers(planned) {
+    clearMarkers();
+    if (!state.map || !planned || !planned.length) return;
+    if (state.provider === "tencent") {
+      var Overlay = ensureTencentOverlayClass();
+      if (!Overlay) return;
+      planned.forEach(function (plan) {
+        var el = createPinElement(plan);
+        var member = plan.members && plan.members[0];
+        var position = plan.type === "cluster"
+          ? (member && member.position) || plan.position
+          : (plan.members[0] && plan.members[0].position);
+        if (!position && member) {
+          var local = gcj.fromPublicLocation(member.row.public_location);
+          if (local) position = new window.TMap.LatLng(local.lat, local.lng);
+        }
+        if (!position) return;
+        var overlay = new Overlay({
+          map: state.map,
+          position: position,
+          el: el,
+          anchorMode: plan.type === "tear" ? "bottom" : "center",
+          offsetX: plan.offsetX || 0,
+          offsetY: plan.offsetY || 0,
+        });
+        state.markers.push({ el: el, plan: plan, overlay: overlay, placeId: plan.row && plan.row.id });
+      });
+      return;
+    }
+    var mapboxgl = window.mapboxgl;
+    planned.forEach(function (plan) {
+      var el = createPinElement(plan);
+      var lng = plan.lng;
+      var lat = plan.lat;
+      if (plan.type === "cluster" && plan.members && plan.members[0]) {
+        lng = plan.members[plan.members.length - 1].lng;
+        lat = plan.members[plan.members.length - 1].lat;
+      } else if (plan.members && plan.members[0]) {
+        lng = plan.members[0].lng;
+        lat = plan.members[0].lat;
+      }
+      // Mapbox 点位应直接用 WGS84 的 [lng, lat]
+      var marker = new mapboxgl.Marker({
+        element: el,
+        anchor: plan.type === "tear" ? "bottom" : "center",
+        offset: [plan.offsetX || 0, plan.offsetY || 0],
+      })
+        .setLngLat([lng, lat])
+        .addTo(state.map);
+      state.markers.push({ el: el, plan: plan, mb: marker, placeId: plan.row && plan.row.id });
     });
   }
 
-  function drawMapbox(points) {
-    var mapboxgl = window.mapboxgl;
-    var lngLats = [];
-    var pin = pinImage();
-    points.forEach(function (point) {
-      // 图钉与腾讯路径共用同一张 SVG，避免两家长得不一样。
-      var el = document.createElement("button");
-      el.type = "button";
-      el.className = "fp-pin";
-      el.setAttribute("aria-label", point.row.name);
-      el.style.backgroundImage = 'url("' + pin + '")';
-      el.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        openInfo(point.row, [point.lng, point.lat]);
-      });
-      // Mapbox 底图是 WGS84：清单原值直接用，不做加偏。
-      var marker = new mapboxgl.Marker({ element: el, anchor: "bottom" })
-        .setLngLat([point.lng, point.lat])
-        .addTo(state.map);
-      state.markers.push(marker);
-      lngLats.push([point.lng, point.lat]);
+  function replanPins() {
+    if (!state.map || !state.points.length || !planApi) return;
+    var projected = projectPoints(state.points);
+    var planned = planApi.planMarkers(projected, {
+      diameter: planApi.pinDiameter(isNarrow()),
+      fanPx: 5,
     });
-    if (!lngLats.length) return Promise.resolve();
-    var bounds = new mapboxgl.LngLatBounds();
-    lngLats.forEach(function (lngLat) {
-      bounds.extend(lngLat);
+    paintMarkers(planned);
+    syncLinkedPins();
+  }
+
+  function bindPinSync() {
+    if (!state.map || state.pinSyncBound) return;
+    state.pinSyncBound = true;
+    var repl = function () {
+      replanPins();
+    };
+    if (state.provider === "mapbox") {
+      state.map.on("moveend", repl);
+      state.map.on("zoomend", repl);
+      return;
+    }
+    try {
+      state.map.on("idle", repl);
+    } catch (e) {
+      /* 旧 SDK */
+    }
+  }
+
+  function fitToPoints(points) {
+    if (!points.length) return Promise.resolve();
+    if (state.provider === "tencent") {
+      var TMap = window.TMap;
+      var bounds = new TMap.LatLngBounds();
+      var any = false;
+      points.forEach(function (point) {
+        var local = gcj.fromPublicLocation(point.row.public_location);
+        if (!local) return;
+        bounds.extend(new TMap.LatLng(local.lat, local.lng));
+        any = true;
+      });
+      if (!any) return Promise.resolve();
+      return whenMapIdle().then(function () {
+        if (!state.map || state.provider !== "tencent") return;
+        state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+        replanPins();
+      });
+    }
+    var mapboxgl = window.mapboxgl;
+    var mbBounds = new mapboxgl.LngLatBounds();
+    points.forEach(function (point) {
+      mbBounds.extend([point.lng, point.lat]);
     });
     return whenMapIdle().then(function () {
       if (!state.map || state.provider !== "mapbox") return;
-      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+      state.map.fitBounds(mbBounds, { padding: fitPadding(), maxZoom: 12 });
+      replanPins();
     });
+  }
+
+  function drawPoints(points) {
+    state.points = points;
+    bindPinSync();
+    bindMapBlankClick();
+    replanPins();
+    return fitToPoints(points);
+  }
+
+  function lightboxItemsForRow(row) {
+    var photos = (row && row.photos) || [];
+    var placeName = (row && row.name) || "";
+    return photos
+      .filter(function (p) {
+        return p && p.asset;
+      })
+      .map(function (p) {
+        return { src: p.asset, title: p.caption || placeName };
+      });
+  }
+
+  function focusPlaceInList(placeId, focusTarget) {
+    setListOpen(true);
+    var row = document.getElementById("fp-place-" + placeId);
+    if (!row) return null;
+    var detail = row.querySelector("details[data-fp-detail]");
+    if (detail) detail.open = true;
+    row.scrollIntoView({
+      block: "center",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+    var focusEl = focusTarget;
+    if (!focusEl) {
+      focusEl = row.querySelector("summary[data-fp-sum]") || row;
+    }
+    if (focusEl && focusEl.focus) {
+      try {
+        focusEl.focus({ preventScroll: true });
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return focusEl;
+  }
+
+  function openPlaceLightbox(row, startIndex) {
+    if (!row) return;
+    var items = lightboxItemsForRow(row);
+    if (!items.length) return;
+    var focusEl = focusPlaceInList(row.id);
+    var api = window.SiteLightbox;
+    if (!api || typeof api.open !== "function") return;
+    api.open(items, startIndex || 0, { returnFocus: focusEl });
+  }
+
+  function onPinClick(plan, el) {
+    var action = planApi ? planApi.planPinAction(plan) : { action: "none" };
+    if (action.action === "lightbox") {
+      closeInfo();
+      openPlaceLightbox(plan.row, action.start || 0);
+      return;
+    }
+    if (action.action === "info") {
+      var pos =
+        state.provider === "tencent"
+          ? plan.members[0] && plan.members[0].position
+          : [plan.members[0].lng, plan.members[0].lat];
+      if (plan.row && pos) openInfo(plan.row, pos);
+      return;
+    }
+    if (action.action === "cluster") {
+      handleClusterClick(plan);
+    }
+  }
+
+  function handleClusterClick(plan) {
+    var members = plan.members || [];
+    if (!members.length || !state.map) return;
+    var zoom = 0;
+    try {
+      zoom = state.map.getZoom ? state.map.getZoom() : 0;
+    } catch (e) {
+      zoom = 0;
+    }
+    if (zoom >= 12 - 0.05) {
+      // 已到上限仍分不开：滚到组内第一行，并打开第一处有照片地点的灯箱。
+      var first = members[0];
+      var withPhoto = null;
+      for (var i = 0; i < members.length; i++) {
+        var photos = (members[i].row && members[i].row.photos) || [];
+        if (photos.length) {
+          withPhoto = members[i].row;
+          break;
+        }
+      }
+      if (first) focusPlaceInList(first.id);
+      if (withPhoto) openPlaceLightbox(withPhoto, 0);
+      return;
+    }
+    if (state.provider === "tencent") {
+      var TMap = window.TMap;
+      var bounds = new TMap.LatLngBounds();
+      members.forEach(function (m) {
+        if (m.position) bounds.extend(m.position);
+      });
+      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+      return;
+    }
+    var mapboxgl = window.mapboxgl;
+    var b = new mapboxgl.LngLatBounds();
+    members.forEach(function (m) {
+      b.extend([m.lng, m.lat]);
+    });
+    state.map.fitBounds(b, { padding: fitPadding(), maxZoom: 12 });
+  }
+
+  function syncLinkedPins() {
+    var openDetail = document.querySelector(".fp-rows details[data-fp-detail][open]");
+    var openPlace = openDetail && openDetail.closest("[data-fp-place]");
+    var openId = openPlace ? openPlace.getAttribute("data-fp-place") : "";
+    state.markers.forEach(function (entry) {
+      if (!entry || !entry.el) return;
+      var linked =
+        !!openId &&
+        ((entry.placeId && entry.placeId === openId) ||
+          (entry.plan &&
+            entry.plan.members &&
+            entry.plan.members.some(function (m) {
+              return m.id === openId;
+            })));
+      entry.el.classList.toggle("is-linked", linked);
+      if (entry.el === document.activeElement) entry.el.classList.add("is-linked");
+    });
+  }
+
+  var blankClickBound = false;
+  function bindMapBlankClick() {
+    if (!state.map || blankClickBound) return;
+    blankClickBound = true;
+    function onBlank() {
+      // 灯箱开着时由灯箱自己关；不要连带收列表。
+      if (window.SiteLightbox && window.SiteLightbox.isOpen && window.SiteLightbox.isOpen()) return;
+      closeInfo();
+    }
+    if (state.provider === "mapbox") {
+      state.map.on("click", onBlank);
+      return;
+    }
+    try {
+      state.map.on("click", onBlank);
+    } catch (e) {
+      /* ignore */
+    }
   }
 
   /* ------------------------------------------------------------- 气泡 */
@@ -846,8 +1178,7 @@
     if (!state.map) return Promise.resolve();
     clearOverlays();
     var points = collectPoints(shard);
-    var painted =
-      state.provider === "tencent" ? drawTencent(points) : drawMapbox(points);
+    var painted = drawPoints(points);
     drawBoundary(shard);
     return Promise.resolve(painted);
   }
@@ -1000,18 +1331,20 @@
     }
     var btn = target.closest("[data-fp-bubble-action]");
     if (!btn) return;
-    var row = document.getElementById("fp-place-" + btn.getAttribute("data-fp-bubble-action"));
-    if (!row) return;
-    var detail = row.querySelector("details[data-fp-detail]");
-    if (detail) detail.open = true;
-    row.scrollIntoView({
-      block: "center",
-      behavior: reducedMotion() ? "auto" : "smooth",
-    });
-    var summary = row.querySelector("summary[data-fp-sum]");
-    if (summary) summary.focus({ preventScroll: true });
+    focusPlaceInList(btn.getAttribute("data-fp-bubble-action"));
     closeInfo();
   });
+
+  // 列表展开行与照片钉联动描边。
+  document.addEventListener(
+    "toggle",
+    function (ev) {
+      var detail = ev.target;
+      if (!detail || !detail.matches || !detail.matches("details[data-fp-detail]")) return;
+      syncLinkedPins();
+    },
+    true
+  );
 
   if (failBox) {
     var retry = failBox.querySelector("[data-fp-map-retry]");

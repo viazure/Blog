@@ -93,9 +93,13 @@ function main() {
   if (!/new TMap\.LatLng\(local\.lat, local\.lng\)/.test(map)) {
     fail("腾讯坐标必须用 LatLng(lat, lng)（纬度在前）且已转 GCJ-02");
   }
-  if (!/setLngLat\(\[point\.lng, point\.lat\]\)/.test(map)) {
+  if (!/setLngLat\(\[(?:point\.lng|lng),\s*(?:point\.lat|lat)\]\)/.test(map)) {
     fail("Mapbox 点位应直接用 WGS84 的 [lng, lat]");
-  }  pass("坐标只在 gcj02.js 里转，且只有腾讯路径加偏");
+  }
+  if (!/map\.project\(\[point\.lng, point\.lat\]\)/.test(map) && !/\.project\(\[point\.lng, point\.lat\]\)/.test(map)) {
+    fail("Mapbox 投影也应直接用 WGS84 的 [lng, lat]，不要先加偏");
+  }
+  pass("坐标只在 gcj02.js 里转，且只有腾讯路径加偏");
 
   // 3. 不调搜索/地理编码
   for (const name of ["PlaceSearch", "Geocoder", "Autocomplete", "DistrictLayer"]) {
@@ -218,6 +222,92 @@ function main() {
   if (!/footprints:year-loaded/.test(map)) fail("没有监听 footprints:year-loaded，切年地图不会联动");
   if (!/loadInitialShard/.test(map)) fail("首屏没有自取默认年份分片（SSR 不派发事件）");
   pass("切年联动与首屏分片都接上了");
+
+  // 13. 照片钉 / 水滴钉 / 聚合：规划与点击分流
+  const planPath = path.join(ROOT, "assets", "js", "footprints-map-plan.js");
+  const planSrc = read(planPath, "footprints-map-plan.js");
+  if (!planSrc) {
+    /* read 已记 fail */
+  } else {
+    try {
+      new vm.Script(planSrc, { filename: "footprints-map-plan.js" });
+      pass("footprints-map-plan.js 语法可解析");
+    } catch (e) {
+      fail("footprints-map-plan.js 语法错误：" + e.message);
+    }
+    const plan = require(planPath);
+    const photoRow = {
+      id: "a",
+      name: "有图",
+      photos: [{ asset: "/a.jpg", caption: "c" }],
+      visits: [{ when: { start: "2025-07-01", precision: "day" } }],
+    };
+    const tearRow = {
+      id: "b",
+      name: "无图",
+      photos: [],
+      visits: [{ when: { start: "2025-06-01", precision: "day" } }],
+    };
+    const far = plan.planMarkers(
+      [
+        { id: "a", x: 0, y: 0, row: photoRow, lng: 1, lat: 1 },
+        { id: "b", x: 200, y: 0, row: tearRow, lng: 2, lat: 1 },
+      ],
+      { diameter: 62 }
+    );
+    if (far.length !== 2) fail("圆心间距大于直径时不应聚合，应得 2 枚");
+    if (far.some((p) => p.type === "cluster")) fail("远距点不应出现 cluster");
+    const types = far.map((p) => p.type).sort().join(",");
+    if (types !== "photo,tear") fail("应区分 photo 与 tear，实际：" + types);
+    if (plan.planPinAction(far.find((p) => p.type === "photo")).action !== "lightbox") {
+      fail("照片钉点击应开灯箱，不开 InfoWindow");
+    }
+    if (plan.planPinAction(far.find((p) => p.type === "tear")).action !== "info") {
+      fail("无照片水滴钉应开 InfoWindow");
+    }
+
+    const packed = [];
+    for (let i = 0; i < 4; i++) {
+      packed.push({
+        id: "p" + i,
+        x: i * 2,
+        y: 0,
+        lng: i,
+        lat: 0,
+        row: {
+          id: "p" + i,
+          name: "n" + i,
+          photos: [{ asset: "/p" + i + ".jpg" }],
+          visits: [{ when: { start: "2025-0" + (i + 1) + "-01", precision: "day" } }],
+        },
+      });
+    }
+    const clustered = plan.planMarkers(packed, { diameter: 62 });
+    if (clustered.length !== 1 || clustered[0].type !== "cluster") {
+      fail("半直径内超过 3 处应收成一枚 cluster");
+    }
+    if (plan.planPinAction(clustered[0]).action !== "cluster") {
+      fail("聚合钉点击动作应为 cluster");
+    }
+
+    const trio = packed.slice(0, 3);
+    const fanned = plan.planMarkers(trio, { diameter: 62, fanPx: 5 });
+    if (fanned.length !== 3) fail("半直径内 2–3 点应扇形错位保留多枚，不得过早 cluster");
+    if (!fanned.some((p) => p.offsetX || p.offsetY)) fail("扇形错位应带非零 offset");
+    pass("照片钉 / 水滴钉 / 扇形 / 聚合规划与点击分流正确");
+  }
+
+  if (!/FootprintsMapPlan/.test(map)) fail("适配层应使用 FootprintsMapPlan");
+  if (!/fp-pin--photo/.test(map)) fail("应渲染圆形照片钉 class");
+  if (!/SiteLightbox/.test(map)) fail("照片钉应走 SiteLightbox 公开入口");
+  if (!/openPlaceLightbox/.test(map) && !/SiteLightbox\.open/.test(map)) {
+    fail("照片钉应打开灯箱");
+  }
+  // 照片钉不得再弹「在列表中查看」气泡：lightbox 动作里应 closeInfo，且 planPinAction(photo)≠info
+  if (!/action === "lightbox"[\s\S]{0,120}closeInfo\(/.test(map)) {
+    fail("开灯箱前应关掉气泡，避免照片钉再挡一层 InfoWindow");
+  }
+  pass("适配层接上照片钉 DOM、灯箱入口与规划模块");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");

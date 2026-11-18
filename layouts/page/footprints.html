@@ -109,8 +109,9 @@
                      这样「重试」与失败降级都在同一条代码路径上，不需要两套逻辑。 */}}
                 {{ partial "footprints-lazy.html" (dict "index" $index "articles" $articleURLs "default_chip" $defaultChip) }}
                 {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $plan := resources.Get "js/footprints-map-plan.js" -}}
                 {{- $mapjs := resources.Get "js/footprints-map.js" -}}
-                {{- $bundle := slice $js $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- $bundle := slice $js $plan $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
                 {{- if hugo.IsProduction -}}
                   {{- $bundle = $bundle | minify | fingerprint }}
 <script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>

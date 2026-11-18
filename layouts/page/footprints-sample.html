@@ -21,8 +21,9 @@
                 </section>
             </div>
                 {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $plan := resources.Get "js/footprints-map-plan.js" -}}
                 {{- $mapjs := resources.Get "js/footprints-map.js" -}}
-                {{- $bundle := slice $js $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- $bundle := slice $js $plan $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
                 {{- if hugo.IsProduction -}}
                   {{- $bundle = $bundle | minify | fingerprint }}
 <script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>
