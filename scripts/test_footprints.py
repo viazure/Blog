@@ -463,6 +463,34 @@ class FootprintsTest(unittest.TestCase):
         edit_json(self.repo, "photos.json", insecure)
         self.assert_rejected("必须是 https")
 
+    def test_asset_relative_path_is_accepted(self):
+        def local(obj):
+            obj["photos"][0]["asset"] = "/images/footprints/sample-park-1.jpg"
+
+        edit_json(self.repo, "photos.json", local)
+        self.load()
+
+    def test_asset_relative_wrong_prefix_is_rejected(self):
+        def bad_prefix(obj):
+            obj["photos"][0]["asset"] = "/static/images/footprints/a.jpg"
+
+        edit_json(self.repo, "photos.json", bad_prefix)
+        self.assert_rejected("/images/footprints/")
+
+    def test_asset_relative_dotdot_is_rejected(self):
+        def traversal(obj):
+            obj["photos"][0]["asset"] = "/images/footprints/../secret.jpg"
+
+        edit_json(self.repo, "photos.json", traversal)
+        self.assert_rejected("..")
+
+    def test_asset_protocol_relative_is_rejected(self):
+        def proto(obj):
+            obj["photos"][0]["asset"] = "//evil.example/a.jpg"
+
+        edit_json(self.repo, "photos.json", proto)
+        self.assert_rejected("//")
+
     def test_asset_extension_must_be_public_image(self):
         def gif(obj):
             obj["photos"][0]["asset"] = "https://webpimg.viazure.cc/a.gif"

@@ -161,13 +161,20 @@ function main() {
   }
   pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与列表开合");
 
-  // 7. 腾讯失败回退 Mapbox；国外视图直接走 Mapbox
+  // 7. 腾讯失败单向降级 Mapbox；不因境外点改走 Mapbox；切年不重选 provider
   if (!/bootTencent\(\)[\s\S]{0,400}catch\(function[\s\S]{0,200}bootMapbox\(\)/.test(map)) {
-    fail("腾讯脚本/创建失败时应回退 Mapbox");
+    fail("腾讯脚本/创建失败时应单向降级 Mapbox");
   }
-  if (!/gcj\.outOfChina\(lng, lat\)/.test(map)) fail("选路应该用 outOfChina 判断国外点");
-  if (!/function planProvider\(/.test(map)) fail("缺少底图选路函数");
-  pass("腾讯失败回退 Mapbox；只有境外点的视图也走 Mapbox");
+  if (/function hasGlobalPoint\(/.test(map)) fail("hasGlobalPoint 不应再用于选路，请删除");
+  if (/hasGlobalPoint\s*\(/.test(map)) fail("选路不得再调用 hasGlobalPoint / 境外点分支");
+  if (!/function planProvider\(\s*\)/.test(map)) fail("planProvider 不应再吃 shard 参数");
+  if (!/TENCENT_KEY && !state\.tencentBroken/.test(map)) fail("有腾讯 Key 且未失败时应优先腾讯");
+  if (!/tencentBroken\s*=\s*true/.test(map)) fail("腾讯失败后应标记 tencentBroken，同一会话不再回退");
+  if (!/fallback-error/.test(map)) fail("降级原因应记为 fallback-error");
+  if (!/if \(state\.map && state\.provider\) return Promise\.resolve\(\)/.test(map)) {
+    fail("已有可用地图时 ensureMap 应直接返回，切年不得重建底图");
+  }
+  pass("腾讯失败单向降级 Mapbox；不因境外点改走 Mapbox；切年不重选 provider");
 
   // 8. Key 不写死、不出现私钥与 secret
   const literalKey = map.match(/key\s*=\s*"([A-Za-z0-9]{16,})"/);

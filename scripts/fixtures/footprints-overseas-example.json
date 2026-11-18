@@ -1,0 +1,37 @@
+{
+  "_note": "不参与默认预览的境外示例。勿混进 data/footprints/，也勿写进 static/data/footprints/year-*.json 默认分片。用于本地选路/坐标测试时手工引用。",
+  "places": [
+    {
+      "id": "place_example_town",
+      "name": "示例小镇",
+      "region": "示例地区",
+      "admin": { "country": "JP" },
+      "public_location": {
+        "lat": 35.0,
+        "lng": 139.0,
+        "crs": "WGS84",
+        "granularity": "city"
+      }
+    }
+  ],
+  "visits": [
+    {
+      "id": "visit_example_town_year",
+      "place_id": "place_example_town",
+      "when": { "precision": "year", "start": "2023" }
+    },
+    {
+      "id": "visit_example_town_cross_year",
+      "place_id": "place_example_town",
+      "when": { "precision": "month", "start": "2023-11", "end": "2024-02" }
+    }
+  ],
+  "photos": [
+    {
+      "id": "photo_example_town",
+      "asset": "/images/footprints/sample-green.jpg",
+      "caption": "示例照片：小镇（fixture，不进默认预览）",
+      "visit_id": "visit_example_town_cross_year"
+    }
+  ]
+}

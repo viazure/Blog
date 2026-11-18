@@ -153,11 +153,21 @@
   padding: 0;
 }
 
+/* 标题栏在 .fp-page 外，CSS 变量挂在 body，胶囊与舞台共用。 */
 body:has(.fp-page) {
+  --fp-hud-gap: 0.85rem;
+  --fp-list-width: #{unquote("clamp(20rem, 25vw, 26rem)")};
+  --fp-list-offset: 0px;
+  --fp-nav-right-reserve: 5.5rem;
+
   .footer,
   #totop {
     display: none;
   }
+}
+
+body:has(.fp-page .fp-stage[data-fp-list-open]) {
+  --fp-nav-right-reserve: calc(var(--fp-list-width) + var(--fp-hud-gap));
 }
 
 @media screen and (min-width: $on-tablet) {
@@ -167,7 +177,6 @@ body:has(.fp-page) {
 }
 
 .fp-page {
-  --fp-chrome: 63px;
   --fp-hud-gap: 0.85rem;
   --fp-list-width: #{unquote("clamp(20rem, 25vw, 26rem)")};
   --fp-list-offset: 0px;
@@ -177,8 +186,221 @@ body:has(.fp-page) {
   position: relative;
   display: block;
   width: 100%;
-  height: calc(100dvh - var(--fp-chrome));
-  min-height: 28rem;
+  height: 100dvh;
+  min-height: calc(28rem + env(safe-area-inset-top, 0px));
+}
+
+/* ------------------------------------------------------------ 足迹页标题栏胶囊 */
+
+body:has(.fp-page) .navbar.fp-nav {
+  position: fixed;
+  top: calc(var(--fp-hud-gap, 0.85rem) + env(safe-area-inset-top, 0px));
+  left: calc(var(--fp-hud-gap, 0.85rem) + env(safe-area-inset-left, 0px));
+  right: auto;
+  z-index: 5;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(
+    100vw - (2 * var(--fp-hud-gap, 0.85rem)) - var(--fp-nav-right-reserve, 5.5rem) -
+      env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+  );
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  pointer-events: none;
+  transition: max-width 0.2s ease, opacity 0.2s ease, padding 0.2s ease;
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background: rgba(255, 255, 255, 0.94);
+  }
+
+  .menu {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    float: none;
+    pointer-events: auto;
+  }
+
+  .logo {
+    float: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0.2rem;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .menu-icon-wrap,
+  .fp-nav-expand,
+  .fp-nav-collapse {
+    appearance: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0.2rem 0.45rem;
+    min-width: 40px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: $black;
+    font: inherit;
+    font-size: 0.82rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.7;
+
+    &:hover,
+    &:focus-visible {
+      opacity: 1;
+      background: rgba(0, 0, 0, 0.035);
+    }
+
+    &:focus-visible {
+      outline: 3px solid rgba($text-link-blue-active, 0.6);
+      outline-offset: 2px;
+    }
+  }
+
+  .menu-icon {
+    display: block;
+    position: static;
+    margin: 0;
+  }
+
+  .trigger {
+    float: none;
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .trigger-container {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .menu-link {
+    white-space: nowrap;
+  }
+
+  .menu-separator {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  a#mode {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0.2rem;
+  }
+
+  .fp-nav-collapse {
+    display: inline-flex;
+    margin-left: 0.15rem;
+  }
+
+  /* 桌面收起 / 自动紧凑：只留首页 + 展开钮 */
+  &[data-fp-nav-mode="compact"] {
+    .trigger {
+      display: none;
+    }
+
+    .fp-nav-expand {
+      display: inline-flex;
+    }
+
+    .fp-nav-collapse {
+      display: none;
+    }
+  }
+}
+
+@include media-query($on-mobile) {
+  body:has(.fp-page) .navbar.fp-nav {
+    /* 窄屏默认小胶囊；展开沿用全屏毛玻璃菜单叠在地图上 */
+    .fp-nav-expand,
+    .fp-nav-collapse {
+      display: none !important;
+    }
+
+    .menu-icon-wrap {
+      display: inline-flex;
+      position: static;
+    }
+
+    .menu {
+      position: static;
+      height: auto;
+      background: transparent;
+      border: 0;
+      text-align: left;
+    }
+
+    input[type="checkbox"]:not(:checked) ~ .trigger {
+      display: none;
+      visibility: hidden;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger {
+      display: flex;
+      position: fixed;
+      z-index: 6;
+      pointer-events: auto;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:has(.fp-page) .navbar.fp-nav {
+    transition: none;
+  }
+}
+
+@mixin fp-nav-on-dark {
+  body:has(.fp-page) .navbar.fp-nav {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba($surface-dark, 0.88);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: rgba($dark-black, 0.94);
+    }
+
+    .menu-icon-wrap,
+    .fp-nav-expand,
+    .fp-nav-collapse,
+    .menu-link,
+    a#mode {
+      color: $dark-white;
+    }
+
+    .menu-icon-wrap:hover,
+    .menu-icon-wrap:focus-visible,
+    .fp-nav-expand:hover,
+    .fp-nav-expand:focus-visible,
+    .fp-nav-collapse:hover,
+    .fp-nav-collapse:focus-visible {
+      background: rgba(255, 255, 255, 0.04);
+    }
+  }
 }
 
 .fp-stage[data-fp-list-open] {
@@ -1012,6 +1234,8 @@ body:has(.fp-page) {
       border-color: $dark-text;
     }
   }
+
+  @include fp-nav-on-dark;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1039,11 +1263,11 @@ html.dark {
 /* ------------------------------------------------------------ 响应式 */
 
 /* 768px：地图仍尽量占满视口上半，年份继续叠在地图上；列表改回地图下方，方便展开照片。
-   手机顶栏是 fixed 50px，给舞台留出这段高度。 */
+   顶栏改为浮层小胶囊，不再预留 50px 实心白边。 */
 @include media-query($on-mobile) {
   .fp-page {
-    --fp-chrome: 50px;
     --fp-list-width: auto;
+    --fp-nav-right-reserve: 0px;
   }
 
   .fp-stage {
@@ -1051,7 +1275,7 @@ html.dark {
     flex-direction: column;
     height: auto;
     min-height: 0;
-    margin-top: 50px;
+    margin-top: 0;
   }
 
   .fp-map {

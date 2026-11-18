@@ -31,16 +31,6 @@
       "place_id": "place_example_lake",
       "when": { "precision": "unknown" },
       "note": "示例备注：只在旧相册里见过，年份不清楚。"
-    },
-    {
-      "id": "visit_example_town_year",
-      "place_id": "place_example_town",
-      "when": { "precision": "year", "start": "2023" }
-    },
-    {
-      "id": "visit_example_town_cross_year",
-      "place_id": "place_example_town",
-      "when": { "precision": "month", "start": "2023-11", "end": "2024-02" }
     }
   ]
 }

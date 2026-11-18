@@ -20,18 +20,6 @@
       "region": "示例县",
       "admin": { "country": "CN", "province": "CN-51" },
       "public_location": null
-    },
-    {
-      "id": "place_example_town",
-      "name": "示例小镇",
-      "region": "示例地区",
-      "admin": { "country": "JP" },
-      "public_location": {
-        "lat": 35.0,
-        "lng": 139.0,
-        "crs": "WGS84",
-        "granularity": "city"
-      }
     }
   ]
 }

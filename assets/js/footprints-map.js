@@ -1,10 +1,12 @@
 /**
- * 足迹地图适配层：腾讯位置服务 JavaScript API GL 为主，Mapbox GL JS 备用。
+ * 足迹地图适配层：腾讯位置服务 JavaScript API GL 为主，Mapbox GL JS 单向降级备用。
  *
  * 边界：
  *   - 清单里的坐标一律 WGS84。腾讯底图是 GCJ-02，所以**只在腾讯路径**里用
  *     assets/js/gcj02.js 转一次（点位与边界都是）；Mapbox 路径直接用 WGS84，不转。
- *   - 同一视图不混用两套坐标系：视图里只要有一个境外点就走 Mapbox，否则走腾讯。
+ *   - 底图是页面/会话级选择，不是年份级：默认腾讯；腾讯脚本/初始化失败才单向降级
+ *     Mapbox，同一会话不再回退腾讯。切年只重画点位/边界，不重选 provider、不重建底图。
+ *   - 不因「有境外点」改走 Mapbox；源坐标不改，渲染按当前 provider 转显示坐标。
  *   - 不调用 PlaceSearch / Geocoder，也不加载腾讯的 service 库（额度与隐私都不需要）。
  *   - 页面里不写死 Key；两个 Key 都没有时保持失败态，不请求外部脚本、不发坐标。
  *   - 区划浅底只用自己托管的 GeoJSON，不用厂商边界接口。
@@ -66,6 +68,8 @@
   var state = {
     map: null,
     provider: "", // "" | "tencent" | "mapbox"
+    // 选路原因：default | fallback-error（调试用，不影响切年重画）
+    providerReason: "default",
     shard: null,
     rows: Object.create(null),
     markers: [],
@@ -73,7 +77,7 @@
     boundaryLayer: null,
     infoWindow: null,
     popup: null,
-    // 腾讯脚本失败过一次就别再试它，免得每次重试都先等 12s 超时。
+    // 腾讯脚本失败过一次就别再试它，免得每次重试都先等超时；同一会话不再回退腾讯。
     tencentBroken: false,
   };
 
@@ -212,24 +216,9 @@
 
   /* ------------------------------------------------------------- 选路 */
 
-  /** 视图里只要有一个境外点就走 Mapbox：同一块底图上不混用 GCJ-02 与 WGS84。 */
-  function hasGlobalPoint(shard) {
-    var places = (shard && shard.places) || [];
-    for (var i = 0; i < places.length; i++) {
-      var loc = places[i] && places[i].public_location;
-      if (!loc || loc.crs !== "WGS84") continue;
-      var lng = Number(loc.lng);
-      var lat = Number(loc.lat);
-      if (!isFinite(lng) || !isFinite(lat)) continue;
-      // 境外坐标在 gcj02.js 里会原样返回（不加偏），混进腾讯底图就会与国内点错位。
-      if (gcj.outOfChina(lng, lat)) return true;
-    }
-    return false;
-  }
-
-  /** 有境外点 → Mapbox；其余 → 腾讯；腾讯不可用 → Mapbox。 */
-  function planProvider(shard) {
-    if (MAPBOX_TOKEN && hasGlobalPoint(shard)) return "mapbox";
+  /** 页面/会话级选路：有腾讯 Key 且未失败 → tencent；否则有 Mapbox → mapbox。
+      不看点是否境外；切年不得调用此函数重选（见 ensureMap）。 */
+  function planProvider() {
     if (TENCENT_KEY && !state.tencentBroken) return "tencent";
     if (MAPBOX_TOKEN) return "mapbox";
     return "";
@@ -479,18 +468,25 @@
     }
   }
 
-  function ensureMap(shard) {
-    var provider = planProvider(shard);
+  function ensureMap() {
+    // 已有可用地图：切年只重画点位/边界，不重选 provider、不销毁重建底图。
+    if (state.map && state.provider) return Promise.resolve();
+
+    var provider = planProvider();
     if (!provider) return Promise.reject(new Error("no map key"));
-    if (state.provider === provider && state.map) return Promise.resolve();
 
     destroyMap();
-    if (provider === "mapbox") return bootMapbox().then(afterMapReady);
+    if (provider === "mapbox") {
+      state.providerReason = state.tencentBroken ? "fallback-error" : "default";
+      return bootMapbox().then(afterMapReady);
+    }
 
+    state.providerReason = "default";
     return bootTencent()
       .then(afterMapReady)
       .catch(function (err) {
         state.tencentBroken = true;
+        state.providerReason = "fallback-error";
         if (!MAPBOX_TOKEN) throw err;
         destroyMap();
         return bootMapbox().then(afterMapReady);
@@ -856,11 +852,11 @@
     return Promise.resolve(painted);
   }
 
-  /** 把一份分片铺到地图上；底图要不要换（国内外、腾讯可用性）都在这里判定。 */
+  /** 把一份分片铺到地图上；底图只在尚无可用实例时按会话选路，切年不换皮肤。 */
   function applyShard() {
     var shard = state.shard;
     showLoading();
-    return ensureMap(shard).then(function () {
+    return ensureMap().then(function () {
       // 期间又切了年份或重试：让队列里的下一次处理最新的分片。
       if (!state.map || state.shard !== shard) return;
       return draw(shard);

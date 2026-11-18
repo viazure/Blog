@@ -21,10 +21,12 @@ SCHEMA = 1
 CRS = "WGS84"
 PRECISIONS = ("year", "month", "day", "minute", "unknown")
 
-# 公开图片：沿用既有 R2 域名白名单；HEIC/HEIF 一律不上公开资产。
+# 公开图片：R2 域名白名单，或站点根相对路径 /images/footprints/…；HEIC/HEIF 一律不上。
 IMAGE_HOSTS = {"webpimg.viazure.cc"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".avif"}
+IMAGE_EXTS_LOCAL = {".jpg", ".jpeg", ".png", ".webp"}
 IMAGE_EXTS_REJECTED = {".heic", ".heif"}
+IMAGE_LOCAL_PREFIX = "/images/footprints/"
 
 ID_PATTERNS = {
     "place": re.compile(r"^place_[a-z0-9_]+$"),
@@ -332,8 +334,26 @@ def _check_asset(value, ctx: str, errors: list[str]) -> None:
     url = _text(value, ctx, errors)
     if not url:
         return
+    # 站点根相对路径：必须 /images/footprints/ 开头，禁止 // 与 ..。
+    if url.startswith("/"):
+        if url.startswith("//") or ".." in url:
+            errors.append(f"{ctx}：相对路径不得以 // 开头或含 ..，实际 {url!r}")
+            return
+        if not url.startswith(IMAGE_LOCAL_PREFIX):
+            errors.append(
+                f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}"
+            )
+            return
+        suffix = Path(url.split("?")[0]).suffix.lower()
+        if suffix in IMAGE_EXTS_REJECTED:
+            errors.append(f"{ctx}：不接受 {suffix}，请先转 WebP 再公开")
+        elif suffix not in IMAGE_EXTS_LOCAL:
+            errors.append(
+                f"{ctx}：相对路径扩展名必须 ∈ {sorted(IMAGE_EXTS_LOCAL)}，实际 {suffix or '无'}"
+            )
+        return
     if not url.startswith("https://"):
-        errors.append(f"{ctx}：必须是 https 地址，实际 {url!r}")
+        errors.append(f"{ctx}：必须是 https 地址或 /images/footprints/ 相对路径，实际 {url!r}")
         return
     rest = url[len("https://") :]
     host, _, path = rest.partition("/")

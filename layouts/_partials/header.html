@@ -1,14 +1,22 @@
-<div class="navbar" role="navigation">
+{{- $fpNav := eq (.Layout | default .Params.layout) "footprints" -}}
+<div class="navbar{{ if $fpNav }} fp-nav{{ end }}" role="navigation"{{ if $fpNav }} data-fp-nav data-fp-nav-mode="expanded"{{ end }}>
     <nav class="menu" aria-label="Main Navigation">
-        <a href="{{ .Site.Home.RelPermalink }}" class="logo">
+        <a href="{{ .Site.Home.RelPermalink }}" class="logo" aria-label="首页">
             {{ partial "svgs/home.svg" (dict "height" 25 "width" 25) . }}
         </a>
         <input type="checkbox" id="menu-trigger" class="menu-trigger" />
-        <label for="menu-trigger" aria-label="打开/关闭菜单">
+        <label for="menu-trigger" class="menu-icon-wrap" aria-label="打开/关闭菜单">
             <span class="menu-icon">
                 {{ partial "svgs/menu.svg" (dict "height" 25 "width" 25) . }}
             </span>
         </label>
+        {{- if $fpNav -}}
+        <button type="button" class="fp-nav-expand" data-fp-nav-expand aria-label="打开菜单" aria-expanded="false">
+            <span class="menu-icon" aria-hidden="true">
+                {{ partial "svgs/menu.svg" (dict "height" 25 "width" 25) . }}
+            </span>
+        </button>
+        {{- end -}}
 
         <div class="trigger">
             <ul class="trigger-container">
@@ -68,6 +76,9 @@
                 {{ partial "svgs/sun.svg" (dict "height" 21 "width" 21 "class" "mode-sunny" "title" "LIGHT") . }}
                 {{ partial "svgs/sun.svg" (dict "height" 21 "width" 21 "class" "mode-moon" "title" "DARK") . }}
             </a>
+            {{- if $fpNav -}}
+            <button type="button" class="fp-nav-collapse" data-fp-nav-collapse aria-label="收起菜单" aria-expanded="true">收起</button>
+            {{- end -}}
         </div>
     </nav>
 </div>

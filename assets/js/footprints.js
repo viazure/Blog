@@ -441,4 +441,98 @@
   });
 
   applyDeepLink();
+
+  /* --------------------------------------------------------- 标题栏胶囊 */
+
+  (function initFpNav() {
+    var nav = document.querySelector("[data-fp-nav]");
+    if (!nav) return;
+
+    var collapseBtn = nav.querySelector("[data-fp-nav-collapse]");
+    var expandBtn = nav.querySelector("[data-fp-nav-expand]");
+    var menuTrigger = nav.querySelector("#menu-trigger");
+    var stage = document.querySelector(".fp-stage");
+    var manualCompact = false;
+    var mqMobile =
+      window.matchMedia && window.matchMedia("(max-width: 768px)");
+
+    function isMobile() {
+      return !!(mqMobile && mqMobile.matches);
+    }
+
+    function setMode(mode) {
+      nav.setAttribute("data-fp-nav-mode", mode);
+      if (collapseBtn) collapseBtn.setAttribute("aria-expanded", mode === "expanded" ? "true" : "false");
+      if (expandBtn) expandBtn.setAttribute("aria-expanded", mode === "expanded" ? "true" : "false");
+    }
+
+    /** 假定当前已是 expanded；量是否装得下单行大胶囊。 */
+    function measureNeedsCompact() {
+      void nav.offsetWidth;
+      if (nav.scrollWidth > nav.clientWidth + 2) return true;
+      var links = nav.querySelector(".trigger-container");
+      if (!links) return false;
+      // 高度明显超过单行（含内边距）才算折行；子项 offsetTop 差几 px 是基线对齐，不算。
+      if (links.scrollHeight > 56) return true;
+      var kids = links.children;
+      if (!kids || kids.length < 2) return false;
+      var rowTop = kids[0].offsetTop;
+      for (var i = 1; i < kids.length; i++) {
+        if (Math.abs(kids[i].offsetTop - rowTop) > 16) return true;
+      }
+      return false;
+    }
+
+    function syncMode() {
+      if (isMobile()) {
+        setMode("compact");
+        return;
+      }
+      if (manualCompact) {
+        setMode("compact");
+        return;
+      }
+      setMode("expanded");
+      // 等一帧再量，避免刚切 expanded 时宽度还是紧凑态的。
+      window.requestAnimationFrame(function () {
+        if (manualCompact || isMobile()) return;
+        if (measureNeedsCompact()) setMode("compact");
+      });
+    }
+
+    if (collapseBtn) {
+      collapseBtn.addEventListener("click", function () {
+        manualCompact = true;
+        setMode("compact");
+      });
+    }
+    if (expandBtn) {
+      expandBtn.addEventListener("click", function () {
+        manualCompact = false;
+        setMode("expanded");
+        window.requestAnimationFrame(function () {
+          if (measureNeedsCompact()) setMode("compact");
+        });
+      });
+    }
+
+    // 窄屏：Escape 关全屏菜单，焦点回菜单标签。
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Escape" || !menuTrigger || !menuTrigger.checked) return;
+      menuTrigger.checked = false;
+      var label = nav.querySelector("label[for='menu-trigger']");
+      if (label) label.focus();
+    });
+
+    if (stage && typeof MutationObserver === "function") {
+      var mo = new MutationObserver(syncMode);
+      mo.observe(stage, { attributes: true, attributeFilter: ["data-fp-list-open"] });
+    }
+    window.addEventListener("resize", syncMode);
+    if (mqMobile) {
+      if (mqMobile.addEventListener) mqMobile.addEventListener("change", syncMode);
+      else if (mqMobile.addListener) mqMobile.addListener(syncMode);
+    }
+    syncMode();
+  })();
 })();

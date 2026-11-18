@@ -1,10 +1,10 @@
-{{/* 足迹地图容器（阶段 C3：腾讯主图 + Mapbox 备用）。
-     - 尺寸按 §9.3：导航栏以下整幅地图作主画布；年份浮在地图底部，地点列表是右侧轻量浮栏。
+{{/* 足迹地图容器（阶段 C3：腾讯主图 + Mapbox 单向降级）。
+     - 尺寸按 §9.3：铺满视口的整幅地图；标题栏毛玻璃胶囊浮在上面；年份浮在底部，地点列表右侧浮栏。
      - 失败或没有可用 Key 时，画布保持原尺寸，中央给出「地图加载失败，重试」，列表仍可浏览。
      - 两个 Key 都只用环境变量注入（HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY / MAPBOXTOKEN），
        仓库不存明文；两者都没有时不请求任何外部脚本、不发送坐标。
      - 页面不调用 PlaceSearch / Geocoder，也不加载腾讯 service 库；腾讯路径的坐标只经
-       assets/js/gcj02.js 转一次，Mapbox 路径直接用 WGS84。
+       assets/js/gcj02.js 转一次，Mapbox 路径直接用 WGS84。切年不重选底图。
      - 区划浅底的浅底色由 SCSS 下发 CSS 变量，适配层不再另写色值。 */}}
 {{- $map := dict -}}
 {{- $boundary := dict -}}
