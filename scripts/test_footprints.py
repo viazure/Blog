@@ -581,7 +581,9 @@ class FootprintsTest(unittest.TestCase):
         (out / "year-1999.json").write_text("{}", encoding="utf-8")
         run(self.repo, out)
         names = sorted(p.name for p in out.glob("*.json"))
-        self.assertEqual(names, ["index.json", "year-2024.json", "year-unknown.json"])
+        self.assertEqual(
+            names, ["all.json", "index.json", "year-2024.json", "year-unknown.json"]
+        )
 
     def test_failed_validation_writes_nothing(self):
         out = self.base / "static" / "data" / "footprints"
@@ -650,8 +652,37 @@ class FootprintsTest(unittest.TestCase):
     def test_unknown_visit_label_is_not_a_guessed_year(self):
         shard = build_shards(self.load())["unknown"]
         label = shard["places"][0]["visits"][0]["label"]
-        self.assertEqual(label, "年份未定")
-        self.assertNotIn("2024", label)
+        # 时间不明：不写「年份未定」、也不猜年份；列表末尾用空日期。
+        self.assertEqual(label, "")
+        all_shard = build_shards(self.load())["all"]
+        unknown_rows = [r for r in all_shard["visits"] if r["when"]["precision"] == "unknown"]
+        self.assertTrue(unknown_rows)
+        self.assertEqual(unknown_rows[0]["date"], "")
+        self.assertEqual(all_shard["visits"][-1]["id"], unknown_rows[0]["id"])
+
+    def test_all_shard_is_visit_stream(self):
+        shards = build_shards(self.load())
+        all_shard = shards["all"]
+        ids = [r["id"] for r in all_shard["visits"]]
+        self.assertEqual(ids[0], "visit_demo_day")
+        self.assertEqual(ids[-1], "visit_demo_unknown")
+        # 同一地点两次到访在 all 里是两行；地图 places 仍是一地一钉。
+        def second(obj):
+            obj["visits"].append(
+                {
+                    "id": "visit_demo_day_later",
+                    "place_id": "place_demo_park",
+                    "when": {"precision": "month", "start": "2024-10"},
+                }
+            )
+
+        edit_json(self.repo, "visits.json", second)
+        all2 = build_shards(self.load())["all"]
+        park_visits = [r for r in all2["visits"] if r["place_id"] == "place_demo_park"]
+        self.assertEqual(len(park_visits), 3)
+        park_pins = [p for p in all2["places"] if p["id"] == "place_demo_park"]
+        self.assertEqual(len(park_pins), 1)
+        self.assertEqual(park_pins[0]["cover_visit_id"], "visit_demo_day")
 
     def test_cross_day_visit_gets_span(self):
         shard = build_shards(self.load())["years"][2024]
@@ -711,6 +742,8 @@ class RealRepoTest(unittest.TestCase):
             self.assertIn("unknown", shards["index"])
             self.assertTrue((out / "year-unknown.json").is_file())
             self.assertTrue((out / "index.json").is_file())
+            self.assertTrue((out / "all.json").is_file())
+            self.assertGreaterEqual(len(shards["all"]["visits"]), 1)
             for year in shards["index"]["years"]:
                 self.assertTrue((out / f"year-{year}.json").is_file(), year)
 

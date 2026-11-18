@@ -1,11 +1,11 @@
 /**
- * 足迹页交互：年份切换、深链、展开互斥、焦点返回。
+ * 足迹页交互：全部到访时间流、深链、选中与地图联动、焦点返回。
  *
- * 数据来源：static/data/footprints/ 分片（scripts/build_footprints.py 产出）。
- * SSR 只渲染默认年份；其余年份切到才 fetch。
+ * 数据来源：static/data/footprints/all.json（scripts/build_footprints.py 产出）。
+ * SSR 已渲染全部 visits；本文件负责交互与深链，并广播 footprints:data-loaded。
  *
- * SSR/JS 必须同步：layouts/_partials/footprints-place-row.html ↔ 本文件的 renderRow，
- * 字段对照见 docs/ssr-js-fields.md。改 markup 或字段请两边一起改。
+ * SSR/JS 必须同步：layouts/_partials/footprints-visit-row.html ↔ renderVisit，
+ * 字段对照见 docs/ssr-js-fields.md。
  */
 (function () {
   "use strict";
@@ -22,19 +22,17 @@
 
   var BASE = CFG.base || "data/footprints/";
   var INDEX = CFG.index || {};
+  var ALL = CFG.all || null;
   var ARTICLES = CFG.articles || {};
   var TEXT = CFG.text || {};
-  var DEFAULT_CHIP = CFG.defaultChip || "";
 
   var rowsHost = document.querySelector("[data-fp-rows]");
   var statusEl = document.querySelector("[data-fp-status]");
-  var litEl = document.querySelector("[data-fp-lit]");
-  var unknownNote = document.querySelector("[data-fp-unknown-note]");
+  var stage = document.querySelector(".fp-stage");
   if (!rowsHost) return;
 
-  var cache = Object.create(null);
   var motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  var currentChip = DEFAULT_CHIP;
+  var selectedVisitId = "";
 
   function reduceMotion() {
     return !!(motionQuery && motionQuery.matches);
@@ -53,100 +51,58 @@
       .replace(/"/g, "&quot;");
   }
 
-  function photosLabel(count) {
-    return text("photos_count", "{n} 张照片").replace("{n}", String(count));
+  function setStatus(html) {
+    if (!statusEl) return;
+    statusEl.innerHTML = html || "";
+    statusEl.hidden = !html;
   }
 
-  function checkedChip() {
-    var radio = document.querySelector('input[name="fpyear"]:checked');
-    return radio ? radio.value : DEFAULT_CHIP;
-  }
-
-  function setChecked(chip) {
-    var radio = document.getElementById("fp-year-" + chip);
-    if (radio) radio.checked = true;
-    // 溢出下拉里的年份被选中时，标题换成该年份；选回 chips 里的年份就还原「更多年份」。
-    var more = document.querySelector("[data-fp-more]");
-    var label = document.querySelector("[data-fp-more-label]");
-    if (!more || !label) return;
-    var picked = more.querySelector('input[name="fpyear"][value="' + chip + '"]');
-    if (!picked) {
-      label.textContent = text("more_years", "更多年份");
-      more.removeAttribute("data-fp-picked");
-      return;
+  function setListOpen(on) {
+    if (!stage) return;
+    if (on) stage.setAttribute("data-fp-list-open", "");
+    else stage.removeAttribute("data-fp-list-open");
+    var toggle = document.querySelector("[data-fp-list-toggle]");
+    if (toggle) {
+      toggle.hidden = !!on;
+      toggle.setAttribute("aria-expanded", on ? "true" : "false");
     }
-    var pickedLabel = more.querySelector('label[for="' + picked.id + '"]');
-    label.textContent = pickedLabel ? pickedLabel.textContent : chip;
-    more.setAttribute("data-fp-picked", "1");
   }
 
   /* ------------------------------------------------------------- 渲染 */
 
-  /** 单行，结构与 layouts/_partials/footprints-place-row.html 一致。 */
-  function renderRow(row, unknown) {
-    var visits = row.visits || [];
+  function renderVisit(row) {
     var photos = row.photos || [];
     var links = row.articles || [];
-    var when = unknown ? row.region || "" : row.visited_at || "";
-    var titles = [];
-    links.forEach(function (a) {
-      if (a.title && titles.indexOf(a.title) < 0) titles.push(a.title);
-    });
-    var expandable = photos.length > 0 || links.length > 0 || visits.length > 1;
-    var visitIDs = visits
-      .map(function (v) {
-        return v.id;
-      })
-      .join(" ");
+    var date = row.date || "";
+    var show = 3;
+    var extra = photos.length > show ? photos.length - show : 0;
+    var visible = photos.slice(0, show);
     var html =
-      '<li class="fp-row" id="fp-place-' +
+      '<li class="fp-row" id="fp-visit-' +
       esc(row.id) +
-      '" data-fp-row data-fp-place="' +
+      '" data-fp-row data-fp-visit="' +
       esc(row.id) +
-      '" data-fp-visits="' +
-      esc(visitIDs) +
-      '">';
-    var head =
+      '" data-fp-place="' +
+      esc(row.place_id) +
+      '" tabindex="0">';
+    html += '<div class="fp-item fp-item-flat">';
+    html +=
       '<span class="fp-head"><span class="fp-name">' +
       esc(row.name) +
       "</span>" +
-      (when ? '<span class="fp-when">' + esc(when) + "</span>" : "") +
+      (date ? '<span class="fp-when">' + esc(date) + "</span>" : "") +
       "</span>";
-    if (!expandable) {
-      return html + '<div class="fp-item fp-item-flat">' + head + "</div></li>";
-    }
-    var parts = [];
-    if (photos.length) parts.push(photosLabel(photos.length));
-    parts = parts.concat(titles);
-    html +=
-      '<details class="fp-item" data-fp-detail><summary class="fp-sum" data-fp-sum>' +
-      head +
-      '<span class="fp-sub">' +
-      esc(parts.join(" · ")) +
-      "</span></summary>";
-    html += '<div class="fp-body">';
-    if (visits.length) {
-      html += '<ul class="fp-visits">';
-      visits.forEach(function (v) {
-        html +=
-          '<li id="fp-visit-' +
-          esc(v.id) +
-          '" data-fp-visit="' +
-          esc(v.id) +
-          '"><span class="fp-visit-when">' +
-          esc(v.span || v.label || "") +
-          "</span>" +
-          (v.note ? '<span class="fp-visit-note">' + esc(v.note) + "</span>" : "") +
-          "</li>";
-      });
-      html += "</ul>";
-    }
+    if (row.region) html += '<span class="fp-region">' + esc(row.region) + "</span>";
+    if (row.note) html += '<p class="fp-note">' + esc(row.note) + "</p>";
     if (photos.length) {
       html += '<div class="fp-shots">';
-      photos.forEach(function (p) {
+      visible.forEach(function (p, i) {
         var alt = p.caption || row.name;
+        var more = extra > 0 && i === visible.length - 1;
         html +=
-          '<img class="fp-shot" src="' +
+          '<span class="fp-shot-wrap' +
+          (more ? " fp-shot-more" : "") +
+          '"><img class="fp-shot" src="' +
           esc(p.asset) +
           '" alt="' +
           esc(alt) +
@@ -155,8 +111,27 @@
           ' width="96" height="96" loading="lazy" decoding="async" tabindex="0" role="button"' +
           ' aria-label="' +
           esc(text("photo_open", "打开照片") + "：" + alt) +
+          '" data-fp-shot-index="' +
+          i +
           '">';
+        if (more) html += '<span class="fp-shot-badge" aria-hidden="true">+' + extra + "</span>";
+        html += "</span>";
       });
+      if (extra > 0) {
+        photos.slice(show).forEach(function (p, i) {
+          var alt = p.caption || row.name;
+          html +=
+            '<img class="fp-shot fp-shot-hidden" src="' +
+            esc(p.asset) +
+            '" alt="' +
+            esc(alt) +
+            '"' +
+            (p.caption ? ' title="' + esc(p.caption) + '"' : "") +
+            ' width="96" height="96" loading="lazy" decoding="async" hidden data-fp-shot-index="' +
+            (show + i) +
+            '">';
+        });
+      }
       html += "</div>";
     }
     if (links.length) {
@@ -175,113 +150,125 @@
       });
       html += "</ul>";
     }
-    html += "</div></details></li>";
+    html += "</div></li>";
     return html;
   }
 
-  function renderShard(shard) {
-    var unknown = !shard.year && shard.year !== 0;
-    var rows = shard.places || [];
-    rowsHost.innerHTML = rows
-      .map(function (row) {
-        return renderRow(row, unknown);
-      })
-      .join("");
-    renderLit(shard.lit);
-    if (unknownNote) unknownNote.hidden = !unknown;
-    if (reduceMotion()) {
-      rowsHost.classList.remove("fp-enter");
+  function renderAll(data) {
+    var visits = (data && data.visits) || [];
+    if (!visits.length) {
+      rowsHost.innerHTML =
+        '<li class="fp-empty" data-fp-empty>' +
+        esc(text("list_empty", "还没有记录。")) +
+        "</li>";
       return;
     }
-    rowsHost.classList.remove("fp-enter");
-    void rowsHost.offsetWidth;
-    rowsHost.classList.add("fp-enter");
-  }
-
-  function renderLit(lit) {
-    if (!litEl) return;
-    var names = (lit && lit.short) || [];
-    if (!names.length) {
-      litEl.hidden = true;
-      litEl.textContent = "";
-      return;
-    }
-    litEl.hidden = false;
-    litEl.textContent = text("lit_prefix", "本年去过") + "：" + names.join("、");
-  }
-
-  function setStatus(html) {
-    if (!statusEl) return;
-    statusEl.innerHTML = html || "";
-    statusEl.hidden = !html;
+    rowsHost.innerHTML = visits.map(renderVisit).join("");
   }
 
   /* ------------------------------------------------------------- 数据 */
 
-  function loadChip(chip) {
-    if (!chip) return Promise.resolve(null);
-    if (Object.prototype.hasOwnProperty.call(cache, chip)) return Promise.resolve(cache[chip]);
-    return fetch(BASE + "year-" + chip + ".json")
+  function loadAll() {
+    if (ALL && ALL.visits) return Promise.resolve(ALL);
+    return fetch(BASE + "all.json")
       .then(function (res) {
         if (!res.ok) throw new Error("bad status");
         return res.json();
       })
       .then(function (json) {
-        if (!json) throw new Error("empty");
-        cache[chip] = json;
+        ALL = json;
         return json;
       })
       .catch(function () {
-        cache[chip] = null;
         return null;
       });
   }
 
-  function showChip(chip, done) {
-    if (!chip) return;
-    currentChip = chip;
-    setChecked(chip);
-    loadChip(chip).then(function (shard) {
-      if (!shard) {
-        rowsHost.innerHTML =
-          '<li class="fp-fail" role="alert">' +
-          esc(text("load_failed", "加载失败，请重试。")) +
-          ' <button type="button" data-fp-retry="' +
-          esc(chip) +
-          '">' +
-          esc(text("retry", "重试")) +
-          "</button></li>";
-        renderLit(null);
-        if (unknownNote) unknownNote.hidden = true;
-        if (done) done(false);
-        return;
+  function broadcastData(data) {
+    document.dispatchEvent(
+      new CustomEvent("footprints:data-loaded", { detail: { data: data } })
+    );
+  }
+
+  /* ------------------------------------------------------------- 选中 / 定位 */
+
+  function findVisitRow(visitId) {
+    return document.getElementById("fp-visit-" + visitId);
+  }
+
+  function setSelected(visitId, opts) {
+    opts = opts || {};
+    selectedVisitId = visitId || "";
+    var rows = rowsHost.querySelectorAll("[data-fp-row]");
+    for (var i = 0; i < rows.length; i++) {
+      var on = rows[i].getAttribute("data-fp-visit") === selectedVisitId;
+      rows[i].classList.toggle("is-selected", on);
+    }
+    document.dispatchEvent(
+      new CustomEvent("footprints:select-visit", {
+        detail: {
+          visitId: selectedVisitId,
+          placeId: opts.placeId || "",
+          locate: !!opts.locate,
+          openLightbox: !!opts.openLightbox,
+          lightboxStart: opts.lightboxStart || 0,
+          returnFocus: opts.returnFocus || null,
+        },
+      })
+    );
+  }
+
+  function scrollToVisit(visitId, focusEl) {
+    var row = findVisitRow(visitId);
+    if (!row) return null;
+    setListOpen(true);
+    row.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+    var target = focusEl || row;
+    if (target && target.focus) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch (e) {
+        /* ignore */
       }
-      renderShard(shard);
-      // 地图（阶段 C）靠这个事件拿当年前片；页面没有地图时没人监听，无副作用。
-      document.dispatchEvent(
-        new CustomEvent("footprints:year-loaded", { detail: { chip: chip, shard: shard } })
-      );
-      if (done) done(true);
+    }
+    return row;
+  }
+
+  function selectVisit(visitId, opts) {
+    opts = opts || {};
+    if (!visitId) return;
+    var row = findVisitRow(visitId);
+    var placeId = row ? row.getAttribute("data-fp-place") : opts.placeId || "";
+    // 已选中再点：保持高亮，仍通知地图（地图侧自行避免夸张缩放）。
+    setSelected(visitId, {
+      placeId: placeId,
+      locate: opts.locate !== false,
+      openLightbox: !!opts.openLightbox,
+      lightboxStart: opts.lightboxStart || 0,
+      returnFocus: opts.returnFocus || null,
     });
+    scrollToVisit(visitId, opts.returnFocus || row);
+    writeState({ visit: visitId, place: placeId || null });
   }
 
   /* ------------------------------------------------------------- 深链 */
 
   function readParams() {
     var q = new URLSearchParams(window.location.search);
-    return { year: q.get("year"), place: q.get("place"), visit: q.get("visit") };
+    return { place: q.get("place"), visit: q.get("visit") };
   }
 
   function writeState(state) {
     try {
       var prev = history.state && history.state.fp ? history.state.fp : {};
       var next = Object.assign({}, prev, state);
-      // URL 与 history.state 一起回写：分享链接可用，但用 replaceState 不污染后退栈。
       var q = new URLSearchParams(window.location.search);
-      ["year", "place", "visit"].forEach(function (key) {
+      ["place", "visit"].forEach(function (key) {
         if (next[key]) q.set(key, next[key]);
         else q.delete(key);
       });
+      // 旧年分片深链参数不再作为主入口，写回时清掉。
+      q.delete("year");
       var search = q.toString();
       var url = window.location.pathname + (search ? "?" + search : "") + window.location.hash;
       history.replaceState({ fp: next }, "", url);
@@ -290,157 +277,110 @@
     }
   }
 
-  function scrollToRow(row) {
-    if (!row) return;
-    var detail = row.querySelector("details[data-fp-detail]");
-    if (detail && !detail.open) detail.open = true;
-    row.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
-    var summary = row.querySelector("summary[data-fp-sum]");
-    if (summary) summary.focus({ preventScroll: true });
-  }
-
-  function indexPlace(placeId) {
-    var places = INDEX.places || [];
-    for (var i = 0; i < places.length; i++) {
-      if (places[i].id === placeId) return places[i];
-    }
-    return null;
-  }
-
-  function knownYear(chip) {
-    if (chip === "unknown") return !!(INDEX && INDEX.unknown);
-    var years = (INDEX && INDEX.years) || [];
-    return years.indexOf(Number(chip)) >= 0;
-  }
-
-  function applyDeepLink() {
+  function applyDeepLink(data) {
     var params = readParams();
-    var year = params.year;
-    var place = params.place;
     var visit = params.visit;
-    if (!year && !place && !visit) return;
+    var place = params.place;
+    if (!visit && !place) return;
 
-    // 只有地点、没有年份：给该地点出现过的年份清单，不猜最近一年。
-    if (place && !year) {
-      var entry = indexPlace(place);
-      showChip(DEFAULT_CHIP, function () {
-        if (!entry) {
-          setStatus(esc(text("invalid_place", "没有找到这个地点。")));
-          return;
-        }
-        var links = ((entry.years || [])).map(function (y) {
-          return (
-            '<a href="?year=' +
-            encodeURIComponent(y) +
-            "&place=" +
-            encodeURIComponent(place) +
-            '">' +
-            y +
-            "</a>"
-          );
-        });
-        if (entry.unknown) {
-          links.push(
-            '<a href="?year=unknown&place=' +
-              encodeURIComponent(place) +
-              '">' +
-              esc(text("year_unknown", "年份未定")) +
-              "</a>"
-          );
-        }
-        setStatus(
-          links.length
-            ? esc(text("place_years", "这个地点出现在：")) + links.join("、")
-            : esc(text("invalid_place", "没有找到这个地点。"))
-        );
-      });
-      return;
-    }
-
-    var chip = String(year);
-    if (!knownYear(chip)) {
-      // 无效年份不静默跳走：留在默认年份，顶部给一行提示。
-      setStatus(esc(text("invalid_year", "没有这一年的记录。")));
-      return;
-    }
-
-    showChip(chip, function (ok) {
-      if (!ok) return;
-      var row = null;
-      if (place) {
-        row = document.getElementById("fp-place-" + place);
-      } else if (visit) {
-        row = document.querySelector('[data-fp-visits~="' + visit + '"]');
-      }
+    if (visit) {
+      var row = findVisitRow(visit);
       if (!row) {
-        if (place || visit) setStatus(esc(text("invalid_place", "没有找到这个地点。")));
+        setStatus(esc(text("invalid_visit", "没有找到这条记录。")));
         return;
       }
-      scrollToRow(row);
-    });
+      selectVisit(visit, { locate: true });
+      return;
+    }
+
+    if (place) {
+      var places = (data && data.places) || [];
+      var pin = null;
+      for (var i = 0; i < places.length; i++) {
+        if (places[i].id === place) {
+          pin = places[i];
+          break;
+        }
+      }
+      if (!pin) {
+        setStatus(esc(text("invalid_place", "没有找到这个地点。")));
+        return;
+      }
+      var target = pin.cover_visit_id || pin.latest_visit_id;
+      if (!target || !findVisitRow(target)) {
+        setStatus(esc(text("invalid_place", "没有找到这个地点。")));
+        return;
+      }
+      selectVisit(target, { locate: true, placeId: place });
+    }
   }
 
   /* ------------------------------------------------------------- 交互 */
 
-  // 展开互斥：同时只开一处。toggle 不冒泡，用捕获阶段接。
-  document.addEventListener(
-    "toggle",
-    function (ev) {
-      var detail = ev.target;
-      if (!detail || !detail.matches || !detail.matches("details[data-fp-detail]") || !detail.open) {
+  rowsHost.addEventListener("click", function (ev) {
+    var target = ev.target;
+    if (!target || !target.closest) return;
+    if (target.closest("a.fp-article")) {
+      // 文章链只导航，不定位、不开灯箱。
+      return;
+    }
+    var shot = target.closest(".fp-shot, .fp-shot-wrap, .fp-shot-badge");
+    var row = target.closest("[data-fp-row]");
+    if (!row) return;
+    var visitId = row.getAttribute("data-fp-visit");
+    if (shot) {
+      var img = shot.classList && shot.classList.contains("fp-shot")
+        ? shot
+        : (shot.querySelector && shot.querySelector(".fp-shot")) ||
+          row.querySelector(".fp-shot");
+      // +N / 外壳点按：转成缩略图 click，交给全站灯箱。
+      if (img && shot !== img) {
+        selectVisit(visitId, { locate: true, returnFocus: img });
+        img.click();
         return;
       }
-      var open = rowsHost.querySelectorAll("details[data-fp-detail][open]");
-      for (var i = 0; i < open.length; i++) {
-        if (open[i] !== detail) open[i].open = false;
-      }
-      var row = detail.closest("[data-fp-row]");
-      if (row) {
-        writeState({ year: currentChip, place: row.getAttribute("data-fp-place"), visit: null });
-      }
-    },
-    true
-  );
-
-  document.addEventListener("change", function (ev) {
-    var radio = ev.target;
-    if (!radio || !radio.matches || !radio.matches('input[name="fpyear"]')) return;
-    setStatus("");
-    writeState({ year: radio.value, place: null, visit: null });
-    // 从溢出下拉里选完就收起，不等点空白处。
-    var open = document.querySelector("[data-fp-more][open]");
-    if (open) open.removeAttribute("open");
-    showChip(radio.value);
+      // 灯箱由 lightbox-init 接管 .fp-shot click；这里只做选中与定位。
+      selectVisit(visitId, { locate: true, returnFocus: img || row });
+      return;
+    }
+    selectVisit(visitId, { locate: true, returnFocus: row });
   });
 
-  document.addEventListener("click", function (ev) {
-    var retry = ev.target && ev.target.closest && ev.target.closest("[data-fp-retry]");
-    if (!retry) return;
-    var chip = retry.getAttribute("data-fp-retry");
-    delete cache[chip];
-    showChip(chip);
-  });
-
-  // 缩略图是 role=button 的 <img>：键盘 Enter/Space 转成 click 交给灯箱。
-  document.addEventListener("keydown", function (ev) {
+  rowsHost.addEventListener("keydown", function (ev) {
     if (ev.key !== "Enter" && ev.key !== " ") return;
     var el = ev.target;
-    if (!el || !el.classList || !el.classList.contains("fp-shot")) return;
+    if (!el) return;
+    if (el.classList && el.classList.contains("fp-shot")) {
+      // 缩略图：交给灯箱（模拟 click），同时选中行。
+      ev.preventDefault();
+      el.click();
+      return;
+    }
+    var row = el.closest ? el.closest("[data-fp-row]") : null;
+    if (!row || el !== row) return;
     ev.preventDefault();
-    el.click();
+    selectVisit(row.getAttribute("data-fp-visit"), { locate: true, returnFocus: row });
+  });
+
+  // 地图钉 / 聚合请求选中某条到访。
+  document.addEventListener("footprints:focus-visit", function (ev) {
+    var detail = (ev && ev.detail) || {};
+    if (!detail.visitId) return;
+    selectVisit(detail.visitId, {
+      locate: !!detail.locate,
+      openLightbox: !!detail.openLightbox,
+      lightboxStart: detail.lightboxStart || 0,
+      returnFocus: detail.returnFocus || null,
+      placeId: detail.placeId || "",
+    });
   });
 
   window.addEventListener("popstate", function (ev) {
     var state = ev.state && ev.state.fp;
-    if (!state || !state.year) return;
+    if (!state) return;
     setStatus("");
-    showChip(String(state.year), function (ok) {
-      if (!ok || !state.place) return;
-      scrollToRow(document.getElementById("fp-place-" + state.place));
-    });
+    if (state.visit) selectVisit(String(state.visit), { locate: true });
   });
-
-  applyDeepLink();
 
   /* --------------------------------------------------------- 标题栏胶囊 */
 
@@ -451,10 +391,8 @@
     var collapseBtn = nav.querySelector("[data-fp-nav-collapse]");
     var expandBtn = nav.querySelector("[data-fp-nav-expand]");
     var menuTrigger = nav.querySelector("#menu-trigger");
-    var stage = document.querySelector(".fp-stage");
     var manualCompact = false;
-    var mqMobile =
-      window.matchMedia && window.matchMedia("(max-width: 768px)");
+    var mqMobile = window.matchMedia && window.matchMedia("(max-width: 768px)");
 
     function isMobile() {
       return !!(mqMobile && mqMobile.matches);
@@ -466,13 +404,11 @@
       if (expandBtn) expandBtn.setAttribute("aria-expanded", mode === "expanded" ? "true" : "false");
     }
 
-    /** 假定当前已是 expanded；量是否装得下单行大胶囊。 */
     function measureNeedsCompact() {
       void nav.offsetWidth;
       if (nav.scrollWidth > nav.clientWidth + 2) return true;
       var links = nav.querySelector(".trigger-container");
       if (!links) return false;
-      // 高度明显超过单行（含内边距）才算折行；子项 offsetTop 差几 px 是基线对齐，不算。
       if (links.scrollHeight > 56) return true;
       var kids = links.children;
       if (!kids || kids.length < 2) return false;
@@ -493,7 +429,6 @@
         return;
       }
       setMode("expanded");
-      // 等一帧再量，避免刚切 expanded 时宽度还是紧凑态的。
       window.requestAnimationFrame(function () {
         if (manualCompact || isMobile()) return;
         if (measureNeedsCompact()) setMode("compact");
@@ -516,7 +451,6 @@
       });
     }
 
-    // 窄屏：Escape 关全屏菜单，焦点回菜单标签。
     document.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape" || !menuTrigger || !menuTrigger.checked) return;
       menuTrigger.checked = false;
@@ -535,4 +469,22 @@
     }
     syncMode();
   })();
+
+  /* ------------------------------------------------------------- 启动 */
+
+  loadAll().then(function (data) {
+    if (!data) {
+      rowsHost.innerHTML =
+        '<li class="fp-fail" role="alert">' +
+        esc(text("load_failed", "加载失败，请重试。")) +
+        "</li>";
+      return;
+    }
+    // SSR 已出列表时不必整表重绘，只广播给地图。
+    if (!rowsHost.querySelector("[data-fp-row]")) {
+      renderAll(data);
+    }
+    broadcastData(data);
+    applyDeepLink(data);
+  });
 })();

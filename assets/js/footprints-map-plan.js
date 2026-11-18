@@ -157,14 +157,24 @@
     };
   }
 
-  /** 点击规划：照片钉开灯箱且不开气泡；水滴钉只开气泡；聚合钉先尝试拆开。 */
+  /** 点击规划：照片钉开灯箱；水滴钉选中最近到访；聚合钉先尝试拆开。 */
   function planPinAction(marker) {
     if (!marker) return { action: "none" };
     if (marker.type === "photo") {
-      return { action: "lightbox", placeId: marker.row && marker.row.id, start: 0 };
+      return {
+        action: "lightbox",
+        placeId: marker.row && marker.row.id,
+        visitId:
+          (marker.row && (marker.row.cover_visit_id || marker.row.latest_visit_id)) || "",
+        start: 0,
+      };
     }
     if (marker.type === "tear") {
-      return { action: "info", placeId: marker.row && marker.row.id };
+      return {
+        action: "select",
+        placeId: marker.row && marker.row.id,
+        visitId: (marker.row && marker.row.latest_visit_id) || "",
+      };
     }
     if (marker.type === "cluster") {
       return {

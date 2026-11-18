@@ -13,7 +13,8 @@
 | NeoDB meta | `/data/media/neodb/meta.json` | categories |
 | NeoDB 分类 | `/data/media/neodb/cat-{id}.json` | `book` `movie` `tv` `game` `podcast`（**不含** `performance`） |
 | 足迹索引 | `/data/footprints/index.json` | `build_footprints.py`：`years` / `default_year` / `places`（带 `years`、`unknown`）/ `unknown` |
-| 足迹年份 | `/data/footprints/year-{YYYY}.json` | 该年地点行 + `lit` |
+| 足迹全部记录 | `/data/footprints/all.json` | 浏览主数据：`visits[]`（跨年时间流）+ `places[]`（地图一地一钉） |
+| 足迹年份 | `/data/footprints/year-{YYYY}.json` | 仍生成（兼容/筛选预留）；页面主入口不再按年切 |
 | 足迹年份未定 | `/data/footprints/year-unknown.json` | `unknown` 精度的到访；**总生成**，不并进任何年份 |
 
 音乐 Tab id 为 `music`（仅 UI）；数据在 lastfm 分片中。

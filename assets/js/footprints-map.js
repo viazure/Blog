@@ -15,11 +15,12 @@
  *   - 滚轮永不劫持页面：腾讯 scrollable=false；Mapbox scrollZoom 关闭。
  *   - 触摸端默认锁住拖动，地图内右下角一颗 ≥44px 的 pill 切换「启用地图拖动 / 锁定地图」；
  *     桌面不出现这颗按钮（鼠标直接拖），另有放大/缩小按钮（滚轮仍不劫持页面）。
- *   - 气泡主按钮「在列表中查看」，点了滚到对应行。
+ *   - 照片钉开灯箱并选中封面到访；水滴钉只选中最近到访，不再靠气泡做主路径。
  *   - 深色：腾讯用内置主题 DARK（setMapStyleId），Mapbox 换官方 dark 样式（setStyle）；
  *     html.dark 与系统暗色都切，切主题只改样式不重挂地图。
  *   - 两家的官方 LOGO / 版权标识都保留，不隐藏。
  *   - 加载失败或超时 → 一行「地图加载失败，重试」，不留 260/420 空白框。
+ *   - 钉子定位 transform 与悬停 scale 分开，避免 replan 时从远处飞入。
  */
 (function () {
   "use strict";
@@ -69,8 +70,9 @@
     provider: "", // "" | "tencent" | "mapbox"
     // 选路原因：default | fallback-error（调试用，不影响切年重画）
     providerReason: "default",
-    shard: null,
-    rows: Object.create(null),
+    data: null,
+    rows: Object.create(null), // placeId → place pin row
+    visits: Object.create(null), // visitId → visit row
     points: [],
     markers: [],
     markerLayer: null,
@@ -78,6 +80,8 @@
     infoWindow: null,
     popup: null,
     DomOverlay: null,
+    selectedVisitId: "",
+    selectedPlaceId: "",
     // 腾讯脚本失败过一次就别再试它，免得每次重试都先等超时；同一会话不再回退腾讯。
     tencentBroken: false,
     pinSyncBound: false,
@@ -366,19 +370,22 @@
     return !!(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
   }
 
-  /** fitBounds 的边距：避开右侧列表浮栏与底部年份浮层；按照片钉半径留白，别把圆裁掉。 */
+  /** fitBounds 的边距：避开标题栏、右侧列表/「记录」开关与底部缩放；按照片钉半径留白。 */
   function fitPadding() {
     var pinR = Math.ceil((planApi ? planApi.pinDiameter(isNarrow()) : 62) / 2);
     var base = 56 + pinR;
-    var pad = { top: base, right: base, bottom: 110 + pinR, left: base };
-    if (
-      stage &&
-      stage.hasAttribute("data-fp-list-open") &&
-      window.matchMedia("(min-width: 769px)").matches
-    ) {
-      var list = stage.querySelector(".fp-list");
-      var w = list ? list.getBoundingClientRect().width : 0;
-      pad.right = Math.max(base, Math.round(w + 28 + pinR));
+    var pad = { top: base, right: base, bottom: 72 + pinR, left: base };
+    if (window.matchMedia("(min-width: 769px)").matches) {
+      if (stage && stage.hasAttribute("data-fp-list-open")) {
+        var list = stage.querySelector(".fp-list");
+        var w = list ? list.getBoundingClientRect().width : 0;
+        pad.right = Math.max(base, Math.round(w + 28 + pinR));
+      } else {
+        // 列表关闭：右侧按「记录」开关宽度让位，与标题栏避让一致。
+        var toggle = document.querySelector("[data-fp-list-toggle]");
+        var tw = toggle && !toggle.hidden ? toggle.getBoundingClientRect().width : 72;
+        pad.right = Math.max(base, Math.round(tw + 28 + pinR));
+      }
     }
     return pad;
   }
@@ -405,10 +412,10 @@
       listToggle.hidden = !!on;
       listToggle.setAttribute("aria-expanded", on ? "true" : "false");
     }
-    // 列表开合会改可用视野：先 resize，再按新 padding 重 fit（有分片才重画）。
+    // 列表开合会改可用视野：先 resize，再按新 padding 重 fit（不闪加载中）。
     window.requestAnimationFrame(function () {
       resizeMap();
-      if (state.map && state.shard) draw(state.shard);
+      if (state.map && state.data) refitCurrent();
     });
   }
 
@@ -531,10 +538,18 @@
     refreshMarkerChrome();
   }
 
+  function pinButton(entry) {
+    if (!entry) return null;
+    if (entry.pin) return entry.pin;
+    if (entry.el && entry.el._pin) return entry.el._pin;
+    if (entry.el && entry.el.classList && entry.el.classList.contains("fp-pin")) return entry.el;
+    return entry.el ? entry.el.querySelector(".fp-pin") : null;
+  }
+
   function refreshMarkerChrome() {
     var pin = pinImage();
     state.markers.forEach(function (entry) {
-      var el = entry && entry.el;
+      var el = pinButton(entry);
       if (!el) return;
       if (el.classList.contains("fp-pin--tear")) {
         el.style.backgroundImage = 'url("' + pin + '")';
@@ -564,10 +579,20 @@
     closeInfo();
   }
 
-  function collectPoints(shard) {
-    var places = (shard && shard.places) || [];
-    var points = [];
+  function indexData(data) {
     state.rows = Object.create(null);
+    state.visits = Object.create(null);
+    ((data && data.places) || []).forEach(function (row) {
+      if (row && row.id) state.rows[row.id] = row;
+    });
+    ((data && data.visits) || []).forEach(function (row) {
+      if (row && row.id) state.visits[row.id] = row;
+    });
+  }
+
+  function collectPoints(data) {
+    var places = (data && data.places) || [];
+    var points = [];
     places.forEach(function (row) {
       if (!row || !row.id) return;
       var loc = row.public_location;
@@ -575,7 +600,6 @@
       var lng = Number(loc.lng);
       var lat = Number(loc.lat);
       if (!isFinite(lng) || !isFinite(lat)) return;
-      state.rows[row.id] = row;
       points.push({ id: row.id, row: row, lng: lng, lat: lat });
     });
     return points;
@@ -605,6 +629,7 @@
       var h = this.dom.offsetHeight || 62;
       var ax = w / 2;
       var ay = this.anchorMode === "bottom" ? h : h / 2;
+      // 定位 transform 写在外壳上，悬停 scale 只动内部 .fp-pin，避免互相覆盖与飞入动画。
       this.dom.style.transform =
         "translate(" +
         (pixel.x - ax + this.offsetX) +
@@ -621,10 +646,14 @@
   }
 
   function createPinElement(plan) {
+    // 外壳只负责定位；内部按钮承担悬停 scale，避免与腾讯 overlay 的 translate 打架。
+    var wrap = document.createElement("div");
+    wrap.className = "fp-pin-wrap";
+    wrap.style.zIndex = String(10 + (plan.z || 1));
+
     var el = document.createElement("button");
     el.type = "button";
     el.className = "fp-pin";
-    el.style.zIndex = String(10 + (plan.z || 1));
     if (plan.type === "tear") {
       el.classList.add("fp-pin--tear");
       el.setAttribute("aria-label", (plan.row && plan.row.name) || "");
@@ -670,7 +699,9 @@
       el.classList.remove("is-raised");
       syncLinkedPins();
     });
-    return el;
+    wrap.appendChild(el);
+    wrap._pin = el;
+    return wrap;
   }
 
   function projectPoints(points) {
@@ -736,7 +767,13 @@
           offsetX: plan.offsetX || 0,
           offsetY: plan.offsetY || 0,
         });
-        state.markers.push({ el: el, plan: plan, overlay: overlay, placeId: plan.row && plan.row.id });
+        state.markers.push({
+          el: el,
+          pin: el._pin,
+          plan: plan,
+          overlay: overlay,
+          placeId: plan.row && plan.row.id,
+        });
       });
       return;
     }
@@ -760,7 +797,13 @@
       })
         .setLngLat([lng, lat])
         .addTo(state.map);
-      state.markers.push({ el: el, plan: plan, mb: marker, placeId: plan.row && plan.row.id });
+      state.markers.push({
+        el: el,
+        pin: el._pin,
+        plan: plan,
+        mb: marker,
+        placeId: plan.row && plan.row.id,
+      });
     });
   }
 
@@ -832,9 +875,9 @@
     return fitToPoints(points);
   }
 
-  function lightboxItemsForRow(row) {
-    var photos = (row && row.photos) || [];
-    var placeName = (row && row.name) || "";
+  function lightboxItemsForVisit(visit) {
+    var photos = (visit && visit.photos) || [];
+    var placeName = (visit && visit.name) || "";
     return photos
       .filter(function (p) {
         return p && p.asset;
@@ -844,53 +887,44 @@
       });
   }
 
-  function focusPlaceInList(placeId, focusTarget) {
-    setListOpen(true);
-    var row = document.getElementById("fp-place-" + placeId);
-    if (!row) return null;
-    var detail = row.querySelector("details[data-fp-detail]");
-    if (detail) detail.open = true;
-    row.scrollIntoView({
-      block: "center",
-      behavior: reducedMotion() ? "auto" : "smooth",
-    });
-    var focusEl = focusTarget;
-    if (!focusEl) {
-      focusEl = row.querySelector("summary[data-fp-sum]") || row;
-    }
-    if (focusEl && focusEl.focus) {
-      try {
-        focusEl.focus({ preventScroll: true });
-      } catch (e) {
-        /* ignore */
-      }
-    }
-    return focusEl;
+  function requestFocusVisit(detail) {
+    document.dispatchEvent(new CustomEvent("footprints:focus-visit", { detail: detail || {} }));
   }
 
-  function openPlaceLightbox(row, startIndex) {
-    if (!row) return;
-    var items = lightboxItemsForRow(row);
+  function openVisitLightbox(visitId, startIndex, returnFocus) {
+    var visit = state.visits[visitId];
+    if (!visit) return;
+    var items = lightboxItemsForVisit(visit);
     if (!items.length) return;
-    var focusEl = focusPlaceInList(row.id);
     var api = window.SiteLightbox;
     if (!api || typeof api.open !== "function") return;
+    var focusEl =
+      returnFocus ||
+      document.querySelector('#fp-visit-' + visitId + ' .fp-shot') ||
+      document.getElementById("fp-visit-" + visitId);
     api.open(items, startIndex || 0, { returnFocus: focusEl });
   }
 
-  function onPinClick(plan, el) {
+  function onPinClick(plan) {
     var action = planApi ? planApi.planPinAction(plan) : { action: "none" };
     if (action.action === "lightbox") {
       closeInfo();
-      openPlaceLightbox(plan.row, action.start || 0);
+      requestFocusVisit({
+        visitId: action.visitId,
+        placeId: action.placeId,
+        locate: true,
+        openLightbox: true,
+        lightboxStart: action.start || 0,
+      });
       return;
     }
-    if (action.action === "info") {
-      var pos =
-        state.provider === "tencent"
-          ? plan.members[0] && plan.members[0].position
-          : [plan.members[0].lng, plan.members[0].lat];
-      if (plan.row && pos) openInfo(plan.row, pos);
+    if (action.action === "select") {
+      closeInfo();
+      requestFocusVisit({
+        visitId: action.visitId,
+        placeId: action.placeId,
+        locate: true,
+      });
       return;
     }
     if (action.action === "cluster") {
@@ -908,18 +942,29 @@
       zoom = 0;
     }
     if (zoom >= 12 - 0.05) {
-      // 已到上限仍分不开：滚到组内第一行，并打开第一处有照片地点的灯箱。
-      var first = members[0];
+      // 已到上限仍分不开：滚到组内最近一条，有照片则开该条灯箱。
+      var latest = members[members.length - 1];
       var withPhoto = null;
-      for (var i = 0; i < members.length; i++) {
-        var photos = (members[i].row && members[i].row.photos) || [];
-        if (photos.length) {
-          withPhoto = members[i].row;
+      for (var i = members.length - 1; i >= 0; i--) {
+        var row = members[i].row;
+        if (row && row.photos && row.photos.length && row.cover_visit_id) {
+          withPhoto = row;
           break;
         }
       }
-      if (first) focusPlaceInList(first.id);
-      if (withPhoto) openPlaceLightbox(withPhoto, 0);
+      var visitId =
+        (withPhoto && withPhoto.cover_visit_id) ||
+        (latest && latest.row && (latest.row.cover_visit_id || latest.row.latest_visit_id)) ||
+        "";
+      if (visitId) {
+        requestFocusVisit({
+          visitId: visitId,
+          placeId: (withPhoto || (latest && latest.row) || {}).id || "",
+          locate: true,
+          openLightbox: !!withPhoto,
+          lightboxStart: 0,
+        });
+      }
       return;
     }
     if (state.provider === "tencent") {
@@ -940,11 +985,10 @@
   }
 
   function syncLinkedPins() {
-    var openDetail = document.querySelector(".fp-rows details[data-fp-detail][open]");
-    var openPlace = openDetail && openDetail.closest("[data-fp-place]");
-    var openId = openPlace ? openPlace.getAttribute("data-fp-place") : "";
+    var openId = state.selectedPlaceId || "";
     state.markers.forEach(function (entry) {
-      if (!entry || !entry.el) return;
+      var pin = pinButton(entry);
+      if (!pin) return;
       var linked =
         !!openId &&
         ((entry.placeId && entry.placeId === openId) ||
@@ -953,8 +997,8 @@
             entry.plan.members.some(function (m) {
               return m.id === openId;
             })));
-      entry.el.classList.toggle("is-linked", linked);
-      if (entry.el === document.activeElement) entry.el.classList.add("is-linked");
+      pin.classList.toggle("is-linked", linked);
+      if (pin === document.activeElement) pin.classList.add("is-linked");
     });
   }
 
@@ -1174,89 +1218,169 @@
 
   /* ------------------------------------------------------------- 联动 */
 
-  function draw(shard) {
+  function draw(data) {
     if (!state.map) return Promise.resolve();
     clearOverlays();
-    var points = collectPoints(shard);
+    indexData(data);
+    var points = collectPoints(data);
     var painted = drawPoints(points);
-    drawBoundary(shard);
+    drawBoundary(data);
+    syncLinkedPins();
     return Promise.resolve(painted);
   }
 
-  /** 把一份分片铺到地图上；底图只在尚无可用实例时按会话选路，切年不换皮肤。 */
-  function applyShard() {
-    var shard = state.shard;
-    showLoading();
+  function refitCurrent() {
+    if (!state.map || !state.points.length) return;
+    fitToPoints(state.points);
+  }
+
+  /** 把全部地点铺到地图上；底图只在尚无可用实例时按会话选路，重画不换皮肤。 */
+  function applyData(opts) {
+    opts = opts || {};
+    var data = state.data;
+    var hadMap = !!(state.map && state.provider);
+    // 已有地图实例时只重画钉子，不要闪「地图加载中…」。
+    if (!hadMap) showLoading();
     return ensureMap().then(function () {
-      // 期间又切了年份或重试：让队列里的下一次处理最新的分片。
-      if (!state.map || state.shard !== shard) return;
-      return draw(shard);
+      if (!state.map || state.data !== data) return;
+      return draw(data);
     }).then(function () {
-      if (!state.map || state.shard !== shard) return;
+      if (!state.map || state.data !== data) return;
       hideFail();
     });
   }
 
-  /** 串行执行地图相关动作：前一次失败不拖累后一次（重试、切年都要能继续）。 */
+  /** 串行执行地图相关动作：前一次失败不拖累后一次（重试都要能继续）。 */
   function enqueue(task) {
     chain = chain.catch(function () {}).then(task);
     chain.catch(showFail);
     return chain;
   }
 
-  function requestShard(shard) {
-    if (!shard) return;
-    state.shard = shard;
-    // 地图还没起（懒加载未触发）就只记下分片，等 boot 一起画：
+  function requestData(data) {
+    if (!data) return;
+    state.data = data;
+    indexData(data);
+    // 地图还没起（懒加载未触发）就只记下数据，等 boot 一起画：
     // footprints.js 在首屏也会派发这个事件，不能让它提前把底图拉起来。
     if (!state.map) return;
-    enqueue(applyShard);
+    enqueue(function () {
+      return applyData();
+    });
   }
 
-  // 足迹页切年后广播；地图不在页面里时什么也不做。
-  document.addEventListener("footprints:year-loaded", function (ev) {
-    requestShard(ev.detail && ev.detail.shard);
+  document.addEventListener("footprints:data-loaded", function (ev) {
+    requestData(ev.detail && ev.detail.data);
   });
 
-  /** 首屏：SSR 只把默认年份写进 DOM，不会派发事件，所以这里自己取一次分片。
-      小样页没有年份 chips，则回退到 index.json 的 default_year。 */
-  function fetchShard(base, value) {
-    if (!value) return Promise.resolve(null);
-    return fetch(base + "year-" + value + ".json")
-      .then(function (res) {
-        return res.ok ? res.json() : null;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
-  function loadInitialShard() {
+  function loadInitialData() {
     var cfgEl = document.getElementById("fp-config");
     var base = "data/footprints/";
+    var embedded = null;
     if (cfgEl) {
       try {
         var cfg = JSON.parse(cfgEl.textContent || "{}");
         base = cfg.base || base;
+        if (cfg.all) embedded = cfg.all;
       } catch (e) {
         /* 配置坏了就按默认路径试一次 */
       }
     }
-    var checked = document.querySelector('input[name="fpyear"]:checked');
-    if (checked) return fetchShard(base, checked.value);
-    return fetch(base + "index.json")
+    if (embedded) return Promise.resolve(embedded);
+    return fetch(base + "all.json")
       .then(function (res) {
         return res.ok ? res.json() : null;
-      })
-      .then(function (index) {
-        if (!index) return null;
-        if (index.default_year) return fetchShard(base, String(index.default_year));
-        return index.unknown ? fetchShard(base, "unknown") : null;
       })
       .catch(function () {
         return null;
       });
   }
+
+  function pointInComfortableView(lng, lat) {
+    if (!state.map) return false;
+    try {
+      if (state.provider === "tencent") {
+        var local = null;
+        var place = null;
+        // lng/lat 是 WGS84；腾讯视野用 GCJ-02。
+        for (var i = 0; i < state.points.length; i++) {
+          if (state.points[i].lng === lng && state.points[i].lat === lat) {
+            place = state.points[i];
+            break;
+          }
+        }
+        local = place ? gcj.fromPublicLocation(place.row.public_location) : null;
+        if (!local || !state.map.getBounds) return false;
+        var b = state.map.getBounds();
+        var zoom = state.map.getZoom ? state.map.getZoom() : 0;
+        if (zoom < 8) return false;
+        return b && b.contains && b.contains(new window.TMap.LatLng(local.lat, local.lng));
+      }
+      var mbBounds = state.map.getBounds && state.map.getBounds();
+      var z = state.map.getZoom ? state.map.getZoom() : 0;
+      if (!mbBounds || z < 8) return false;
+      return mbBounds.contains([lng, lat]);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function locatePlace(placeId) {
+    if (!placeId || !state.map) return;
+    var point = null;
+    for (var i = 0; i < state.points.length; i++) {
+      if (state.points[i].id === placeId) {
+        point = state.points[i];
+        break;
+      }
+    }
+    if (!point) return; // 无公开坐标：不移动、不报错
+    if (pointInComfortableView(point.lng, point.lat)) {
+      syncLinkedPins();
+      return;
+    }
+    var pad = fitPadding();
+    // 点放在可视区中心偏左（给右侧列表留白）。
+    var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
+    try {
+      if (state.provider === "tencent") {
+        var local = gcj.fromPublicLocation(point.row.public_location);
+        if (!local) return;
+        var target = new window.TMap.LatLng(local.lat, local.lng);
+        var zoom = Math.min(12, Math.max(state.map.getZoom ? state.map.getZoom() : 10, 10));
+        if (typeof state.map.easeTo === "function") {
+          state.map.easeTo({ center: target, zoom: zoom, offset: { x: -leftBias, y: 0 } });
+        } else {
+          state.map.setCenter(target);
+          state.map.setZoom(zoom);
+        }
+        return;
+      }
+      var zoomMb = Math.min(12, Math.max(state.map.getZoom ? state.map.getZoom() : 10, 10));
+      state.map.easeTo({
+        center: [point.lng, point.lat],
+        zoom: zoomMb,
+        offset: [-leftBias, 0],
+        essential: true,
+      });
+    } catch (e) {
+      /* 定位失败不打断页面 */
+    }
+  }
+
+  document.addEventListener("footprints:select-visit", function (ev) {
+    var detail = (ev && ev.detail) || {};
+    state.selectedVisitId = detail.visitId || "";
+    state.selectedPlaceId = detail.placeId || "";
+    if (!state.selectedPlaceId && state.selectedVisitId && state.visits[state.selectedVisitId]) {
+      state.selectedPlaceId = state.visits[state.selectedVisitId].place_id || "";
+    }
+    syncLinkedPins();
+    if (detail.locate) locatePlace(state.selectedPlaceId);
+    if (detail.openLightbox && state.selectedVisitId) {
+      openVisitLightbox(state.selectedVisitId, detail.lightboxStart || 0, detail.returnFocus);
+    }
+  });
 
   // 主题切换：只改 map style，不卸载重挂（避免闪白）。
   var rootObserver = new MutationObserver(syncStyle);
@@ -1321,7 +1445,7 @@
     });
   }
 
-  // 气泡按钮：展开列表行并滚过去。腾讯气泡是字符串 HTML，只能走代理。
+  // 遗留气泡按钮（若仍渲染）：选中该地最近到访。腾讯气泡是字符串 HTML，只能走代理。
   host.addEventListener("click", function (ev) {
     var target = ev.target;
     if (!target || !target.closest) return;
@@ -1331,20 +1455,14 @@
     }
     var btn = target.closest("[data-fp-bubble-action]");
     if (!btn) return;
-    focusPlaceInList(btn.getAttribute("data-fp-bubble-action"));
+    var placeId = btn.getAttribute("data-fp-bubble-action");
+    var place = state.rows[placeId];
+    var visitId = place && (place.cover_visit_id || place.latest_visit_id);
+    if (visitId) {
+      requestFocusVisit({ visitId: visitId, placeId: placeId, locate: true });
+    }
     closeInfo();
   });
-
-  // 列表展开行与照片钉联动描边。
-  document.addEventListener(
-    "toggle",
-    function (ev) {
-      var detail = ev.target;
-      if (!detail || !detail.matches || !detail.matches("details[data-fp-detail]")) return;
-      syncLinkedPins();
-    },
-    true
-  );
 
   if (failBox) {
     var retry = failBox.querySelector("[data-fp-map-retry]");
@@ -1363,11 +1481,11 @@
     if (booting) return;
     booting = true;
     showLoading();
-    var init = state.shard ? Promise.resolve(state.shard) : loadInitialShard();
+    var init = state.data ? Promise.resolve(state.data) : loadInitialData();
     enqueue(function () {
-      return init.then(function (shard) {
-        if (shard) state.shard = shard;
-        return applyShard();
+      return init.then(function (data) {
+        if (data) state.data = data;
+        return applyData();
       });
     }).then(
       function () {

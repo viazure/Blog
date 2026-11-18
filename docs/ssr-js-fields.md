@@ -50,32 +50,32 @@
 
 见 [lazy-shards.md](./lazy-shards.md)。
 
-## 足迹 · `footprints-place-row.html` ↔ `footprints.js` `renderRow`
+## 足迹 · `footprints-visit-row.html` ↔ `footprints.js` `renderVisit`
 
-索引 `index.json`：`years`（倒序）、`default_year`、`places[]`（`id`/`name`/`region?`/`admin?`/`years?`/`unknown?`）、
-可选 `unknown.count`。`places[].years` 是该地点出现过的年份（倒序），`unknown: true` 表示有年份未定的到访；
-深链只给地点不给年份时靠它列年份清单。
+浏览主数据 `all.json`：`visits[]`（跨年时间流，新→旧；`unknown` 在末尾）+ `places[]`（地图一地一钉）。
+索引 `index.json` 仍含 `years` / `default_year`（兼容）；页面主入口不再按年切。
 
-年份分片 `year-{YYYY}.json` 与 `year-unknown.json` 的 `places[]` 每行：
+`all.json` 的 `visits[]` 每行：
 
 | 字段 | 说明 |
 |------|------|
-| `id` / `name` / `region?` / `admin?` | 与 `Place` 同形；`admin` 为 `{country, province?}` |
-| `public_location` | `{lat, lng, crs: "WGS84", granularity}` 或 `null`；无坐标不打点、不提示 |
-| `visits[]` | `{id, when, label, span?, note?}`；`label` 是构建期格式化好的日期（`2024年4月`），`when.precision` 保留原值，展示时不补 `-01` |
-| `visited_at` | 该行当年最近一次到访的 `label`，行首次行直接用 |
-| `photos[]` | `{id, asset, caption?, visit_id?, place_id?}` |
-| `articles[]` | `{article_ref, fragment, title?}`；`title` 用于替代泛称「文章」 |
-| `lit`（分片级） | 该年 `admin` 代码并集：`{countries: [{code, name}], provinces: [{code, name}], short: [...]}` |
+| `id` | 到访 id（`visit_*`） |
+| `place_id` / `name` / `region?` / `admin?` | 地点信息 |
+| `public_location` | 地点公开坐标或 `null`；无坐标不打点、不提示 |
+| `when` / `label` / `span?` / `date` | `date` = `span \|\| label`；`unknown` 时 `date` 为空 |
+| `note?` | 短说明 |
+| `photos[]` | 该条到访照片（地点级无 `visit_id` 的图挂到该地最近有日期到访） |
+| `articles[]` | `{article_ref, fragment, title?}` |
+
+`all.json` 的 `places[]`：`cover_visit_id` / `latest_visit_id` / `photos`（封面到访的照片）/ `visits[]`。
 
 SSR 与 JS 的对应关系：
 
 | 表面 | SSR | JS |
 |------|-----|----|
-| 地点行 | `footprints-place-row.html` | `renderRow` |
-| 名单行 | `.fp-lit`（SSR 出默认年份的 `lit.short`） | `renderLit` |
+| 到访行 | `footprints-visit-row.html` | `renderVisit` |
 | 无效深链提示 | `.fp-status[role=status]` | `setStatus` |
-| 年份 chips | `footprints.html` 的 `input[name=fpyear]` + `label` | `showChip` / `setChecked` |
+| 数据就绪 | SSR 已出列表 | `footprints:data-loaded` |
 
 改字段或 markup 须两边一起改；`node scripts/check_footprints_page.js public` 只断言 SSR 侧结构，
 不覆盖前端渲染。契约、精度与隐私分层见 [footprints.md](./footprints.md)。

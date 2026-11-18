@@ -3,7 +3,7 @@
  * 足迹页 SSR 结构回归（只做静态断言，不是浏览器测试）。
  *
  * 断言三件事，别的都不管：
- *   1) /footprints/ 默认年份的列表在 SSR 里就有，且年份控件是 chips 不是 <select>
+ *   1) /footprints/ 全部到访列表在 SSR 里就有；没有年份胶囊 /「年份未定」芯片
  *   2) 缩略图是灯箱能接管的形态（<img> 不在 <a> 里、有 tabindex/role、尺寸 >48px）
  *   3) 命中 article-links 的文章，文末出现「相关足迹」轻链；未命中的文章不输出空分隔线
  *
@@ -76,44 +76,29 @@ function checkPage() {
   if (!/data-page/.test(html)) fail("/footprints/ 缺少 data-page 外壳（应复用运动页 wrapper）");
   if (!/class="page-content"/.test(html)) fail("/footprints/ 缺少 .page-content");
 
-  // 年份控件必须是 chips：隐藏 radio + label，不用原生 <select>。
-  if (/<select[^>]*name="fpyear"/.test(html)) fail("年份控件用了原生 <select>，应为 chips");
-  if (!/class="fp-chips"/.test(html)) fail("缺少 .fp-chips 年份控件");
-  if (!/name="fpyear"/.test(html)) fail("缺少 name=fpyear 的年份 radio");
-  if (!/for="fp-year-/.test(html)) fail("缺少 chips 的 label[for]");
-
-  const radios = [...html.matchAll(/name="fpyear"[^>]*value="([^"]+)"/g)].map((m) => m[1]);
-  const checked = [...html.matchAll(/name="fpyear"[^>]*value="([^"]+)"[^>]*\bchecked\b/g)].map(
-    (m) => m[1]
-  );
-  // 也允许 checked 出现在 value 之前
-  const checkedAlt = [
-    ...html.matchAll(/name="fpyear"[^>]*\schecked[^>]*value="([^"]+)"/g),
-  ].map((m) => m[1]);
-  const checkedAll = checked.concat(checkedAlt);
-  if (checkedAll.length !== 1) {
-    fail("默认年份应有且只有一处 checked，实际 " + JSON.stringify(checkedAll));
+  // 本轮去掉年份主入口：页面上不应再有年份胶囊 /「年份未定」芯片 /「全部」年份芯片。
+  if (/name="fpyear"/.test(html) || /class="fp-chips"/.test(html) || /class="fp-yearbar"/.test(html)) {
+    fail("不应再渲染年份胶囊 / chips");
   }
-  pass("年份是 chips（隐藏 radio + label），默认选中 " + checkedAll.join(",") + "（共 " + radios.length + " 档）");
+  if (/年份未定/.test(html)) fail("公开页不应出现「年份未定」文案");
+  if (/本年去过/.test(html)) fail("公开页不应再出现「本年去过」名单行");
+  pass("没有年份胶囊、「年份未定」芯片或「本年去过」名单行");
 
-  // 列表在 SSR 里就有（默认年份），不是全靠前端渲染。
+  // 列表在 SSR 里就是全部到访，不是全靠前端渲染。
   if (!/<ul class="fp-rows" data-fp-rows>/.test(html)) fail("缺少 data-fp-rows 列表容器");
-  const rows = [...html.matchAll(/data-fp-row data-fp-place="([^"]+)"/g)].map((m) => m[1]);
-  if (!rows.length) fail("SSR 列表里没有地点行（默认年份应由 Hugo 直接输出）");
-  else pass("SSR 默认年份列表有 " + rows.length + " 行地点");
+  if (!/fp-list-title[\s\S]{0,40}记录/.test(html)) fail("列表标题应为「记录」");
+  const rows = [...html.matchAll(/data-fp-row[^>]*data-fp-visit="([^"]+)"/g)].map((m) => m[1]);
+  if (!rows.length) fail("SSR 列表里没有到访行（all.json 应由 Hugo 直接输出）");
+  else pass("SSR 全部记录列表有 " + rows.length + " 行到访");
 
-  // 名单行、状态行、年份未定说明都在同一页里。
-  if (!/data-fp-lit/.test(html)) fail("缺少安静名单行 data-fp-lit");
   if (!/data-fp-status/.test(html) || !/role="status"/.test(html)) {
     fail("缺少无效深链提示 data-fp-status[role=status]");
   }
-  if (!/data-fp-unknown-note/.test(html)) fail("缺少「年份未定」说明行");
 
-  // 配置与脚本：SSR 把 index 传给了前端，避免重复 fetch。
+  // 配置与脚本：SSR 把 all/index 传给了前端，避免重复 fetch。
   if (!/id="fp-config"/.test(html)) fail("缺少 #fp-config 配置块");
-  // 生产构建会 fingerprint（footprints.min.<hash>.js），所以只认前缀。
   if (!/\/js\/footprints[.\-]/.test(html)) fail("缺少 footprints.js 引入");
-  pass("SSR 带上了名单行、状态行、年份未定说明与前端配置");
+  pass("SSR 带上了状态行与前端配置");
 
   // 地图容器：无 Key 时直接 failed；画布保持整幅，中央给出失败与重试。
   const map = html.match(/<section class="fp-map"[\s\S]*?<\/section>/);
@@ -143,14 +128,14 @@ function checkPage() {
     fail("缺少 .fp-map 地图容器");
   }
 
-  // 整幅舞台：地图铺满，列表/年份是浮层；桌面可关列表，手机列表在地图下方。
+  // 整幅舞台：地图铺满，记录列表是浮层；桌面可关列表，手机列表在地图下方。
   if (!/class="fp-stage"/.test(html)) fail("缺少 .fp-stage 整幅舞台容器");
   if (!/data-fp-list-toggle/.test(html) || !/data-fp-list-close/.test(html)) {
     fail("缺少列表开关（打开/关闭）");
   }
   if (!/\bfp-page\b/.test(html)) fail("足迹页根节点应带 .fp-page（整幅布局）");
 
-  return { html, rows, radios };
+  return { html, rows };
 }
 
 /* --------------------------------------------------------- 缩略图与空态 */
@@ -158,7 +143,7 @@ function checkPage() {
 function checkPhotos(html) {
   const imgs = [...html.matchAll(/<img[^>]*class="fp-shot"[^>]*>/g)].map((m) => m[0]);
   if (!imgs.length) {
-    pass("默认年份没有缩略图，跳过灯箱钩子检查");
+    pass("列表没有缩略图，跳过灯箱钩子检查");
     return;
   }
   for (const tag of imgs) {
@@ -274,25 +259,30 @@ function checkShards() {
   if (!("default_year" in index)) fail("index.json 缺少 default_year");
   if (!Array.isArray(index.places)) fail("index.json 缺少 places 数组");
 
-  const defaultYear = index.default_year;
-  if (defaultYear) {
-    const shard = readJson("data/footprints/year-" + defaultYear + ".json", "默认年份分片");
-    if (!shard) return;
-    if (shard.year !== defaultYear) fail("默认年份分片的 year 与 index 不一致");
-    if (!Array.isArray(shard.places)) fail("默认年份分片缺少 places");
-    if (!shard.lit || !Array.isArray(shard.lit.short)) fail("默认年份分片缺少 lit.short（名单行）");
-    for (const row of shard.places || []) {
-      if (!row.id || !row.name) fail("分片行缺少 id/name：" + JSON.stringify(row).slice(0, 80));
-      if (!Array.isArray(row.visits)) fail("分片行缺少 visits：" + row.id);
-      for (const visit of row.visits || []) {
-        if (!visit.label) fail("到访缺少预格式化的 label：" + row.id);
-      }
+  const all = readJson("data/footprints/all.json", "浏览总表 all.json");
+  if (!all) return index;
+  if (!Array.isArray(all.visits)) fail("all.json 缺少 visits 数组");
+  if (!Array.isArray(all.places)) fail("all.json 缺少 places 数组（地图一地一钉）");
+  let sawUnknown = false;
+  for (const row of all.visits) {
+    if (!row.id || !row.place_id || !row.name) {
+      fail("到访行缺少 id/place_id/name：" + JSON.stringify(row).slice(0, 80));
+    }
+    if (row.when && row.when.precision === "unknown") {
+      sawUnknown = true;
+      if (row.date) fail("时间不明的到访不应带日期文案：" + row.id);
     }
   }
-  const unknown = readJson("data/footprints/year-unknown.json", "年份未定分片");
-  if (unknown && !Array.isArray(unknown.places)) fail("year-unknown.json 缺少 places");
-  pass("分片结构符合页面预期（index / 默认年份 / 年份未定）");
-  return index;
+  if (sawUnknown) {
+    const last = all.visits[all.visits.length - 1];
+    if (!last || !last.when || last.when.precision !== "unknown") {
+      fail("时间不明的到访应排在 all.json 末尾");
+    }
+  }
+  const placeIds = all.places.map((p) => p.id);
+  if (new Set(placeIds).size !== placeIds.length) fail("all.json places 出现重复地点");
+  pass("分片结构符合页面预期（index / all.json 到访流）");
+  return { index, all };
 }
 
 function main() {
@@ -300,15 +290,20 @@ function main() {
   const page = checkPage();
   if (page) checkPhotos(page.html);
   const linksJson = readSourceJson("data/footprints/article-links.json", "article-links 源清单");
-  const index = checkShards();
-  if (linksJson && index) checkRelated(linksJson);
+  const shards = checkShards();
+  if (linksJson && shards) checkRelated(linksJson);
 
-  if (linksJson && index) {
-    // 默认年份分片里的每个地点，都应在 SSR 列表里出现。
-    const rows = page ? page.rows : [];
-    if (index.default_year && rows.length) {
-      if (new Set(rows).size !== rows.length) fail("SSR 列表里出现重复地点行");
-      else pass("SSR 列表同年同地只有一行");
+  if (shards && shards.all && page) {
+    const visitIds = (shards.all.visits || []).map((v) => v.id);
+    const rows = page.rows || [];
+    if (visitIds.length && rows.length) {
+      if (rows.join(",") !== visitIds.join(",")) {
+        fail("SSR 到访顺序应与 all.json 一致");
+      } else {
+        pass("SSR 到访行与 all.json 顺序一致（共 " + rows.length + " 行）");
+      }
+      const parkVisits = (shards.all.visits || []).filter((v) => v.place_id === "place_example_park");
+      if (parkVisits.length >= 2) pass("同一地点多次到访在列表里分行出现");
     }
   }
 

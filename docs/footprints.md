@@ -149,7 +149,8 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 | 文件 | 内容 |
 |------|------|
 | `static/data/footprints/index.json` | `{schema, crs, updated, years（倒序）, default_year, places[], unknown?}` |
-| `static/data/footprints/year-YYYY.json` | 该年地点行（同年同地一行、按最近到访倒序）、`lit` |
+| `static/data/footprints/all.json` | 浏览主数据：`visits[]`（跨年时间流）+ `places[]`（地图一地一钉）+ `lit` |
+| `static/data/footprints/year-YYYY.json` | 仍生成（兼容/筛选预留）；该年地点行、`lit` |
 | `static/data/footprints/year-unknown.json` | 只有 `unknown` 到访的地点行与 `lit`；**总会生成** |
 
 - 行结构：`{id, name, region?, admin?, public_location, visits[], photos[], articles[], visited_at}`。
@@ -191,25 +192,20 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 ## 8. 页面与文末轻链（阶段 B）
 
 - 页面：`content/zh/pages/footprints.md` + `layouts/page/footprints.html`。
-  SSR 只渲染默认年份（最近有记录年；一个年份都没有时退到「年份未定」），其余年份由
-  `layouts/_partials/footprints-lazy.html` + `assets/js/footprints.js` 切到才 fetch。
-- 年份控件是 chips（隐藏 radio + `label[for]`，选中态 `input:checked + label`），倒序；
-  超过 6 个年份时，多出的收进运动页同款 `year-dd` 下拉；「年份未定」单独一档。
-- 列表：同年同地一行，主为地名，次为该年最近到访日期（`visited_at`），辅为照片数与文题。
-  展开后是 `details`，缩略网格手机 2 列 / 桌面最多 3 列，格子下限 72px（**必须 >48px**，
-  否则现有灯箱的 `isContentImage` 会跳过）。缩略图是 `<img class="fp-shot">` 且**不能**被 `<a>` 包住。
+  SSR 直接渲染 `all.json` 的全部到访时间流；地图钉子用同文件的 `places[]`。
+  **没有**底部年份胶囊、「年份未定」芯片或「全部」年份芯片；年份筛选本轮不做。
+- 列表标题与桌面开关文案为「记录」。一行 = 一次到访（同地多次 = 多行），按结束时间倒序；
+  `precision: unknown` 排在末尾且不写日期、不标「年份未定」。行内：地名 + 中文日期、可选
+  `region` / `note`（约 3 行截断）、照片缩略（直接露出，最多 3 张 +`N`）、文章链。
+  缩略图是 `<img class="fp-shot">`（72–96px，**必须 >48px**）且**不能**被 `<a>` 包住。
 - 大图：复用全站 `lightbox-init.js`（`window.SiteLightbox`），不另做足迹查看器。
   点击收集器认 `article .page-content img`（文章页）与 `.fp-shot`（足迹页）；**不要**放宽成
-  `.page-content img`。`.fp-shot` 的左右切换范围是同一 `.fp-row`（同年同地），不串当年全部地点。
-  地图照片钉走同一公开入口，用当前年分片里该地 `photos`（不依赖收起行的缩略图排开）。
-  切年 / 离开足迹页时关掉灯箱。
-- 空态：没有照片就不渲染 `.fp-shots`，没有文章就不渲染 `.fp-articles`，不写「暂无…」；
-  没有坐标的地点照常出现在列表里，也不提示「无坐标」。
-- 名单行：`.fp-lit` 一行文字（`lit.short`），不做徽章墙。
-- 深链：`/footprints/?year=2024&place=place_xxx`（只有到访时 `&visit=visit_xxx`）。
-  无效 `year`/`place` 在列表顶 `.fp-status[role=status]` 给提示，不静默跳走；
-  只给地点不给年份时，列出该地点出现过的年份，不猜最近一年。状态用 `history.replaceState`
-  回写（不污染后退栈），`popstate` 恢复。
+  `.page-content img`。`.fp-shot` 的左右切换范围是同一 `.fp-row`（**一条到访**），不串同地其它到访。
+  地图照片钉走同一公开入口，用该钉封面到访的 `photos`。离开足迹页时关掉灯箱。
+- 空态：没有照片/说明/文章就不渲染对应块，不写「暂无…」；无记录时列表一句「还没有记录。」；
+  没有坐标的到访照常出现在列表里，点行不移动地图、不报错。
+- 深链：`/footprints/?visit=visit_xxx` 或 `?place=place_xxx`（定位到该地封面/最近到访）。
+  无效参数在列表顶 `.fp-status[role=status]` 给提示。状态用 `history.replaceState` 回写。
 - 文末轻链：`layouts/_partials/footprints-link.html`，由 `layouts/single.html` 在正文后、
   目录前调用。对当前文做一次线性匹配，命中才输出；未命中不输出任何节点（**不要空分隔线**）。
 - 样式：`assets/sass/_footprints.scss`（`fp-` 前缀，走 `page-footprints.scss`）与
@@ -261,8 +257,8 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 
 | 场景 | 地图 | 控件与列表 |
 |------|------|------------|
-| 桌面 >768px | 铺满视口 | 标题栏左上；年份底部居中浮层；地点列表右侧约 1/4 宽浮层，可关 |
-| 768px 及以下 | 约占视口上半（约 70vh，下限 20rem），顶到屏幕上沿 | 标题栏为左上小胶囊；年份仍叠在地图上；列表在地图下方 |
+| 桌面 >768px | 铺满视口 | 标题栏左上；记录列表右侧约 1/4 宽浮层，可关；自定义 +/- 贴地图下沿 |
+| 768px 及以下 | 约占视口上半（约 78vh，下限 22rem），顶到屏幕上沿 | 标题栏为左上小胶囊；列表在地图下方；地图右上不放「记录」开关 |
 | 视口高 ≤500px（含手机横屏） | 再降一档，但不缩成小卡片 | 同上 |
 
 失败或没有可用 Key 时，画布保持原尺寸，中央给出「地图加载失败，重试」，列表仍可浏览。
@@ -277,12 +273,12 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   pill 与缩放按钮在列表打开时让到浮层左侧，避开署名区。
 - 标记（两家同一套 DOM + CSS）：
   - **有照片**：圆形照片钉（桌面 56px + 3px 白边 = 62px，窄屏 48+3×2=54；锚点在圆心；
-    封面为该年分片 `photos[0]`）。点击开灯箱并展开/滚到列表行，**不再**弹「在列表中查看」气泡。
-  - **无照片**：仍用 22×28 水滴钉 + 气泡「在列表中查看」→ 展开并滚到对应行、焦点落到 `summary`。
-    腾讯 InfoWindow 是字符串 HTML，按钮点击走 host 上的事件代理。
+    封面为「有照片的最近到访」的第一张）。点击开该到访灯箱并选中/滚到对应行，**不再**弹气泡。
+  - **无照片**：22×28 水滴钉；点击选中该地最近到访并定位，不开灯箱（气泡不再做主路径）。
   - 允许轻叠；半直径内 2–3 点扇形错位；超过 3 点收成聚合钉（封面 + 右下角计数）。
-    点聚合钉：缩放到刚好分开（`maxZoom: 12`）；已到上限仍重叠则滚到组内第一行并开第一处有图地点的灯箱。
-  - 规划纯函数在 `footprints-map-plan.js`；`fitBounds` 留白按照片钉尺寸计。
+    点聚合钉：缩放到刚好分开（`maxZoom: 12`）；已到上限仍重叠则滚到组内最近到访，有图则开灯箱。
+  - 规划纯函数在 `footprints-map-plan.js`；`fitBounds` 留白按照片钉与列表/「记录」开关计。
+  - 钉子定位 transform 与悬停 scale 分开（`.fp-pin-wrap` / `.fp-pin`），避免缩放时飞入。
 - 深色：腾讯用**官方内置主题** `mapStyleId: "DARK"`，切主题 `setMapStyleId("DARK"/"LIGHT")`；
   Mapbox 用 `streets-v12` ↔ `dark-v11`，切主题 `setStyle`。`html.dark` 与系统暗色都切；
   切主题只改样式，不重挂地图（避免闪白）。淡入走 `prefers-reduced-motion`，降级时无淡入。
@@ -300,8 +296,8 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   既会明显错位，也会踩边界政策红线，属于「用可疑数据凑合」。
 - DataV / 阿里云地理边界等国内常见来源的再分发许可不明确，按计划不得使用。
 
-因此 `lit` 目前只驱动「本年去过：湖北、四川」这一行名单；`footprint-map.html` 的
-`data-geo-asset` 为空时地图只上点位、不铺浅底（代码路径已就绪，填上合规资产即可启用）。
+因此浅底本轮仍未落地；`footprint-map.html` 的 `data-geo-asset` 为空时地图只上点位、不铺浅底
+（代码路径已就绪，填上合规资产即可启用）。「本年去过」名单行随年份条一并撤下。
 补资产时还要：单色 tint（不按省换色）、浅底色由 `_footprints.scss` 的
 `--fp-map-fill` / `--fp-map-stroke` 下发（脚本不另写色值）、亮色 `fillOpacity 0.10–0.12` /
 `strokeOpacity 0.28–0.35`、暗色 `0.18–0.20` / `0.40–0.45`、`/geo/v1/*` 单独长期缓存、

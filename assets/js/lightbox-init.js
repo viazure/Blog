@@ -532,10 +532,7 @@
     open(images, index, { returnFocus: img });
   });
 
-  // 切年份：关掉灯箱，别把上一年度的图留在罩层。
-  document.addEventListener("footprints:year-loaded", closeActive);
-
-  // 离开足迹页（同文档内改 path 时）或地点筛选变化时关掉。
+  // 本轮没有年份切换；离开足迹页或筛选变化时关掉灯箱。
   document.addEventListener("footprints:place-filter", closeActive);
   window.addEventListener("popstate", function () {
     if (!/^\/footprints\/?$/.test(location.pathname || "")) closeActive();

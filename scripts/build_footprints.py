@@ -327,7 +327,8 @@ def _parse_when(when, ctx: str, errors: list[str]) -> tuple[frozenset[int], tupl
         return frozenset(), None
     first = _month_index(start) // 12
     last = _month_index(end) // 12
-    return frozenset(range(first, last + 1)), start
+    # 排序键用结束时间（无 end 则等于 start），列表「从新到旧」按此倒序。
+    return frozenset(range(first, last + 1)), end
 
 
 def _check_asset(value, ctx: str, errors: list[str]) -> None:
@@ -653,11 +654,12 @@ def _when_label(when: dict) -> str:
     """到访日期标签，保留真实精度：只到月就写「2024年4月」，不补 1 日。
 
     与 SSR 模板、前端 renderRow 共用同一套文字，三处不要各写一份。
+    precision=unknown 时返回空串：列表末尾不写「年份未定」。
     """
     precision = when.get("precision")
     start = when.get("start")
     if precision == "unknown" or not start:
-        return "年份未定"
+        return ""
     if precision == "year":
         return f"{start}年"
     if precision == "month":
@@ -721,6 +723,164 @@ def _visit_entry(ds: Dataset, visit_id: str) -> dict:
     return entry
 
 
+def _photo_entry(photo: dict) -> dict:
+    entry = {"id": photo["id"], "asset": photo["asset"]}
+    if photo.get("caption"):
+        entry["caption"] = photo["caption"]
+    if photo.get("visit_id"):
+        entry["visit_id"] = photo["visit_id"]
+    if photo.get("place_id"):
+        entry["place_id"] = photo["place_id"]
+    return entry
+
+
+def _articles_for_place(ds: Dataset, place_id: str, visit_id: str | None = None) -> list[dict]:
+    articles = []
+    for link in ds.links:
+        if place_id not in (link.get("place_ids") or []):
+            continue
+        link_visits = link.get("visit_ids") or []
+        # 到访行：若链接限定了 visit_ids，则只出现在匹配行；未限定则该地每次到访都带上。
+        if visit_id is not None and link_visits and visit_id not in link_visits:
+            continue
+        entry = {"article_ref": link["article_ref"], "fragment": link["fragment"]}
+        title = ds.article_titles.get(link["article_ref"], "")
+        if title:
+            entry["title"] = title
+        articles.append(entry)
+    return sorted(articles, key=lambda a: (a["article_ref"], a["fragment"]))
+
+
+def _photos_by_visit(ds: Dataset) -> dict[str, list[dict]]:
+    """visit_id → 该条到访的照片；地点级（无 visit_id）挂到该地最近一次有日期的到访。"""
+    by_visit: dict[str, list[dict]] = {}
+    place_orphans: dict[str, list[dict]] = {}
+    for photo in ds.photos:
+        visit_id = photo.get("visit_id")
+        if visit_id:
+            by_visit.setdefault(visit_id, []).append(_photo_entry(photo))
+            continue
+        place_id = ds.photo_place.get(photo["id"]) or photo.get("place_id")
+        if place_id:
+            place_orphans.setdefault(place_id, []).append(_photo_entry(photo))
+    # 地点级照片：挂到该地「有日期的最近一次到访」；全是 unknown 则挂最近一条。
+    visits_by_place: dict[str, list[str]] = {}
+    for visit in ds.visits:
+        visits_by_place.setdefault(visit["place_id"], []).append(visit["id"])
+    for place_id, photos in place_orphans.items():
+        candidates = visits_by_place.get(place_id) or []
+        if not candidates:
+            continue
+        dated = [vid for vid in candidates if vid in ds.visit_keys]
+        dated.sort(key=lambda vid: (ds.visit_keys[vid], vid), reverse=True)
+        target = dated[0] if dated else candidates[0]
+        by_visit.setdefault(target, []).extend(photos)
+    return by_visit
+
+
+def _visit_row(ds: Dataset, visit_id: str, photos_by_visit: dict[str, list[dict]]) -> dict:
+    """一条到访 = 列表一行（跨年时间流）。"""
+    visit = ds.visit_by_id[visit_id]
+    place_id = visit["place_id"]
+    place = ds.place_by_id[place_id]
+    when = visit["when"]
+    label = _when_label(when)
+    span = _when_span(when)
+    row = {
+        "id": visit_id,
+        "place_id": place_id,
+        "name": place["name"],
+        "public_location": place.get("public_location"),
+        "when": when,
+        "label": label,
+        "date": span or label,
+        "photos": list(photos_by_visit.get(visit_id) or []),
+        "articles": _articles_for_place(ds, place_id, visit_id),
+    }
+    if place.get("region"):
+        row["region"] = place["region"]
+    if place.get("admin"):
+        row["admin"] = place["admin"]
+    if span:
+        row["span"] = span
+    if visit.get("note"):
+        row["note"] = visit["note"]
+    return row
+
+
+def _place_pin_row(
+    ds: Dataset, place_id: str, visit_ids: list[str], photos_by_visit: dict[str, list[dict]]
+) -> dict:
+    """地图钉子用：一地一钉；封面 = 有照片的最近到访的第一张。"""
+    place = ds.place_by_id[place_id]
+    ordered = sorted(
+        visit_ids, key=lambda vid: (ds.visit_keys.get(vid, (0, 0, 0, 0, 0)), vid), reverse=True
+    )
+    cover_visit_id = ""
+    cover_photos: list[dict] = []
+    for vid in ordered:
+        photos = photos_by_visit.get(vid) or []
+        if photos:
+            cover_visit_id = vid
+            cover_photos = photos
+            break
+    latest_visit_id = ordered[0] if ordered else ""
+    row = {
+        "id": place_id,
+        "name": place["name"],
+        "public_location": place.get("public_location"),
+        "photos": cover_photos,
+        "cover_visit_id": cover_visit_id,
+        "latest_visit_id": latest_visit_id,
+        "visits": [_visit_entry(ds, vid) for vid in ordered],
+    }
+    if place.get("region"):
+        row["region"] = place["region"]
+    if place.get("admin"):
+        row["admin"] = place["admin"]
+    return row
+
+
+def _all_shard(ds: Dataset) -> dict:
+    """浏览用总表：visits 为时间流，places 供地图一地一钉。"""
+    photos_by_visit = _photos_by_visit(ds)
+    dated: list[str] = []
+    unknown: list[str] = []
+    for visit in ds.visits:
+        vid = visit["id"]
+        if vid in ds.visit_keys:
+            dated.append(vid)
+        else:
+            unknown.append(vid)
+    dated.sort(key=lambda vid: (ds.visit_keys[vid], vid), reverse=True)
+    # 时间不明的排在末尾，组内按 id 稳定排序。
+    unknown.sort()
+    visit_rows = [_visit_row(ds, vid, photos_by_visit) for vid in dated + unknown]
+
+    place_visits: dict[str, list[str]] = {}
+    for visit in ds.visits:
+        place_visits.setdefault(visit["place_id"], []).append(visit["id"])
+    place_rows = [
+        _place_pin_row(ds, place_id, visit_ids, photos_by_visit)
+        for place_id, visit_ids in place_visits.items()
+    ]
+    place_rows.sort(
+        key=lambda r: (
+            ds.visit_keys.get(r["latest_visit_id"], (0, 0, 0, 0, 0)),
+            r["id"],
+        ),
+        reverse=True,
+    )
+    return {
+        "schema": SCHEMA,
+        "crs": CRS,
+        "updated": ds.updated,
+        "visits": visit_rows,
+        "places": place_rows,
+        "lit": _lit(ds, place_rows),
+    }
+
+
 def _row(ds: Dataset, place_id: str, visit_ids: list[str], year: int | None) -> dict:
     place = ds.place_by_id[place_id]
     ordered = sorted(
@@ -741,24 +901,8 @@ def _row(ds: Dataset, place_id: str, visit_ids: list[str], year: int | None) -> 
             continue
         if not _photo_in_year(ds, photo, year):
             continue
-        entry = {"id": photo["id"], "asset": photo["asset"]}
-        if photo.get("caption"):
-            entry["caption"] = photo["caption"]
-        if photo.get("visit_id"):
-            entry["visit_id"] = photo["visit_id"]
-        if photo.get("place_id"):
-            entry["place_id"] = photo["place_id"]
-        row["photos"].append(entry)
-    articles = []
-    for link in ds.links:
-        if place_id not in (link.get("place_ids") or []):
-            continue
-        entry = {"article_ref": link["article_ref"], "fragment": link["fragment"]}
-        title = ds.article_titles.get(link["article_ref"], "")
-        if title:
-            entry["title"] = title
-        articles.append(entry)
-    row["articles"] = sorted(articles, key=lambda a: (a["article_ref"], a["fragment"]))
+        row["photos"].append(_photo_entry(photo))
+    row["articles"] = _articles_for_place(ds, place_id)
     return row
 
 
@@ -840,7 +984,12 @@ def build_shards(ds: Dataset) -> dict:
     years = {year: _shard(ds, year, place_visits) for year, place_visits in per_year.items()}
     # 年份未定分片总是生成：没有到访时 places 为空，CI 的产物检查才稳定。
     unknown_shard = _shard(ds, None, unknown)
-    return {"index": index, "years": years, "unknown": unknown_shard}
+    return {
+        "index": index,
+        "years": years,
+        "unknown": unknown_shard,
+        "all": _all_shard(ds),
+    }
 
 
 def _dump(path: Path, obj) -> None:
@@ -855,7 +1004,10 @@ def write_shards(shards: dict, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("year-*.json"):
         old.unlink()
-    written = [_dump(out_dir / "index.json", shards["index"])]
+    written = [
+        _dump(out_dir / "index.json", shards["index"]),
+        _dump(out_dir / "all.json", shards["all"]),
+    ]
     for year in sorted(shards["years"], reverse=True):
         written.append(_dump(out_dir / f"year-{year}.json", shards["years"][year]))
     written.append(_dump(out_dir / "year-unknown.json", shards["unknown"]))

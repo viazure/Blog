@@ -218,10 +218,12 @@ function main() {
     fail("footprints-map.js 语法错误：" + e.message);
   }
 
-  // 12. 切年事件与首屏分片
-  if (!/footprints:year-loaded/.test(map)) fail("没有监听 footprints:year-loaded，切年地图不会联动");
-  if (!/loadInitialShard/.test(map)) fail("首屏没有自取默认年份分片（SSR 不派发事件）");
-  pass("切年联动与首屏分片都接上了");
+  // 12. 全部记录数据与首屏分片
+  if (!/footprints:data-loaded/.test(map)) fail("没有监听 footprints:data-loaded，地图不会画全部地点");
+  if (!/loadInitialData/.test(map)) fail("首屏没有自取 all.json（SSR 不派发事件时）");
+  if (/footprints:year-loaded/.test(map)) fail("不应再依赖 footprints:year-loaded（年份条已撤）");
+  if (!/fp-pin-wrap/.test(map)) fail("钉子应使用外壳定位，避免 transform 飞入");
+  pass("全部记录联动、首屏 all.json 与钉子外壳都接上了");
 
   // 13. 照片钉 / 水滴钉 / 聚合：规划与点击分流
   const planPath = path.join(ROOT, "assets", "js", "footprints-map-plan.js");
@@ -260,10 +262,10 @@ function main() {
     const types = far.map((p) => p.type).sort().join(",");
     if (types !== "photo,tear") fail("应区分 photo 与 tear，实际：" + types);
     if (plan.planPinAction(far.find((p) => p.type === "photo")).action !== "lightbox") {
-      fail("照片钉点击应开灯箱，不开 InfoWindow");
+      fail("照片钉点击应开灯箱");
     }
-    if (plan.planPinAction(far.find((p) => p.type === "tear")).action !== "info") {
-      fail("无照片水滴钉应开 InfoWindow");
+    if (plan.planPinAction(far.find((p) => p.type === "tear")).action !== "select") {
+      fail("无照片水滴钉应选中最近到访，不再靠气泡做主路径");
     }
 
     const packed = [];
@@ -300,7 +302,7 @@ function main() {
   if (!/FootprintsMapPlan/.test(map)) fail("适配层应使用 FootprintsMapPlan");
   if (!/fp-pin--photo/.test(map)) fail("应渲染圆形照片钉 class");
   if (!/SiteLightbox/.test(map)) fail("照片钉应走 SiteLightbox 公开入口");
-  if (!/openPlaceLightbox/.test(map) && !/SiteLightbox\.open/.test(map)) {
+  if (!/openVisitLightbox/.test(map) && !/SiteLightbox\.open/.test(map)) {
     fail("照片钉应打开灯箱");
   }
   // 照片钉不得再弹「在列表中查看」气泡：lightbox 动作里应 closeInfo，且 planPinAction(photo)≠info

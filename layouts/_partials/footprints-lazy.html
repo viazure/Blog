@@ -1,25 +1,22 @@
-{{/* 足迹页：年份懒加载 + 深链 + 展开互斥。
-     分片路径：/data/footprints/index.json、/data/footprints/year-YYYY.json、year-unknown.json
-     （由 scripts/build_footprints.py 产出）。SSR 只出默认年份，其余年份切到才 fetch。
+{{/* 足迹页：全部到访时间流 + 深链 + 列表/地图联动。
+     分片路径：/data/footprints/all.json（visits[] + places[]）、index.json
+     （由 scripts/build_footprints.py 产出）。SSR 直接渲染全部记录。
 
-     配置走 #fp-config，逻辑在 assets/js/footprints.js（脚本集中，便于 node 侧结构检查）。
-     SSR/JS 对照见 docs/ssr-js-fields.md：footprints-place-row.html ↔ renderRow，改字段须两边一起改。 */}}
+     配置走 #fp-config，逻辑在 assets/js/footprints.js。
+     SSR/JS 对照见 docs/ssr-js-fields.md。 */}}
 {{- $config := dict
   "base" ("data/footprints/" | relURL)
   "index" .index
+  "all" .all
   "articles" .articles
-  "defaultChip" .default_chip
   "text" (dict
     "photo_open" (T "footprints.photo_open")
     "photos_count" (T "footprints.photos_count")
-    "lit_prefix" (T "footprints.lit_prefix")
-    "unknown_note" (T "footprints.unknown_note")
-    "year_unknown" (T "footprints.year_unknown")
-    "invalid_year" (T "footprints.invalid_year")
     "invalid_place" (T "footprints.invalid_place")
-    "place_years" (T "footprints.place_years")
+    "invalid_visit" (T "footprints.invalid_visit")
     "load_failed" (T "footprints.load_failed")
     "retry" (T "footprints.retry")
+    "list_empty" (T "footprints.list_empty")
   )
 -}}
 <script type="application/json" id="fp-config">{{ $config | jsonify | safeJS }}</script>

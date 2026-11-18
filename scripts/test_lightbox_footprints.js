@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 灯箱足迹扩展的静态断言：认 .fp-shot、不放宽成 .page-content img、公开入口、同地切换。
+ * 灯箱足迹扩展的静态断言：认 .fp-shot、不放宽成 .page-content img、公开入口、同行切换。
  */
 "use strict";
 
@@ -39,18 +39,19 @@ function main() {
     fail("文章页选择器应保持 article .page-content");
   }
   if (!/closest\("\.fp-row"\)/.test(src)) {
-    fail(".fp-shot 图集应限制在同一 .fp-row");
+    fail(".fp-shot 图集应限制在同一 .fp-row（一条到访）");
   }
   if (!/window\.SiteLightbox\s*=/.test(src)) {
     fail("应导出 window.SiteLightbox 公开入口供地图打开");
   }
-  if (!/footprints:year-loaded/.test(src)) {
-    fail("切年应关掉灯箱");
+  // 本轮无年份切换；不应再依赖 footprints:year-loaded 关灯箱。
+  if (/footprints:year-loaded/.test(src)) {
+    fail("不应再监听 footprints:year-loaded（年份条已撤）");
   }
   if (!/returnFocus/.test(src)) {
-    fail("关闭后应能把焦点交回缩略图/summary");
+    fail("关闭后应能把焦点交回缩略图/行");
   }
-  pass("灯箱认 .fp-shot、同地切换、公开入口与切年关闭都在");
+  pass("灯箱认 .fp-shot、按到访行切换、公开入口都在");
 
   if (failed) {
     console.error("lightbox footprints tests FAILED (" + failed + ")");
