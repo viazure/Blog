@@ -7,8 +7,64 @@
  * SSR/JS 必须同步：layouts/_partials/footprints-visit-row.html ↔ renderVisit，
  * 字段对照见 docs/ssr-js-fields.md。
  */
+
+function visitCoversYear(visit, year) {
+  var when = visit && visit.when ? visit.when : null;
+  if (!when || when.precision === "unknown") return false;
+  var start = when.start ? String(when.start) : "";
+  if (!start) return false;
+  var startYear = parseInt(start.slice(0, 4), 10);
+  if (!startYear) return false;
+  var endYear = startYear;
+  if (when.end) {
+    var parsedEnd = parseInt(String(when.end).slice(0, 4), 10);
+    if (parsedEnd) endYear = parsedEnd;
+  }
+  var y = parseInt(String(year), 10);
+  if (!y) return false;
+  return y >= startYear && y <= endYear;
+}
+
+function visitRecencyParts(visit) {
+  var when = visit && visit.when ? visit.when : {};
+  return {
+    point: String(when.end || when.start || ""),
+    id: String((visit && visit.id) || ""),
+  };
+}
+
+function isMoreRecentVisit(candidate, current) {
+  var a = visitRecencyParts(candidate);
+  var b = visitRecencyParts(current);
+  if (a.point !== b.point) return a.point > b.point;
+  return a.id > b.id;
+}
+
+function pickVisitForPlaceYear(visits, placeId, year) {
+  var list = visits || [];
+  var best = null;
+  for (var i = 0; i < list.length; i++) {
+    var visit = list[i];
+    if (!visit || visit.place_id !== placeId) continue;
+    if (!visitCoversYear(visit, year)) continue;
+    if (!best || isMoreRecentVisit(visit, best)) best = visit;
+  }
+  return best ? best.id : "";
+}
+
+var FootprintsDeepLink = {
+  visitCoversYear: visitCoversYear,
+  pickVisitForPlaceYear: pickVisitForPlaceYear,
+};
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = FootprintsDeepLink;
+}
+
 (function () {
   "use strict";
+
+  if (typeof document === "undefined") return;
 
   var cfgEl = document.getElementById("fp-config");
   if (!cfgEl) return;
@@ -344,16 +400,7 @@
       var year = params.year;
       if (year) {
         var visits = (data && data.visits) || [];
-        var found = "";
-        for (var j = 0; j < visits.length; j++) {
-          var v = visits[j];
-          if (!v || v.place_id !== place) continue;
-          var start = v.when && v.when.start ? String(v.when.start) : "";
-          var prec = v.when && v.when.precision ? v.when.precision : "";
-          if (prec === "unknown" || start.slice(0, 4) !== String(year)) continue;
-          found = v.id;
-          break;
-        }
+        var found = pickVisitForPlaceYear(visits, place, year);
         if (!found) {
           setStatus(esc(text("invalid_year", "没有这一年的记录。")));
           return;

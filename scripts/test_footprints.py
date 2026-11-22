@@ -363,6 +363,26 @@ class FootprintsTest(unittest.TestCase):
         edit_json(self.repo, "article-links.json", twice)
         self.assert_rejected("已")
 
+
+    def test_link_without_photo_ids_does_not_flag_visit_as_photo(self):
+        """缺或空的 photo_ids 不得把上一个 visit id 误报成照片不存在。"""
+
+        def drop_photo_ids(obj):
+            del obj["links"][0]["photo_ids"]
+
+        edit_json(self.repo, "article-links.json", drop_photo_ids)
+        ds = self.load()
+        self.assertIsNone(ds.links[0].get("photo_ids"))
+        self.assertEqual(ds.links[0]["visit_ids"], ["visit_demo_day"])
+
+        def empty_photo_ids(obj):
+            obj["links"][0]["photo_ids"] = []
+
+        edit_json(self.repo, "article-links.json", empty_photo_ids)
+        ds = self.load()
+        self.assertEqual(ds.links[0]["photo_ids"], [])
+
+
     # ------------------------------------------------------------ 坐标与泄露扫描
 
     def test_public_location_lat_lng_is_not_a_leak(self):

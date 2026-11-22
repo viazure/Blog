@@ -206,16 +206,54 @@ function main() {
   if (/showControl:\s*false/.test(map)) {
     fail("不要用 showControl:false 关整组默认控件（会连 LOGO/版权/比例尺一起关掉）");
   }
-  if (!/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.ZOOM\s*\)/.test(map)) {
-    fail("应 removeControl 腾讯默认 Zoom，只留自定义 +/-");
-  }
-  if (!map.includes("ROTATION") || !map.includes("syncEmptyHint")) {
-    fail("应去掉腾讯默认旋转控件，并在无上图点时给出 map_empty 提示");
-  }
   if (/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.SCALE\s*\)/.test(map)) {
     fail("不应移除腾讯比例尺控件");
   }
-  pass("腾讯 LOGO/版权/比例尺与 Mapbox attribution 都保留；仅去掉默认 Zoom");
+  if (!/syncEmptyHint/.test(map)) {
+    fail("无上图点时应给出 map_empty 提示（syncEmptyHint）");
+  }
+  const zoomRule = /\.page-content\s+\.fp-map\s+\.fp-map-zoom\s*\{/;
+  if (!zoomRule.test(scss)) {
+    fail("自定义 +/- 的基规则应带 .page-content .fp-map 父选择器，以免被主题盖住");
+  }
+  let mapMod = null;
+  try {
+    delete require.cache[require.resolve(MAP_JS)];
+    mapMod = require(MAP_JS);
+  } catch (e) {
+    fail("footprints-map.js 作为模块加载失败：" + e.message);
+  }
+  if (mapMod) {
+    const names = mapMod.tencentDefaultControlIdsToRemove();
+    if (!Array.isArray(names) || names.join(",") !== "ZOOM,ROTATION") {
+      fail("应只声明移除官方 ZOOM 与 ROTATION，实际：" + (names && names.join(",")));
+    }
+    if (names.includes("SCALE") || names.includes("ROTATE") || names.includes("COMPASS") || names.includes("ATTITUDE")) {
+      fail("控件移除名单含有无效或应保留的名称：" + names.join(","));
+    }
+    const removed = [];
+    const TMapMock = {
+      constants: {
+        DEFAULT_CONTROL_ID: {
+          SCALE: "scale",
+          ZOOM: "zoom",
+          ROTATION: "rotation",
+          ROTATE: "rotate",
+          COMPASS: "compass",
+          ATTITUDE: "attitude",
+        },
+      },
+    };
+    mapMod.removeTencentDefaultControls(
+      { removeControl: function (id) { removed.push(id); } },
+      TMapMock
+    );
+    const got = removed.slice().sort().join(",");
+    if (got !== "rotation,zoom") {
+      fail("removeTencentDefaultControls 应只去掉 zoom 与 rotation，实际：" + got);
+    }
+    pass("腾讯 LOGO/版权/比例尺与 Mapbox attribution 都保留；只移除官方 ZOOM 与 ROTATION");
+  }
 
   // 10. 2D 索引图
   if (!/viewMode:\s*"2D"/.test(map)) fail("腾讯应使用 2D 视图");

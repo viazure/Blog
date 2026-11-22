@@ -22,8 +22,35 @@
  *   - 加载失败或超时 → 一行「地图加载失败，重试」，不留 260/420 空白框。
  *   - 钉子定位 transform 与悬停 scale 分开，避免 replan 时从远处飞入。
  */
+
+/** 官方 DEFAULT_CONTROL_ID 只有 SCALE、ZOOM、ROTATION。去掉默认 Zoom 和旋转，保留比例尺。 */
+function tencentDefaultControlIdsToRemove() {
+  return ["ZOOM", "ROTATION"];
+}
+
+function removeTencentDefaultControls(map, TMap) {
+  if (!map || !TMap || !TMap.constants || !TMap.constants.DEFAULT_CONTROL_ID) return;
+  var ids = TMap.constants.DEFAULT_CONTROL_ID;
+  tencentDefaultControlIdsToRemove().forEach(function (name) {
+    try {
+      if (ids[name]) map.removeControl(ids[name]);
+    } catch (err) {
+      /* 旧 SDK 无此控件时忽略 */
+    }
+  });
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    tencentDefaultControlIdsToRemove: tencentDefaultControlIdsToRemove,
+    removeTencentDefaultControls: removeTencentDefaultControls,
+  };
+}
+
 (function () {
   "use strict";
+
+  if (typeof document === "undefined") return;
 
   var host = document.querySelector("[data-fp-map]");
   if (!host) return;
@@ -259,22 +286,8 @@
       doubleClickZoom: !touch,
       mapStyleId: isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE,
     });
-    // 只用自定义 +/-；去掉默认 Zoom，保留 LOGO / 版权 / 比例尺（勿一刀关整组默认控件）。
-    try {
-      state.map.removeControl(TMap.constants.DEFAULT_CONTROL_ID.ZOOM);
-    } catch (e) {
-      /* 旧 SDK 无此控件时忽略 */
-    }
-    // 索引图保持 2D，去掉默认旋转/姿态控件（LOGO、版权、比例尺留下）。
-    ["ROTATION", "ROTATE", "COMPASS", "ATTITUDE"].forEach(function (name) {
-      try {
-        if (TMap.constants.DEFAULT_CONTROL_ID[name]) {
-          state.map.removeControl(TMap.constants.DEFAULT_CONTROL_ID[name]);
-        }
-      } catch (err) {
-        /* 无此控件时忽略 */
-      }
-    });
+    // 只用自定义 +/-，并去掉默认旋转控件；保留 LOGO / 版权 / 比例尺。
+    removeTencentDefaultControls(state.map, TMap);
     state.provider = "tencent";
     return whenMapIdle();
   }

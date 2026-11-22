@@ -569,8 +569,7 @@ body:has(.fp-page) .navbar.fp-nav {
 /* 放大/缩小：滚轮不劫持页面，变焦靠这组按钮。失败态随 hidden 收起。
    年份条撤走后贴地图下沿上方，并避开左下角腾讯 LOGO/版权/比例尺；
    列表打开时继续按 --fp-list-offset 向左让开。触摸端有拖动 pill 时再上抬一档。 */
-.page-content .fp-map 
-.fp-map-empty {
+.page-content .fp-map .fp-map-empty {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -585,7 +584,7 @@ body:has(.fp-page) .navbar.fp-nav {
   pointer-events: none;
 }
 
-.fp-map-zoom {
+.page-content .fp-map .fp-map-zoom {
   position: absolute;
   right: calc(0.6rem + var(--fp-list-offset));
   bottom: calc(var(--fp-hud-gap) + env(safe-area-inset-bottom, 0px));
