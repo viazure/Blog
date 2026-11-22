@@ -259,6 +259,8 @@ if (typeof module !== "undefined" && module.exports) {
     for (var i = 0; i < rows.length; i++) {
       var on = rows[i].getAttribute("data-fp-visit") === selectedVisitId;
       rows[i].classList.toggle("is-selected", on);
+      if (on) rows[i].setAttribute("aria-current", "true");
+      else rows[i].removeAttribute("aria-current");
     }
     document.dispatchEvent(
       new CustomEvent("footprints:select-visit", {

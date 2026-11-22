@@ -961,19 +961,38 @@ body:has(.fp-page) .navbar.fp-nav {
 }
 
 .fp-row {
+  position: relative;
   border-bottom: 1px solid $rule;
   /* 深链滚到行时给固定导航留出余量，落在行首而不是被压住。 */
   scroll-margin-top: 5rem;
   cursor: pointer;
 
-  &:focus-visible {
-    outline: 2px solid $text-link-blue;
-    outline-offset: -2px;
+  /* 选中：2px 主题强调色左条（上下内收 8px），不铺整行底，免得盖住照片。 */
+  &::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 2px;
+    background: $text-link-blue;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease;
   }
 
-  &.is-selected {
-    background: rgba($text-link-blue, 0.06);
-    box-shadow: inset 3px 0 0 $text-link-blue;
+  &.is-selected::before {
+    opacity: 1;
+  }
+
+  /* 选中只略加字重，标题不改成链接蓝，避免和文末文章链抢层级。 */
+  &.is-selected .fp-name {
+    font-weight: 600;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $text-link-blue;
+    outline-offset: 2px;
   }
 }
 
@@ -1067,8 +1086,8 @@ body:has(.fp-page) .navbar.fp-nav {
 
 .fp-name {
   font-size: 0.95rem;
-  font-weight: $bold-weight;
-  transition: color 0.16s ease-out;
+  font-weight: $normal-weight;
+  transition: color 0.16s ease, font-weight 0.16s ease;
 }
 
 /* 次要行：该年最近到访日期，保留真实精度（只有月就写「2024年4月」）。 */
@@ -1282,9 +1301,8 @@ body:has(.fp-page) .navbar.fp-nav {
       outline-color: $dark-text-link-blue;
     }
 
-    &.is-selected {
-      background: rgba($dark-text-link-blue, 0.12);
-      box-shadow: inset 3px 0 0 $dark-text-link-blue;
+    &::before {
+      background: $dark-text-link-blue;
     }
   }
 
@@ -1461,7 +1479,8 @@ html.dark {
   }
 
   .fp-name,
-  .fp-chips label {
+  .fp-chips label,
+  .fp-row::before {
     transition: none;
   }
 }
