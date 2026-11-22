@@ -218,11 +218,45 @@
     );
   }
 
+  function isMobileDocFlow() {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+  }
+
+  /**
+   * 窄屏文档流：地图在列表上方。block:center 会把地图滚出视口，定位动画/钉看不见。
+   * 先 nearest 露出行，再把地图拉回视口，保证地图与钉仍可见。
+   */
+  function keepMapVisibleForLocate() {
+    var map = document.querySelector("[data-fp-map]");
+    if (!map) return;
+    var mr = map.getBoundingClientRect();
+    var vh = window.innerHeight || 0;
+    if (vh < 1) return;
+    var visible = Math.max(0, Math.min(mr.bottom, vh) - Math.max(mr.top, 0));
+    var minVisible = Math.min(mr.height * 0.55, Math.max(180, vh * 0.4));
+    if (visible >= minVisible && mr.top <= vh * 0.15) return;
+    var behavior = reduceMotion() ? "auto" : "smooth";
+    try {
+      map.scrollIntoView({ block: "start", behavior: behavior });
+    } catch (e) {
+      map.scrollIntoView(true);
+    }
+  }
+
   function scrollToVisit(visitId, focusEl) {
     var row = findVisitRow(visitId);
     if (!row) return null;
     setListOpen(true);
-    row.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+    var behavior = reduceMotion() ? "auto" : "smooth";
+    if (isMobileDocFlow()) {
+      row.scrollIntoView({ block: "nearest", behavior: behavior });
+      // 等 nearest 滚动落地后再钳地图，避免被随后的居中滚带走。
+      window.requestAnimationFrame(function () {
+        keepMapVisibleForLocate();
+      });
+    } else {
+      row.scrollIntoView({ block: "center", behavior: behavior });
+    }
     var target = focusEl || row;
     if (target && target.focus) {
       try {

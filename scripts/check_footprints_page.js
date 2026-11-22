@@ -11,6 +11,8 @@
  *
  * 用法（仓库根目录）：node scripts/check_footprints_page.js [public 目录]
  * 默认读 public/；本地可指到自定义 --destination 的产物目录。
+ *
+ * HTML 匹配同时接受 minify 无引号（class=fp-map）与带引号（class="fp-map"）两种产物。
  */
 "use strict";
 
@@ -29,6 +31,121 @@ function fail(msg) {
 
 function pass(msg) {
   console.log("PASS:", msg);
+}
+
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * 读属性值：name="v" / name='v' / name=v（无引号，值到空白或 >）。
+ * 返回捕获用正则（三组：双引号 / 单引号 / 无引号）。
+ */
+function attrCaptureRe(name) {
+  return new RegExp(
+    "\\b" + escapeRe(name) + "=(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))"
+  );
+}
+
+/** 全局版，用于 matchAll。 */
+function attrCaptureReGlobal(name) {
+  return new RegExp(attrCaptureRe(name).source, "g");
+}
+
+function readAttr(fragment, name) {
+  const m = fragment.match(attrCaptureRe(name));
+  if (!m) return null;
+  return m[1] != null ? m[1] : m[2] != null ? m[2] : m[3];
+}
+
+/** 属性是否存在且值非空（探测 Key 时用；永远不要打印值）。 */
+function hasAttrNonEmpty(fragment, name) {
+  const re = attrCaptureReGlobal(name);
+  let m;
+  while ((m = re.exec(fragment))) {
+    const v = m[1] != null ? m[1] : m[2] != null ? m[2] : m[3];
+    if (v != null && v !== "") return true;
+  }
+  return false;
+}
+
+/** 是否存在 name=expected（兼容三种引号形态；扫全部出现，不只看第一个）。 */
+function hasAttrValue(fragment, name, expected) {
+  const re = attrCaptureReGlobal(name);
+  let m;
+  while ((m = re.exec(fragment))) {
+    const v = m[1] != null ? m[1] : m[2] != null ? m[2] : m[3];
+    if (v === expected) return true;
+  }
+  return false;
+}
+
+/**
+ * fragment 里是否有带某 class 的 class 属性。
+ * 兼容 class="foo bar fp-map"、class='fp-map'、class=fp-map。
+ */
+function hasClass(fragment, className) {
+  const re = /\bclass=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+  let m;
+  while ((m = re.exec(fragment))) {
+    const val = m[1] != null ? m[1] : m[2] != null ? m[2] : m[3] || "";
+    if (new RegExp("(?:^|\\s)" + escapeRe(className) + "(?:\\s|$)").test(val)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 找带指定 class 的开标签位置；tag 可省略（任意标签）。 */
+function indexOfClassTag(html, className, tag) {
+  const tagPart = tag ? escapeRe(tag) : "[A-Za-z][\\w:-]*";
+  const re = new RegExp("<" + tagPart + "\\b[^>]*>", "gi");
+  let m;
+  while ((m = re.exec(html))) {
+    if (hasClass(m[0], className)) return m.index;
+  }
+  return -1;
+}
+
+/** 找 id=value（有/无引号）的位置。 */
+function indexOfId(html, id) {
+  const re = attrCaptureReGlobal("id");
+  let m;
+  while ((m = re.exec(html))) {
+    const v = m[1] != null ? m[1] : m[2] != null ? m[2] : m[3];
+    if (v === id) return m.index;
+  }
+  return -1;
+}
+
+/** 抽取带 class 的整元素（开标签到配对闭标签；不处理复杂嵌套同名标签）。 */
+function extractByClass(html, tag, className) {
+  const re = new RegExp("<" + escapeRe(tag) + "\\b[^>]*>", "gi");
+  let m;
+  while ((m = re.exec(html))) {
+    if (!hasClass(m[0], className)) continue;
+    const start = m.index;
+    const close = "</" + tag + ">";
+    const end = html.toLowerCase().indexOf(close.toLowerCase(), start + m[0].length);
+    if (end < 0) return html.slice(start);
+    return html.slice(start, end + close.length);
+  }
+  return null;
+}
+
+/** 是否存在带 class + 若干布尔属性的开标签。 */
+function hasOpenTag(html, tag, className, boolAttrs) {
+  const re = new RegExp("<" + escapeRe(tag) + "\\b[^>]*>", "gi");
+  let m;
+  while ((m = re.exec(html))) {
+    const open = m[0];
+    if (className && !hasClass(open, className)) continue;
+    if (boolAttrs && !boolAttrs.every((a) => new RegExp("\\b" + escapeRe(a) + "\\b").test(open))) {
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 function read(relPath, label) {
@@ -67,6 +184,18 @@ function readSourceJson(relPath, label) {
   }
 }
 
+/** 从到访行开标签提取 data-fp-visit（兼容无引号）。 */
+function collectVisitIds(html) {
+  const ids = [];
+  const re = /<[A-Za-z][^>]*\bdata-fp-row\b[^>]*>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const id = readAttr(m[0], "data-fp-visit");
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
 /* ------------------------------------------------------------- 首页骨架 */
 
 function checkPage() {
@@ -74,54 +203,75 @@ function checkPage() {
   if (!html) return null;
 
   if (!/data-page/.test(html)) fail("/footprints/ 缺少 data-page 外壳（应复用运动页 wrapper）");
-  if (!/class="page-content"/.test(html)) fail("/footprints/ 缺少 .page-content");
+  if (!hasClass(html, "page-content")) fail("/footprints/ 缺少 .page-content");
 
   // 本轮去掉年份主入口：页面上不应再有年份胶囊 /「年份未定」芯片 /「全部」年份芯片。
-  if (/name="fpyear"/.test(html) || /class="fp-chips"/.test(html) || /class="fp-yearbar"/.test(html)) {
+  const beforeYear = failed;
+  if (
+    hasAttrValue(html, "name", "fpyear") ||
+    hasClass(html, "fp-chips") ||
+    hasClass(html, "fp-yearbar")
+  ) {
     fail("不应再渲染年份胶囊 / chips");
   }
   if (/年份未定/.test(html)) fail("公开页不应出现「年份未定」文案");
   if (/本年去过/.test(html)) fail("公开页不应再出现「本年去过」名单行");
-  pass("没有年份胶囊、「年份未定」芯片或「本年去过」名单行");
+  if (failed === beforeYear) {
+    pass("没有年份胶囊、「年份未定」芯片或「本年去过」名单行");
+  }
 
   // 列表在 SSR 里就是全部到访，不是全靠前端渲染。
-  if (!/<ul class="fp-rows" data-fp-rows>/.test(html)) fail("缺少 data-fp-rows 列表容器");
+  if (!hasOpenTag(html, "ul", "fp-rows", ["data-fp-rows"])) {
+    fail("缺少 data-fp-rows 列表容器");
+  }
   if (!/fp-list-title[\s\S]{0,40}记录/.test(html)) fail("列表标题应为「记录」");
-  const rows = [...html.matchAll(/data-fp-row[^>]*data-fp-visit="([^"]+)"/g)].map((m) => m[1]);
+  const rows = collectVisitIds(html);
   if (!rows.length) fail("SSR 列表里没有到访行（all.json 应由 Hugo 直接输出）");
   else pass("SSR 全部记录列表有 " + rows.length + " 行到访");
 
-  if (!/data-fp-status/.test(html) || !/role="status"/.test(html)) {
+  const beforeStatus = failed;
+  const statusOpen = [...html.matchAll(/<[A-Za-z][^>]*\bdata-fp-status\b[^>]*>/g)].map((m) => m[0]);
+  if (!statusOpen.length || !statusOpen.some((tag) => hasAttrValue(tag, "role", "status"))) {
     fail("缺少无效深链提示 data-fp-status[role=status]");
   }
 
   // 配置与脚本：SSR 把 all/index 传给了前端，避免重复 fetch。
-  if (!/id="fp-config"/.test(html)) fail("缺少 #fp-config 配置块");
+  if (!hasAttrValue(html, "id", "fp-config")) fail("缺少 #fp-config 配置块");
   if (!/\/js\/footprints[.\-]/.test(html)) fail("缺少 footprints.js 引入");
-  pass("SSR 带上了状态行与前端配置");
+  if (failed === beforeStatus) {
+    pass("SSR 带上了状态行与前端配置");
+  }
 
   // 地图容器：无 Key 时直接 failed；画布保持整幅，中央给出失败与重试。
-  const map = html.match(/<section class="fp-map"[\s\S]*?<\/section>/);
+  const map = extractByClass(html, "section", "fp-map");
   if (map) {
-    const block = map[0];
-    if (!/aria-label="地图，可用下方列表替代"/.test(block)) {
+    if (!hasAttrValue(map, "aria-label", "地图，可用下方列表替代")) {
       fail("地图容器缺少「可用下方列表替代」的 aria-label");
     }
-    const hasKey = /data-tencent-key="[^"]+"|data-mapbox-token="[^"]+"/.test(block);
+    // 只探测 Key 是否存在，永远不打印属性值。
+    const hasKey =
+      hasAttrNonEmpty(map, "data-tencent-key") || hasAttrNonEmpty(map, "data-mapbox-token");
     if (!hasKey) {
-      if (!/data-fp-map-state="failed"/.test(block)) {
+      if (!hasAttrValue(map, "data-fp-map-state", "failed")) {
         fail("腾讯与 Mapbox Key 都没有时地图容器应直接是 failed 态");
       }
-      if (/<p class="fp-map-fail" data-fp-map-fail hidden/.test(block)) {
+      const failOpen = [...map.matchAll(/<p\b[^>]*>/gi)].map((m) => m[0]);
+      const hiddenFail = failOpen.some(
+        (tag) =>
+          hasClass(tag, "fp-map-fail") &&
+          /\bdata-fp-map-fail\b/.test(tag) &&
+          /\bhidden\b/.test(tag)
+      );
+      if (hiddenFail) {
         fail("没有 Key 时失败文案不应被 hidden");
       }
       pass("无 Key 时地图已是中央失败态（画布不收成一行）");
     } else {
       pass("地图容器注入了底图 Key（值来自环境变量，仓库不存明文）");
     }
-    if (!/data-fp-map-canvas/.test(block)) fail("地图容器缺少 canvas 挂载点");
-    if (!/data-fp-map-loading/.test(block)) fail("地图容器缺少加载中文案节点");
-    if (!/data-fp-map-zoom/.test(block) || !/data-fp-zoom-in/.test(block)) {
+    if (!/\bdata-fp-map-canvas\b/.test(map)) fail("地图容器缺少 canvas 挂载点");
+    if (!/\bdata-fp-map-loading\b/.test(map)) fail("地图容器缺少加载中文案节点");
+    if (!/\bdata-fp-map-zoom\b/.test(map) || !/\bdata-fp-zoom-in\b/.test(map)) {
       fail("地图容器缺少放大/缩小按钮");
     }
   } else {
@@ -129,11 +279,11 @@ function checkPage() {
   }
 
   // 整幅舞台：地图铺满，记录列表是浮层；桌面可关列表，手机列表在地图下方。
-  if (!/class="fp-stage"/.test(html)) fail("缺少 .fp-stage 整幅舞台容器");
-  if (!/data-fp-list-toggle/.test(html) || !/data-fp-list-close/.test(html)) {
+  if (!hasClass(html, "fp-stage")) fail("缺少 .fp-stage 整幅舞台容器");
+  if (!/\bdata-fp-list-toggle\b/.test(html) || !/\bdata-fp-list-close\b/.test(html)) {
     fail("缺少列表开关（打开/关闭）");
   }
-  if (!/\bfp-page\b/.test(html)) fail("足迹页根节点应带 .fp-page（整幅布局）");
+  if (!hasClass(html, "fp-page")) fail("足迹页根节点应带 .fp-page（整幅布局）");
 
   return { html, rows };
 }
@@ -141,25 +291,39 @@ function checkPage() {
 /* --------------------------------------------------------- 缩略图与空态 */
 
 function checkPhotos(html) {
-  const imgs = [...html.matchAll(/<img[^>]*class="fp-shot"[^>]*>/g)].map((m) => m[0]);
+  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)]
+    .map((m) => m[0])
+    .filter((tag) => hasClass(tag, "fp-shot"));
   if (!imgs.length) {
     pass("列表没有缩略图，跳过灯箱钩子检查");
     return;
   }
+  const before = failed;
   for (const tag of imgs) {
-    if (!/\btabindex="0"/.test(tag)) fail("缩略图缺少 tabindex=0，键盘打不开灯箱：" + tag);
-    if (!/role="button"/.test(tag)) fail("缩略图缺少 role=button：" + tag);
-    if (!/loading="lazy"/.test(tag)) fail("缩略图缺少 loading=lazy：" + tag);
-    if (!/width="\d+"/.test(tag) || !/height="\d+"/.test(tag)) {
+    if (!hasAttrValue(tag, "tabindex", "0")) {
+      fail("缩略图缺少 tabindex=0，键盘打不开灯箱：" + tag);
+    }
+    if (!hasAttrValue(tag, "role", "button")) fail("缩略图缺少 role=button：" + tag);
+    if (!hasAttrValue(tag, "loading", "lazy")) fail("缩略图缺少 loading=lazy：" + tag);
+    const wRaw = readAttr(tag, "width");
+    const hRaw = readAttr(tag, "height");
+    if (wRaw == null || hRaw == null || !/^\d+$/.test(wRaw) || !/^\d+$/.test(hRaw)) {
       fail("缩略图缺少 width/height 占位：" + tag);
     }
-    const w = Number((tag.match(/width="(\d+)"/) || [])[1] || 0);
+    const w = Number(wRaw || 0);
     if (w && w < 48) fail("缩略图宽度 <48px，现有灯箱会跳过：" + tag);
   }
   // 灯箱跳过 <a> 里的图：缩略图外层不能是链接。
-  const wrapped = [...html.matchAll(/<a[^>]*>\s*<img[^>]*class="fp-shot"/g)];
-  if (wrapped.length) fail("有 " + wrapped.length + " 张缩略图被 <a> 包住，灯箱会接管不到");
-  pass("缩略图是灯箱可接管的形态（" + imgs.length + " 张，无 <a> 包裹）");
+  let wrapped = 0;
+  const wrapRe = /<a\b[^>]*>\s*(<img\b[^>]*>)/gi;
+  let wm;
+  while ((wm = wrapRe.exec(html))) {
+    if (hasClass(wm[1], "fp-shot")) wrapped += 1;
+  }
+  if (wrapped) fail("有 " + wrapped + " 张缩略图被 <a> 包住，灯箱会接管不到");
+  if (failed === before) {
+    pass("缩略图是灯箱可接管的形态（" + imgs.length + " 张，无 <a> 包裹）");
+  }
 
   // 空态：没有照片/文章时不能出现「暂无」。
   if (/暂无照片/.test(html) || /暂无文章/.test(html)) fail("列表里出现了「暂无…」空态文案");
@@ -190,40 +354,46 @@ function checkRelated(linksJson) {
     byRef.get(link.article_ref).push(link);
   }
 
+  const before = failed;
   let hitCount = 0;
   for (const [ref, entries] of byRef) {
     const html = read(articleOutPath(ref), "文章 " + ref);
     if (!html) continue;
-    const block = html.match(/<nav class="fp-related"[\s\S]*?<\/nav>/);
+    const block = extractByClass(html, "nav", "fp-related");
     if (!block) {
       fail("文章 " + ref + " 命中 article-links，但文末没有「相关足迹」");
       continue;
     }
     hitCount += 1;
-    if (!/相关足迹/.test(block[0])) fail(ref + " 的轻链缺少「相关足迹」标题");
+    if (!/相关足迹/.test(block)) fail(ref + " 的轻链缺少「相关足迹」标题");
     for (const entry of entries) {
       for (const placeId of entry.place_ids || []) {
-        if (!block[0].includes("place=" + placeId)) {
+        if (!block.includes("place=" + placeId)) {
           fail(ref + " 的轻链漏了地点 " + placeId);
         }
       }
     }
     // 轻链必须在正文之后、目录之前。
-    const contentAt = html.indexOf('<div class="page-content">');
-    const relatedAt = html.indexOf('<nav class="fp-related"');
-    const tocAt = html.indexOf('id="post-toc"');
+    // page-content 可能在 div 或 main 上；id=post-toc 也可能无引号。
+    const contentAt = indexOfClassTag(html, "page-content");
+    const relatedAt = indexOfClassTag(html, "fp-related", "nav");
+    const tocAt = indexOfId(html, "post-toc");
     if (contentAt >= 0 && relatedAt >= 0 && relatedAt < contentAt) {
       fail(ref + " 的轻链跑到正文前面了");
     }
     if (tocAt >= 0 && relatedAt > tocAt) fail(ref + " 的轻链跑到目录后面了");
   }
-  pass("命中的 " + hitCount + " 篇文章文末都有「相关足迹」轻链");
+  if (failed === before && hitCount > 0) {
+    pass("命中的 " + hitCount + " 篇文章文末都有「相关足迹」轻链");
+  } else if (failed === before && hitCount === 0) {
+    fail("命中的文章文末都没有「相关足迹」轻链");
+  }
 
   // 反例：article-links 里没有的文章，不能出现空轻链。
   const unmatched = findUnmatchedArticle(byRef);
   if (unmatched) {
     const html = read(articleOutPath(unmatched), "文章 " + unmatched);
-    if (html && /class="fp-related"/.test(html)) {
+    if (html && hasClass(html, "fp-related")) {
       fail(unmatched + " 未命中 article-links，却输出了「相关足迹」（不要空分隔线）");
     } else if (html) {
       pass("未命中的文章（" + unmatched + "）没有输出轻链");
@@ -235,6 +405,7 @@ function findUnmatchedArticle(byRef) {
   const postsDir = path.join(ROOT, "content", "zh", "posts");
   const found = [];
   (function walk(dir) {
+    if (!fs.existsSync(dir)) return;
     for (const name of fs.readdirSync(dir)) {
       const full = path.join(dir, name);
       const stat = fs.statSync(full);
@@ -314,4 +485,19 @@ function main() {
   console.log("ALL PASS — /footprints/ 的 SSR 骨架、灯箱钩子与文末轻链都在");
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  escapeRe,
+  readAttr,
+  hasAttrNonEmpty,
+  hasAttrValue,
+  hasClass,
+  indexOfClassTag,
+  indexOfId,
+  extractByClass,
+  hasOpenTag,
+  collectVisitIds,
+};

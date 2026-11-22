@@ -22,6 +22,7 @@ const vm = require("vm");
 const ROOT = path.resolve(__dirname, "..");
 const MAP_JS = path.join(ROOT, "assets", "js", "footprints-map.js");
 const PARTIAL = path.join(ROOT, "layouts", "_partials", "footprint-map.html");
+const SCSS = path.join(ROOT, "assets", "sass", "_footprints.scss");
 
 let failed = 0;
 
@@ -50,8 +51,9 @@ function stripComments(src) {
 function main() {
   const map = read(MAP_JS, "footprints-map.js");
   const partial = read(PARTIAL, "footprint-map.html");
+  const scss = read(SCSS, "_footprints.scss");
 
-  if (!map || !partial) {
+  if (!map || !partial || !scss) {
     console.error("map adapter tests FAILED");
     process.exit(1);
   }
@@ -120,6 +122,14 @@ function main() {
   }
   if (!/setDraggable\(on\)/.test(map) || !/dragPan\.enable\(\)/.test(map)) {
     fail("pill 应能同时切换两家的拖动手势");
+  }
+  // 锁拖动时画布 pointer-events:none，否则腾讯仍吞掉纵向滑动，手机端页面像锁死。
+  if (!/syncMapDragAttr/.test(map) || !/data-fp-map-drag/.test(map)) {
+    fail("触摸端应同步 data-fp-map-drag，供 CSS 放行页面滚动");
+  }
+  if (!/data-fp-map-drag="off"[\s\S]*pointer-events:\s*none/.test(scss) &&
+      !/\[data-fp-map-drag="off"\][\s\S]*pointer-events:\s*none/.test(scss)) {
+    fail("_footprints.scss 应在 drag=off 时让画布 pointer-events:none");
   }
   pass("滚动不劫持页面；触摸端默认锁拖动，靠 pill 切换（两家都覆盖）");
 
@@ -310,6 +320,44 @@ function main() {
     fail("开灯箱前应关掉气泡，避免照片钉再挡一层 InfoWindow");
   }
   pass("适配层接上照片钉 DOM、灯箱入口与规划模块");
+
+  // 14. 点记录定位：舒适视野、缩放目标、腾讯真实 easeTo 签名、减少动效
+  if (planSrc) {
+    const planLocate = require(planPath);
+    if (planLocate.locateTargetZoom(5) !== 10) fail("过远时应拉到 placeZoom 10，不硬推 12");
+    if (planLocate.locateTargetZoom(11) !== 11) fail("已在 ≥10 时应保持当前缩放");
+    if (planLocate.locateTargetZoom(14, { maxZoom: 12 }) !== 12) fail("不得越过 maxZoom 12");
+    if (planLocate.locateAnimDuration(true) !== 0) fail("reduced-motion 时长应为 0");
+    if (planLocate.locateAnimDuration(false) < 500 || planLocate.locateAnimDuration(false) > 700) {
+      fail("定位动画时长应在 500–700ms");
+    }
+    // 仅在整幅里不算舒适：贴右边（列表占位）应 false；落在扣除 pad 后的框内为 true
+    if (planLocate.pointInComfortZone(900, 400, 1000, 800, { left: 80, right: 280, top: 80, bottom: 80 })) {
+      fail("落在右侧列表占位内不应算舒适视野");
+    }
+    if (!planLocate.pointInComfortZone(400, 400, 1000, 800, { left: 80, right: 280, top: 80, bottom: 80 })) {
+      fail("落在扣除边距后的内容区应算舒适视野");
+    }
+    const dNear = planLocate.lngDeltaForLeftBiasPx(30, 200, 10);
+    const dFar = planLocate.lngDeltaForLeftBiasPx(30, 200, 4);
+    if (!(dNear > 0) || !(dFar > dNear * 10)) {
+      fail("左偏经度增量应随目标 zoom 变小（overview 像素不可直接当地理偏移）");
+    }
+    pass("定位纯函数：缩放目标、时长、舒适框、左偏经度");
+  }
+  if (!/pointInComfortZone\(/.test(map)) fail("适配层应按像素舒适框判断，不能只看 bounds.contains");
+  if (!/locateTargetZoom\(/.test(map)) fail("适配层应使用 locateTargetZoom，避免硬推 zoom 12");
+  // 腾讯：easeTo(mapStatus, {duration})；禁止把 Mapbox 式 offset 塞进第一参
+  if (!/easeTo\(\s*\{\s*center:\s*center,\s*zoom:\s*zoom\s*\}\s*,\s*\{\s*duration:\s*duration\s*\}\s*\)/.test(map)) {
+    fail("腾讯定位应调用 easeTo({center,zoom},{duration})");
+  }
+  if (/provider === "tencent"[\s\S]{0,500}easeTo\(\{[^}]*offset/.test(map)) {
+    fail("腾讯 easeTo 第一参不应带 Mapbox 式 offset");
+  }
+  if (!/prefers-reduced-motion: reduce/.test(map) || !/locateAnimDuration\(reducedMotion\(\)\)/.test(map)) {
+    fail("定位应尊重 prefers-reduced-motion（duration 0）");
+  }
+  pass("点记录定位走腾讯真实 easeTo，舒适框与 reduced-motion 已接上");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");

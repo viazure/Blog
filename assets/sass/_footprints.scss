@@ -208,15 +208,16 @@ body:has(.fp-page) .navbar.fp-nav {
   padding: 0.35rem 0.6rem;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
+  /* 半透明毛玻璃：透出底图纹理，不是近实心白胶囊 */
+  background: rgba(255, 255, 255, 0.58);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
   pointer-events: none;
   transition: max-width 0.2s ease, opacity 0.2s ease, padding 0.2s ease;
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.78);
   }
 
   .menu {
@@ -377,11 +378,11 @@ body:has(.fp-page) .navbar.fp-nav {
 @mixin fp-nav-on-dark {
   body:has(.fp-page) .navbar.fp-nav {
     border-color: rgba(255, 255, 255, 0.1);
-    background: rgba($surface-dark, 0.88);
+    background: rgba($surface-dark, 0.52);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-      background: rgba($dark-black, 0.94);
+      background: rgba($surface-dark, 0.72);
     }
 
     .menu-icon-wrap,
@@ -435,6 +436,20 @@ body:has(.fp-page) .navbar.fp-nav {
 .fp-map-canvas {
   width: 100%;
   height: 100%;
+}
+
+/* 触摸端锁定拖动（data-fp-map-drag=off）：底图不截获指针，纵向滑动才能滚到下方列表。
+   钉若挂在画布子树内需单独恢复；grip / zoom 是 .fp-map 下画布外的兄弟，不受影响。 */
+.fp-map[data-fp-map-drag="off"] .fp-map-canvas,
+.fp-map[data-fp-map-drag="off"] .fp-map-canvas * {
+  pointer-events: none;
+}
+
+.fp-map[data-fp-map-drag="off"] .fp-pin-wrap,
+.fp-map[data-fp-map-drag="off"] .fp-pin-wrap *,
+.fp-map[data-fp-map-drag="off"] .fp-pin,
+.fp-map[data-fp-map-drag="off"] .fp-pin * {
+  pointer-events: auto;
 }
 
 /* 淡入走 prefers-reduced-motion 降级：reduce 时 JS 不加这个类。 */

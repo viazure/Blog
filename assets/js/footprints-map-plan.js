@@ -157,6 +157,59 @@
     };
   }
 
+  /**
+   * 点记录定位的目标缩放：过远时拉到约 placeZoom（默认 10）看周边，
+   * 已在该级别以上则保持，不硬推到 maxZoom（默认 12）。
+   */
+  function locateTargetZoom(currentZoom, opts) {
+    opts = opts || {};
+    var placeZoom = opts.placeZoom != null ? opts.placeZoom : 10;
+    var maxZoom = opts.maxZoom != null ? opts.maxZoom : 12;
+    var z = Number(currentZoom);
+    if (!isFinite(z) || z < placeZoom) return placeZoom;
+    return Math.min(z, maxZoom);
+  }
+
+  /**
+   * 屏幕像素是否落在扣除边距后的「舒适框」内（给右侧列表等让位后偏左的内容区）。
+   * 仅「在整幅 bounds 里」不算舒适——首屏 overview 点已居中时仍应允许再定位。
+   */
+  function pointInComfortZone(px, py, width, height, pad) {
+    pad = pad || {};
+    var left = Number(pad.left) || 0;
+    var right = Number(pad.right) || 0;
+    var top = Number(pad.top) || 0;
+    var bottom = Number(pad.bottom) || 0;
+    var inset = 24;
+    var x0 = left + inset;
+    var x1 = width - right - inset;
+    var y0 = top + inset;
+    var y1 = height - bottom - inset;
+    if (!(width > 0 && height > 0) || x1 <= x0 || y1 <= y0) return false;
+    return px >= x0 && px <= x1 && py >= y0 && py <= y1;
+  }
+
+  /** 定位动画时长（ms）；减少动效时为 0。 */
+  function locateAnimDuration(reduced) {
+    return reduced ? 0 : 600;
+  }
+
+  /**
+   * 目标缩放下，把点偏左 leftBias 像素所需的经度增量（东偏为正）。
+   * 供腾讯定位算 center；必须用目标 zoom，不能用当前 overview 投影。
+   */
+  function lngDeltaForLeftBiasPx(lat, leftBiasPx, atZoom) {
+    var bias = Number(leftBiasPx);
+    var z = Number(atZoom);
+    var la = Number(lat);
+    if (!bias || !isFinite(bias) || !isFinite(z) || !isFinite(la)) return 0;
+    var cos = Math.cos((la * Math.PI) / 180);
+    if (Math.abs(cos) < 1e-6) return 0;
+    var metersPerPx = (156543.03392 * cos) / Math.pow(2, z);
+    var degLngPerMeter = 1 / (111320.0 * cos);
+    return bias * metersPerPx * degLngPerMeter;
+  }
+
   /** 点击规划：照片钉开灯箱；水滴钉选中最近到访；聚合钉先尝试拆开。 */
   function planPinAction(marker) {
     if (!marker) return { action: "none" };
@@ -193,6 +246,10 @@
     visitSortKey: visitSortKey,
     planMarkers: planMarkers,
     planPinAction: planPinAction,
+    locateTargetZoom: locateTargetZoom,
+    pointInComfortZone: pointInComfortZone,
+    locateAnimDuration: locateAnimDuration,
+    lngDeltaForLeftBiasPx: lngDeltaForLeftBiasPx,
   };
 
   if (root) root.FootprintsMapPlan = api;

@@ -419,11 +419,25 @@
     });
   }
 
+  /**
+   * 触摸端默认锁拖动：腾讯/Mapbox 画布仍会截获 touch，导致从地图区起滑无法滚页面。
+   * data-fp-map-drag=off 时由 CSS 让画布 pointer-events:none，钉与 grip/zoom 保持可点。
+   */
+  function syncMapDragAttr(dragOn) {
+    if (!host) return;
+    if (!isTouch()) {
+      host.removeAttribute("data-fp-map-drag");
+      return;
+    }
+    host.setAttribute("data-fp-map-drag", dragOn ? "on" : "off");
+  }
+
   function afterMapReady() {
     if (grip && isTouch()) {
       grip.hidden = false;
       grip.textContent = TEXT.dragOn;
       grip.setAttribute("aria-pressed", "false");
+      syncMapDragAttr(false);
     }
     if (zoomBox) zoomBox.hidden = false;
     hideFail();
@@ -1296,32 +1310,80 @@
       });
   }
 
+  /** 当前缩放是否已到「地点级」舒适近景（约 ≥ placeZoom）。 */
+  function zoomIsComfortable(zoom) {
+    var placeZoom = 10;
+    var z = Number(zoom);
+    // 略宽于 placeZoom，避免 9.7↔10 来回抖；仍远严于旧的「≥8 且在 bounds 内」。
+    return isFinite(z) && z >= placeZoom - 0.35;
+  }
+
+  function mapPixelSize() {
+    var el = canvas || host;
+    if (!el) return { w: 0, h: 0 };
+    return { w: el.clientWidth || 0, h: el.clientHeight || 0 };
+  }
+
+  /**
+   * 地点是否已在舒适视野：缩放够近，且屏幕像素落在扣除列表等边距后的框内。
+   * 仅「点在当前 bounds 里」不算——overview 居中时点记录仍应缓动过去。
+   */
   function pointInComfortableView(lng, lat) {
-    if (!state.map) return false;
+    if (!state.map || !planApi || !planApi.pointInComfortZone) return false;
     try {
+      var zoom = state.map.getZoom ? state.map.getZoom() : 0;
+      if (!zoomIsComfortable(zoom)) return false;
+      var size = mapPixelSize();
+      var pad = fitPadding();
+      var px;
+      var py;
       if (state.provider === "tencent") {
-        var local = null;
         var place = null;
-        // lng/lat 是 WGS84；腾讯视野用 GCJ-02。
         for (var i = 0; i < state.points.length; i++) {
           if (state.points[i].lng === lng && state.points[i].lat === lat) {
             place = state.points[i];
             break;
           }
         }
-        local = place ? gcj.fromPublicLocation(place.row.public_location) : null;
-        if (!local || !state.map.getBounds) return false;
-        var b = state.map.getBounds();
-        var zoom = state.map.getZoom ? state.map.getZoom() : 0;
-        if (zoom < 8) return false;
-        return b && b.contains && b.contains(new window.TMap.LatLng(local.lat, local.lng));
+        // lng/lat 是 WGS84；腾讯投影用 GCJ-02。
+        var local = place ? gcj.fromPublicLocation(place.row.public_location) : null;
+        if (!local || typeof state.map.projectToContainer !== "function") return false;
+        var pix = state.map.projectToContainer(new window.TMap.LatLng(local.lat, local.lng));
+        if (!pix) return false;
+        px = pix.x;
+        py = pix.y;
+      } else {
+        if (typeof state.map.project !== "function") return false;
+        var mbPix = state.map.project([lng, lat]);
+        if (!mbPix) return false;
+        px = mbPix.x;
+        py = mbPix.y;
       }
-      var mbBounds = state.map.getBounds && state.map.getBounds();
-      var z = state.map.getZoom ? state.map.getZoom() : 0;
-      if (!mbBounds || z < 8) return false;
-      return mbBounds.contains([lng, lat]);
+      return planApi.pointInComfortZone(px, py, size.w, size.h, pad);
     } catch (e) {
       return false;
+    }
+  }
+
+  /**
+   * 腾讯：easeTo 的 mapStatus 不支持 Mapbox 式 offset。
+   * 按**目标缩放**把 center 向东偏 leftBias 像素，使钉出现在容器中心偏左。
+   * 不能用当前投影的 project/unproject：overview 时 1px≈很大地理距离，拉近后钉会飞出屏外。
+   */
+  function tencentCenterWithLeftBias(target, leftBias, atZoom) {
+    if (!leftBias || !target || !window.TMap) return target;
+    try {
+      var lat = typeof target.getLat === "function" ? target.getLat() : target.lat;
+      var lng = typeof target.getLng === "function" ? target.getLng() : target.lng;
+      if (!isFinite(lat) || !isFinite(lng)) return target;
+      var dLng =
+        planApi && planApi.lngDeltaForLeftBiasPx
+          ? planApi.lngDeltaForLeftBiasPx(lat, leftBias, atZoom)
+          : 0;
+      if (!dLng) return target;
+      return new window.TMap.LatLng(lat, lng + dLng);
+    } catch (e) {
+      return target;
     }
   }
 
@@ -1342,25 +1404,45 @@
     var pad = fitPadding();
     // 点放在可视区中心偏左（给右侧列表留白）。
     var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
+    var currentZoom = state.map.getZoom ? state.map.getZoom() : 10;
+    var zoom =
+      planApi && planApi.locateTargetZoom
+        ? planApi.locateTargetZoom(currentZoom, { placeZoom: 10, maxZoom: 12 })
+        : currentZoom < 10
+          ? 10
+          : Math.min(currentZoom, 12);
+    var duration =
+      planApi && planApi.locateAnimDuration
+        ? planApi.locateAnimDuration(reducedMotion())
+        : reducedMotion()
+          ? 0
+          : 600;
     try {
       if (state.provider === "tencent") {
         var local = gcj.fromPublicLocation(point.row.public_location);
         if (!local) return;
         var target = new window.TMap.LatLng(local.lat, local.lng);
-        var zoom = Math.min(12, Math.max(state.map.getZoom ? state.map.getZoom() : 10, 10));
-        if (typeof state.map.easeTo === "function") {
-          state.map.easeTo({ center: target, zoom: zoom, offset: { x: -leftBias, y: 0 } });
+        var center = tencentCenterWithLeftBias(target, leftBias, zoom);
+        // 腾讯 easeTo(mapStatus, EaseOptions)；mapStatus 只有 center/zoom/…，没有 Mapbox 的 offset。
+        if (duration <= 0) {
+          state.map.setCenter(center);
+          state.map.setZoom(zoom);
+        } else if (typeof state.map.easeTo === "function") {
+          state.map.easeTo({ center: center, zoom: zoom }, { duration: duration });
+        } else if (typeof state.map.panTo === "function" && typeof state.map.zoomTo === "function") {
+          state.map.panTo(center, { duration: duration });
+          state.map.zoomTo(zoom, { duration: duration });
         } else {
-          state.map.setCenter(target);
+          state.map.setCenter(center);
           state.map.setZoom(zoom);
         }
         return;
       }
-      var zoomMb = Math.min(12, Math.max(state.map.getZoom ? state.map.getZoom() : 10, 10));
       state.map.easeTo({
         center: [point.lng, point.lat],
-        zoom: zoomMb,
+        zoom: zoom,
         offset: [-leftBias, 0],
+        duration: duration,
         essential: true,
       });
     } catch (e) {
@@ -1399,18 +1481,19 @@
       state.map.setDraggable(on);
       state.map.setTouchZoomable(on);
       state.map.setDoubleClickZoom(on);
-      return;
-    }
-    var map = state.map;
-    if (on) {
-      map.dragPan.enable();
-      map.touchZoomRotate.enable();
-      map.doubleClickZoom.enable();
     } else {
-      map.dragPan.disable();
-      map.touchZoomRotate.disable();
-      map.doubleClickZoom.disable();
+      var map = state.map;
+      if (on) {
+        map.dragPan.enable();
+        map.touchZoomRotate.enable();
+        map.doubleClickZoom.enable();
+      } else {
+        map.dragPan.disable();
+        map.touchZoomRotate.disable();
+        map.doubleClickZoom.disable();
+      }
     }
+    syncMapDragAttr(!!on);
   }
 
   if (zoomInBtn) {
