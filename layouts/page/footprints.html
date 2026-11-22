@@ -42,6 +42,11 @@
                         <button class="fp-list-close" type="button" data-fp-list-close aria-label="{{ T "footprints.list_close" }}">×</button>
                     </header>
                     <p class="fp-status" role="status" data-fp-status hidden></p>
+                    {{- with $all.lit }}
+                    {{- with .short }}
+                    <p class="fp-lit" data-fp-lit>{{ T "footprints.lit_prefix_all" }}：{{ delimit . "、" }}</p>
+                    {{- end }}
+                    {{- end }}
                     <ul class="fp-rows" data-fp-rows>
                         {{ if not $visits }}
                         <li class="fp-empty" data-fp-empty>{{ T "footprints.list_empty" }}</li>

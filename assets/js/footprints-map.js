@@ -232,6 +232,15 @@
 
   /* ------------------------------------------------------------- 地图 */
 
+
+  function syncEmptyHint(points) {
+    var el = document.querySelector("[data-fp-map-empty]");
+    if (!el) return;
+    var has = (points || []).length > 0;
+    if (has) el.setAttribute("hidden", "");
+    else el.removeAttribute("hidden");
+  }
+
   function createTencentMap() {
     var TMap = window.TMap;
     var touch = isTouch();
@@ -256,6 +265,16 @@
     } catch (e) {
       /* 旧 SDK 无此控件时忽略 */
     }
+    // 索引图保持 2D，去掉默认旋转/姿态控件（LOGO、版权、比例尺留下）。
+    ["ROTATION", "ROTATE", "COMPASS", "ATTITUDE"].forEach(function (name) {
+      try {
+        if (TMap.constants.DEFAULT_CONTROL_ID[name]) {
+          state.map.removeControl(TMap.constants.DEFAULT_CONTROL_ID[name]);
+        }
+      } catch (err) {
+        /* 无此控件时忽略 */
+      }
+    });
     state.provider = "tencent";
     return whenMapIdle();
   }
@@ -882,6 +901,7 @@
   }
 
   function drawPoints(points) {
+    syncEmptyHint(points);
     state.points = points;
     bindPinSync();
     bindMapBlankClick();

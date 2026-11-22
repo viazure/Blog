@@ -289,7 +289,7 @@
 
   function readParams() {
     var q = new URLSearchParams(window.location.search);
-    return { place: q.get("place"), visit: q.get("visit") };
+    return { place: q.get("place"), visit: q.get("visit"), year: q.get("year") };
   }
 
   function writeState(state) {
@@ -341,6 +341,25 @@
         return;
       }
       var target = pin.cover_visit_id || pin.latest_visit_id;
+      var year = params.year;
+      if (year) {
+        var visits = (data && data.visits) || [];
+        var found = "";
+        for (var j = 0; j < visits.length; j++) {
+          var v = visits[j];
+          if (!v || v.place_id !== place) continue;
+          var start = v.when && v.when.start ? String(v.when.start) : "";
+          var prec = v.when && v.when.precision ? v.when.precision : "";
+          if (prec === "unknown" || start.slice(0, 4) !== String(year)) continue;
+          found = v.id;
+          break;
+        }
+        if (!found) {
+          setStatus(esc(text("invalid_year", "没有这一年的记录。")));
+          return;
+        }
+        target = found;
+      }
       if (!target || !findVisitRow(target)) {
         setStatus(esc(text("invalid_place", "没有找到这个地点。")));
         return;

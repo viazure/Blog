@@ -593,25 +593,25 @@ def load_dataset(repo_root: Path) -> Dataset:
             if not isinstance(ids, list):
                 errors.append(f"{ctx}.{key}：必须是数组")
                 continue
+            loaded = ds.visits_loaded if key == "visit_ids" else ds.photos_loaded
+            known = ds.visit_by_id if key == "visit_ids" else ds.photo_by_id
             for value in ids:
                 value = _text(value, f"{ctx}.{key}[]", errors)
                 if not value:
                     continue
-            loaded = ds.visits_loaded if key == "visit_ids" else ds.photos_loaded
-            known = ds.visit_by_id if key == "visit_ids" else ds.photo_by_id
-            if not loaded:
-                continue
-            if value not in known:
-                errors.append(f"{ctx}.{key}：{value!r} 不存在")
-                continue
-            if key == "visit_ids" and place_ids:
-                owner = ds.visit_by_id[value].get("place_id")
-                if owner not in place_ids:
-                    errors.append(f"{ctx}.{key}：{value!r} 属于 {owner!r}，不在 place_ids 内")
-            if key == "photo_ids" and place_ids:
-                owner = ds.photo_place.get(value)
-                if owner and owner not in place_ids:
-                    errors.append(f"{ctx}.{key}：{value!r} 属于 {owner!r}，不在 place_ids 内")
+                if not loaded:
+                    continue
+                if value not in known:
+                    errors.append(f"{ctx}.{key}：{value!r} 不存在")
+                    continue
+                if key == "visit_ids" and place_ids:
+                    owner = ds.visit_by_id[value].get("place_id")
+                    if owner not in place_ids:
+                        errors.append(f"{ctx}.{key}：{value!r} 属于 {owner!r}，不在 place_ids 内")
+                if key == "photo_ids" and place_ids:
+                    owner = ds.photo_place.get(value)
+                    if owner and owner not in place_ids:
+                        errors.append(f"{ctx}.{key}：{value!r} 属于 {owner!r}，不在 place_ids 内")
         ds.links.append(item)
         if ref:
             ds.article_titles[ref] = _front_matter_title(content_dir / f"{ref}.md")

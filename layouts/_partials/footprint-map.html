@@ -33,6 +33,7 @@
   {{- if and (not $tencentKey) (not $mapboxToken) }} data-fp-map-state="failed"{{ end }}>
   <div class="fp-map-canvas" data-fp-map-canvas></div>
   <p class="fp-map-loading" data-fp-map-loading hidden>{{ T "footprints.map_loading" }}</p>
+  <p class="fp-map-empty" data-fp-map-empty hidden>{{ T "footprints.map_empty" }}</p>
   <p class="fp-map-fail" data-fp-map-fail{{ if or $tencentKey $mapboxToken }} hidden{{ end }}>{{ T "footprints.map_failed" }} <button type="button" data-fp-map-retry>{{ T "footprints.map_retry" }}</button></p>
   <div class="fp-map-zoom" data-fp-map-zoom hidden>
     <button type="button" data-fp-zoom-in aria-label="{{ T "footprints.map_zoom_in" }}">+</button>

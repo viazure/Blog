@@ -205,7 +205,9 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 空态：没有照片/说明/文章就不渲染对应块，不写「暂无…」；无记录时列表一句「还没有记录。」；
   没有坐标的到访照常出现在列表里，点行不移动地图、不报错。
 - 深链：`/footprints/?visit=visit_xxx` 或 `?place=place_xxx`（定位到该地封面/最近到访）。
+  旧的 `?year=2024&place=` 仍可作回退：会选该地在该年的最近到访；对不上则提示「没有这一年的记录。」
   无效参数在列表顶 `.fp-status[role=status]` 给提示。状态用 `history.replaceState` 回写。
+- 列表在标题下有一行安静名单（`去过：湖北、四川…`），来自 `all.json` 的 `lit.short`，不依赖区划浅底资产。无公开坐标时地图保持中国范围默认视野，并提示「还没有可上图的地点。」
 - 文末轻链：`layouts/_partials/footprints-link.html`，由 `layouts/single.html` 在正文后、
   目录前调用。对当前文做一次线性匹配，命中才输出；未命中不输出任何节点（**不要空分隔线**）。
 - 样式：`assets/sass/_footprints.scss`（`fp-` 前缀，走 `page-footprints.scss`）与

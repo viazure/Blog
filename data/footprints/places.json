@@ -3,23 +3,202 @@
   "crs": "WGS84",
   "places": [
     {
-      "id": "place_example_park",
-      "name": "示例公园",
-      "region": "示例市示例区",
-      "admin": { "country": "CN", "province": "CN-42" },
-      "public_location": {
-        "lat": 30.0,
-        "lng": 114.0,
-        "crs": "WGS84",
-        "granularity": "district"
+      "id": "place_yunxi_shiyan",
+      "name": "郧西县、十堰市市区",
+      "region": "十堰市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-42"
       }
     },
     {
-      "id": "place_example_lake",
-      "name": "示例湖畔",
-      "region": "示例县",
-      "admin": { "country": "CN", "province": "CN-51" },
-      "public_location": null
+      "id": "place_wudangshan",
+      "name": "武当山",
+      "region": "十堰市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-42"
+      }
+    },
+    {
+      "id": "place_qianyuanshan",
+      "name": "乾元山（金光洞、银光洞）",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_doumengshan",
+      "name": "窦圌山",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_longquanshan",
+      "name": "龙泉山",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_chengdu_city",
+      "name": "成都市区",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_wenjiang",
+      "name": "温江",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_jianmenguan",
+      "name": "剑门关",
+      "region": "广元市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_guangyuan_half_marathon",
+      "name": "广元半程马拉松",
+      "region": "广元市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_shaoyang_city",
+      "name": "邵阳市市区",
+      "region": "邵阳市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      }
+    },
+    {
+      "id": "place_changsha_city",
+      "name": "长沙市市区",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      }
+    },
+    {
+      "id": "place_hunan_museum",
+      "name": "湖南省博物馆",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      }
+    },
+    {
+      "id": "place_yuelushan",
+      "name": "岳麓山",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      }
+    },
+    {
+      "id": "place_guilin_city",
+      "name": "桂林市市区",
+      "region": "桂林市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-45"
+      }
+    },
+    {
+      "id": "place_gaobeidian_city",
+      "name": "高碑店市市区",
+      "region": "高碑店市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-13"
+      }
+    },
+    {
+      "id": "place_xichang_city",
+      "name": "西昌市市区",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_qionghai",
+      "name": "邛海",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_xichang_marathon",
+      "name": "西昌马拉松",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_nanchong_city",
+      "name": "南充市市区",
+      "region": "南充市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_xishan",
+      "name": "西山风景区",
+      "region": "南充市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_jiangyou_marathon",
+      "name": "江油马拉松",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      }
+    },
+    {
+      "id": "place_tongren_gucheng",
+      "name": "铜仁古城",
+      "region": "铜仁市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-52"
+      }
     }
   ]
 }

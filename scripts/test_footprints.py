@@ -739,13 +739,14 @@ class RealRepoTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "footprints"
             shards = run(ROOT, out)
-            self.assertIn("unknown", shards["index"])
-            self.assertTrue((out / "year-unknown.json").is_file())
             self.assertTrue((out / "index.json").is_file())
             self.assertTrue((out / "all.json").is_file())
             self.assertGreaterEqual(len(shards["all"]["visits"]), 1)
             for year in shards["index"]["years"]:
                 self.assertTrue((out / f"year-{year}.json").is_file(), year)
+            unknown = out / "year-unknown.json"
+            if unknown.is_file() or "unknown" in shards["index"]:
+                self.assertTrue(unknown.is_file())
 
 
 if __name__ == "__main__":

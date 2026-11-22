@@ -2,8 +2,8 @@
      对当前文做一次线性匹配（article-links 量小，够用），命中才渲染；
      未命中不输出任何节点，包括不要空分隔线。不按 categories/tags 猜。
 
-     年份取该链接 visit_ids 里属于该地点的最近一次到访；年份未定或没有 visit_ids 时
-     不硬写年份，链接也不带 year 参数（足迹页会给该地点的年份清单）。 */}}
+     有 visit_ids 时链到该地点对应的最近一次到访（?visit=）；没有到访 id 时只带 ?place=。
+     不再依赖 year 查询参数（足迹页已去掉年份筛选，year 会被忽略或仅作选访回退）。 */}}
 {{- $ref := "" -}}
 {{- with .File -}}
   {{- /* .File.Path 形如 posts/life/2024-journey.md，正好是清单里 article_ref 的形态；
@@ -39,16 +39,20 @@
     {{- $name := index $placeNames $placeID -}}
     {{- if $name -}}
       {{- $year := "" -}}
+      {{- $visit := "" -}}
       {{- range $visitID := $visitIDs -}}
         {{- $meta := index $visitMeta $visitID -}}
         {{- if and $meta (eq $meta.place $placeID) -}}
-          {{- if gt $meta.year $year }}{{ $year = $meta.year }}{{ end -}}
+          {{- if or (not $year) (gt $meta.year $year) -}}
+            {{- $year = $meta.year -}}
+            {{- $visit = $visitID -}}
+          {{- end -}}
         {{- end -}}
       {{- end -}}
-      {{- $key := printf "%s|%s" $placeID $year -}}
+      {{- $key := printf "%s|%s|%s" $placeID $year $visit -}}
       {{- if not (in $seen $key) -}}
         {{- $seen = $seen | append $key -}}
-        {{- $rows = $rows | append (dict "place" $placeID "name" $name "year" $year) -}}
+        {{- $rows = $rows | append (dict "place" $placeID "name" $name "year" $year "visit" $visit) -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}
@@ -58,7 +62,7 @@
     <h2 class="fp-related-title">{{ T "footprints.related" }}</h2>
     <ul>
         {{- range $rows }}
-        <li><a href="/footprints/?{{ with .year }}year={{ . }}&amp;{{ end }}place={{ .place }}">{{ with .year }}{{ . }} · {{ end }}{{ .name }}</a></li>
+        <li><a href="/footprints/?{{ if .visit }}visit={{ .visit }}{{ else }}place={{ .place }}{{ end }}">{{ with .year }}{{ . }} · {{ end }}{{ .name }}</a></li>
         {{- end }}
     </ul>
 </nav>

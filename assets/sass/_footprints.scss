@@ -569,7 +569,23 @@ body:has(.fp-page) .navbar.fp-nav {
 /* 放大/缩小：滚轮不劫持页面，变焦靠这组按钮。失败态随 hidden 收起。
    年份条撤走后贴地图下沿上方，并避开左下角腾讯 LOGO/版权/比例尺；
    列表打开时继续按 --fp-list-offset 向左让开。触摸端有拖动 pill 时再上抬一档。 */
-.page-content .fp-map .fp-map-zoom {
+.page-content .fp-map 
+.fp-map-empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  transform: translate(-50%, -50%);
+  color: $gray;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+
+.fp-map-zoom {
   position: absolute;
   right: calc(0.6rem + var(--fp-list-offset));
   bottom: calc(var(--fp-hud-gap) + env(safe-area-inset-bottom, 0px));
@@ -660,6 +676,11 @@ body:has(.fp-page) .navbar.fp-nav {
   gap: 0.5rem;
   flex: 0 0 auto;
   padding: 0.15rem 0.75rem 0.45rem 0.9rem;
+}
+
+.fp-list .fp-lit {
+  margin: 0 0.9rem 0.55rem;
+  font-size: 0.78rem;
 }
 
 .fp-list-title {
@@ -1232,6 +1253,7 @@ body:has(.fp-page) .navbar.fp-nav {
   .fp-region,
   .fp-empty,
   .fp-visit-note,
+  .fp-map-empty,
   .fp-fail {
     color: $dark-gray;
   }

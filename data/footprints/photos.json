@@ -2,35 +2,82 @@
   "schema": 1,
   "photos": [
     {
-      "id": "photo_example_park_day",
-      "asset": "/images/footprints/sample-park-1.jpg",
-      "caption": "示例照片：公园",
-      "visit_id": "visit_example_park_day"
+      "id": "photo_yunxi_shiyan_2024_1",
+      "asset": "https://webpimg.viazure.cc/IMG_20240325_194842.jpg",
+      "visit_id": "visit_yunxi_shiyan_2024_03",
+      "place_id": "place_yunxi_shiyan"
     },
     {
-      "id": "photo_example_park_minute",
-      "asset": "/images/footprints/sample-park-2.jpg",
-      "caption": "示例照片：公园",
-      "visit_id": "visit_example_park_minute",
-      "place_id": "place_example_park"
+      "id": "photo_yunxi_shiyan_2024_2",
+      "asset": "https://webpimg.viazure.cc/IMG_20240325_201927.jpg",
+      "visit_id": "visit_yunxi_shiyan_2024_03",
+      "place_id": "place_yunxi_shiyan"
     },
     {
-      "id": "photo_example_park_green",
-      "asset": "/images/footprints/sample-green.jpg",
-      "caption": "示例照片：公园",
-      "place_id": "place_example_park"
+      "id": "photo_wudangshan_2024_1",
+      "asset": "https://webpimg.viazure.cc/MVIMG_20240406_060457.jpg",
+      "visit_id": "visit_wudangshan_2024_03",
+      "place_id": "place_wudangshan"
     },
     {
-      "id": "photo_example_lake_1",
-      "asset": "/images/footprints/sample-lake-1.jpg",
-      "caption": "示例照片：湖畔",
-      "place_id": "place_example_lake"
+      "id": "photo_wudangshan_2024_2",
+      "asset": "https://webpimg.viazure.cc/mmexport1712386380406.jpg",
+      "visit_id": "visit_wudangshan_2024_03",
+      "place_id": "place_wudangshan"
     },
     {
-      "id": "photo_example_lake_2",
-      "asset": "/images/footprints/sample-lake-2.jpg",
-      "caption": "示例照片：湖畔",
-      "visit_id": "visit_example_lake_month"
+      "id": "photo_qianyuanshan_2024_1",
+      "asset": "https://webpimg.viazure.cc/IMG_20240427_145729.webp",
+      "visit_id": "visit_qianyuanshan_2024_04",
+      "place_id": "place_qianyuanshan"
+    },
+    {
+      "id": "photo_longquanshan_2024_1",
+      "asset": "https://webpimg.viazure.cc/MVIMG_20240608_125852.jpg",
+      "visit_id": "visit_longquanshan_2024_06",
+      "place_id": "place_longquanshan"
+    },
+    {
+      "id": "photo_chengdu_city_2024_1",
+      "asset": "https://webpimg.viazure.cc/mmexport1717939086322.jpg",
+      "visit_id": "visit_chengdu_city_2024_06",
+      "place_id": "place_chengdu_city"
+    },
+    {
+      "id": "photo_chengdu_city_2024_2",
+      "asset": "https://webpimg.viazure.cc/mmexport1717938955915.jpg",
+      "visit_id": "visit_chengdu_city_2024_06",
+      "place_id": "place_chengdu_city"
+    },
+    {
+      "id": "photo_yuelushan_2024_1",
+      "asset": "https://webpimg.viazure.cc/IMG_20240704_134402.webp",
+      "visit_id": "visit_yuelushan_2024_07",
+      "place_id": "place_yuelushan"
+    },
+    {
+      "id": "photo_guilin_city_2024_1",
+      "asset": "https://webpimg.viazure.cc/IMG_20240824_110519.jpg",
+      "visit_id": "visit_guilin_city_2024_07",
+      "place_id": "place_guilin_city"
+    },
+    {
+      "id": "photo_qionghai_2024_1",
+      "asset": "https://webpimg.viazure.cc/IMG_20241108_102031.webp",
+      "visit_id": "visit_qionghai_2024_11",
+      "place_id": "place_qionghai"
+    },
+    {
+      "id": "photo_xishan_2025_1",
+      "asset": "https://webpimg.viazure.cc/MVIMG_20250120_144119.jpg",
+      "visit_id": "visit_xishan_2025_01",
+      "place_id": "place_xishan"
+    },
+    {
+      "id": "photo_jiangyou_marathon_2025_1",
+      "asset": "https://webpimg.viazure.cc/250409090329788.png",
+      "visit_id": "visit_jiangyou_marathon_2025_03",
+      "place_id": "place_jiangyou_marathon"
     }
   ]
 }

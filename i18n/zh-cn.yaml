@@ -78,6 +78,9 @@
 - id: "footprints.lit_prefix"
   translation: "本年去过"
 
+- id: "footprints.lit_prefix_all"
+  translation: "去过"
+
 - id: "footprints.unknown_note"
   translation: "这些地点的到访年份还不清楚。"
 

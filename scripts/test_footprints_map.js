@@ -209,6 +209,9 @@ function main() {
   if (!/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.ZOOM\s*\)/.test(map)) {
     fail("应 removeControl 腾讯默认 Zoom，只留自定义 +/-");
   }
+  if (!map.includes("ROTATION") || !map.includes("syncEmptyHint")) {
+    fail("应去掉腾讯默认旋转控件，并在无上图点时给出 map_empty 提示");
+  }
   if (/removeControl\s*\(\s*TMap\.constants\.DEFAULT_CONTROL_ID\.SCALE\s*\)/.test(map)) {
     fail("不应移除腾讯比例尺控件");
   }
