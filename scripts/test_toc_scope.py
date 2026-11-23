@@ -102,6 +102,9 @@ class _TocAnchorParser(HTMLParser):
 def parse_toc_level_counts(html: str) -> tuple[int, int, int]:
     parser = _TocAnchorParser()
     parser.feed(html)
+    missing = [aid for aid in parser.toc_ids if aid not in parser.heading_level_by_id]
+    if missing:
+        raise ValueError("目录链接未命中正文标题：" + ", ".join("#" + aid for aid in missing))
     counts = [0, 0, 0]  # h2, h3, h4
     for aid in parser.toc_ids:
         level = parser.heading_level_by_id.get(aid)
@@ -115,6 +118,25 @@ def fetch(url: str) -> str:
     with urllib.request.urlopen(req, timeout=30) as resp:
         charset = resp.headers.get_content_charset() or "utf-8"
         return resp.read().decode(charset, errors="replace")
+
+
+class TestTocAnchorValidation(unittest.TestCase):
+    HTML = (
+        '<nav id="TableOfContents"><ul>'
+        '<li><a href="#section">Section</a></li>'
+        '</ul></nav><h2 id="section">Section</h2>'
+    )
+
+    def test_all_links_resolve(self) -> None:
+        self.assertEqual(parse_toc_level_counts(self.HTML), (1, 0, 0))
+
+    def test_extra_dangling_link_is_rejected_despite_correct_counts(self) -> None:
+        # The valid H2 count stays 1; an extra broken link must still fail.
+        html = self.HTML.replace(
+            '</ul>', '<li><a href="#missing">Missing</a></li></ul>'
+        )
+        with self.assertRaisesRegex(ValueError, "#missing"):
+            parse_toc_level_counts(html)
 
 
 class TestTocScopeStatic(unittest.TestCase):
@@ -185,6 +207,7 @@ def load_tests(
     pattern: str | None,
 ) -> unittest.TestSuite:
     suite = unittest.TestSuite()
+    suite.addTests(loader.loadTestsFromTestCase(TestTocAnchorValidation))
     suite.addTests(loader.loadTestsFromTestCase(TestTocScopeStatic))
     if _BASE_URL:
         suite.addTests(loader.loadTestsFromTestCase(TestTocScopeLive))
