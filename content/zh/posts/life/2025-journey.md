@@ -11,6 +11,7 @@ tags:
 author:
   - viazure
 toc: true
+tocEndLevel: 2
 share: true
 ---
 

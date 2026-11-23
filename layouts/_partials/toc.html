@@ -19,7 +19,12 @@
             </button>
         </div>
         <nav class="post-toc-nav" aria-label="{{ T "single.table_of_contents" }}">
+            {{- /* 默认走全局 endLevel=4；仅 tocEndLevel: 2 的页（游记）用官方 ToHTML 只到 H2 */ -}}
+            {{- if eq (.Params.tocEndLevel | default 0) 2 -}}
+            {{ .Fragments.ToHTML 2 2 false }}
+            {{- else -}}
             {{ .TableOfContents }}
+            {{- end -}}
         </nav>
     </div>
 </aside>
