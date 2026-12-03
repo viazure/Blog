@@ -19,7 +19,7 @@ public-p0-check/
 public-main-baseline/
 
 
-# Generated from viazure/life-data; rebuild with scripts/build_*.py
+# Build artifacts from scripts/build_*.py; not committed
 data/lastfm.json
 data/neodb.json
 data/workouts.json
