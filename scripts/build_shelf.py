@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Turn the NeoDB shelf into one tab of grouped entries per category.
+"""Build the shelf page data: one tab of grouped entries per category.
+
+Output:
+  data/shelf.json            - page data read by Hugo
+  static/data/shelf/*.json   - lazy shards (see emit_page_shards.emit_shelf)
+
+Source (life-data, read only): `data/neodb/shelf.json`.
 
 Two grouping axes, each doing one job:
 
@@ -15,7 +21,7 @@ Titles prefer NeoDB's zh-cn localized_title so China-region names show up
 instead of the English display_title. Plot blurbs (`brief`) are deliberately
 not carried over.
 
-Music is left out so it does not repeat the Last.fm page.
+Music is left out so it does not repeat the music page.
 """
 
 from __future__ import annotations
@@ -119,7 +125,7 @@ def title_of(item: dict) -> str:
 def main() -> None:
     path = life_data_root() / "data" / "neodb" / "shelf.json"
     if not path.exists():
-        raise SystemExit("neodb source missing")
+        raise SystemExit(f"shelf source missing: {path}")
 
     items = load_archive(path).get("items") or []
     grouped = {key: {shelf: [] for shelf in SHELVES} for key in LABELS}
@@ -205,10 +211,10 @@ def main() -> None:
             }
         )
 
-    dump_data("neodb.json", {"categories": tabs})
-    from emit_page_shards import emit_neodb
+    dump_data("shelf.json", {"categories": tabs})
+    from emit_page_shards import emit_shelf
 
-    emit_neodb()
+    emit_shelf()
 
 
 if __name__ == "__main__":

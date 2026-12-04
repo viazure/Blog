@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Turn life-data music archives into the small JSON the music page reads.
+"""Build the music page data: recent listens plus top albums / tracks per period.
 
-The data source is picked with the `MUSIC_SOURCE` environment variable:
+Output:
+  data/music.json            - page data read by Hugo
+  static/data/music/*.json   - lazy shards (see emit_page_shards.emit_music)
 
-- `listenbrainz` (default): top charts and loved tracks come from
-  `data/listenbrainz/compat/{top,loved}.json` (same shape as the Last.fm
-  archives); recent listens are converted from `data/listenbrainz/listens.json`.
-- `lastfm`: the original `data/lastfm/{scrobbles,top,loved}.json` archives.
-  Last.fm stopped updating them, so this mode only works on an old checkout.
+Source (life-data, read only): top charts and loved tracks come from
+`data/listenbrainz/compat/{top,loved}.json` (Last.fm-shaped archives), recent
+listens are converted from `data/listenbrainz/listens.json`.
 
-Artwork (both sources):
+Artwork:
 
-1. `image` on the scrobble / album row (Last.fm Fastly, or CAA in compat rows)
+1. `image` on the listen / album row (CAA in compat rows)
 2. else Cover Art Archive via ListenBrainz `caa_release_mbid`
-3. else the shared Last.fm placeholder
+3. else the shared no-art placeholder
 
 CAA is only used when the row itself has no art. The page lazy-loads covers and
 falls back on error, so a failed CAA request does not block the document.
-Cover URLs are rewritten to the cache Worker proxy (Last.fm and CAA).
+Cover URLs are rewritten to the cache Worker proxy.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from paths import dump_data, field_text, life_data_root, load_archive
 
-# Periods Last.fm can report, most recent first. Only the ones with data are
+# Periods the top archive reports, most recent first. Only the ones with data are
 # emitted, so a page never offers a tab that leads to an empty chart.
 PERIODS = (
     ("7day", "近一周"),
@@ -58,8 +58,6 @@ COVER_PROXY_ORIGIN = os.environ.get("COVER_PROXY_ORIGIN", "https://cache.viazure
 LASTFM_IMG_PREFIX = "https://lastfm-img.freetls.fastly.net/i/u/"
 CAA_RELEASE_PREFIX = "https://coverartarchive.org/release/"
 RECENT_LIMIT = 10
-MUSIC_SOURCES = ("listenbrainz", "lastfm")
-DEFAULT_MUSIC_SOURCE = "listenbrainz"
 # Cap the artwork lookup so an unexpected archive cannot blow up the run.
 ART_SCAN_LIMIT = 20000
 
@@ -70,7 +68,7 @@ def local_stamp(uts: int) -> tuple[str, str]:
 
 
 def image_of(images) -> str:
-    """Largest non-placeholder image in a Last.fm image array."""
+    """Largest non-placeholder image in a compat `image` array."""
     if not isinstance(images, list):
         return ""
     for size in ("extralarge", "large", "medium", "small"):
@@ -98,7 +96,7 @@ def caa_cover(release_mbid: str) -> str:
 
 
 def art_indexes(scrobbles: list) -> dict[tuple[str, str], str]:
-    """Latest known album art per track, from the Last.fm scrobble archive.
+    """Latest known album art per track, from the converted listen rows.
 
     The key is (artist, title) because two different artists can share a track
     title. `items` is oldest-first, so later entries overwrite earlier ones and
@@ -145,7 +143,7 @@ def lb_art_indexes(listens: list) -> tuple[dict[tuple[str, str], str], dict[tupl
 
 
 def listens_to_scrobbles(listens: list) -> list[dict]:
-    """ListenBrainz listens as Last.fm-style scrobble rows.
+    """ListenBrainz listens as scrobble-shaped rows (name / artist / album / date / image / url).
 
     Rows without a track name, artist name or a numeric `listened_at` are
     skipped. `loved` is left unset: the caller decides it through loved_keys.
@@ -210,7 +208,7 @@ def proxy_cover(url: str) -> str:
 
 
 def pick_cover(*candidates: str) -> str:
-    """First usable Last.fm or CAA image, else the shared no-art placeholder."""
+    """First usable cover (CAA or Fastly), else the shared no-art placeholder."""
     for url in candidates:
         if url and PLACEHOLDER not in url:
             return proxy_cover(url)
@@ -251,44 +249,23 @@ def bar_percent(value: int, top: int) -> int:
     return int(round(min(100.0, max(0.0, share * 100))))
 
 
-def music_source() -> str:
-    source = os.environ.get("MUSIC_SOURCE", "").strip().lower() or DEFAULT_MUSIC_SOURCE
-    if source not in MUSIC_SOURCES:
-        raise SystemExit(f"MUSIC_SOURCE must be one of {', '.join(MUSIC_SOURCES)}, got {source!r}")
-    return source
-
-
-def require_files(source: str, *paths: Path) -> None:
+def require_files(*paths: Path) -> None:
     missing = [str(path) for path in paths if not path.exists()]
     if missing:
-        raise SystemExit(f"{source} source missing: {', '.join(missing)}")
+        raise SystemExit(f"music source missing: {', '.join(missing)}")
 
 
 def main() -> None:
-    source = music_source()
-    data_root = life_data_root() / "data"
-    lastfm_root = data_root / "lastfm"
-    lb_root = data_root / "listenbrainz"
+    lb_root = life_data_root() / "data" / "listenbrainz"
+    top_path = lb_root / "compat" / "top.json"
+    loved_path = lb_root / "compat" / "loved.json"
     listens_path = lb_root / "listens.json"
+    require_files(top_path, loved_path, listens_path)
 
-    if source == "listenbrainz":
-        top_path = lb_root / "compat" / "top.json"
-        loved_path = lb_root / "compat" / "loved.json"
-        require_files(source, top_path, loved_path, listens_path)
-        top = load_archive(top_path)
-        loved = load_archive(loved_path)
-        listens = load_archive(listens_path).get("items") or []
-        scrobbles = {"items": listens_to_scrobbles(listens), "user": top.get("user")}
-    else:
-        scrobble_path = lastfm_root / "scrobbles.json"
-        top_path = lastfm_root / "top.json"
-        loved_path = lastfm_root / "loved.json"
-        require_files(source, scrobble_path, top_path)
-        scrobbles = load_archive(scrobble_path)
-        top = load_archive(top_path)
-        loved = load_archive(loved_path) if loved_path.exists() else {"items": []}
-        listens = load_archive(listens_path).get("items") or [] if listens_path.exists() else []
-    items = scrobbles.get("items") or []
+    top = load_archive(top_path)
+    loved = load_archive(loved_path)
+    listens = load_archive(listens_path).get("items") or []
+    items = listens_to_scrobbles(listens)
     hearts = loved_keys(loved.get("items"))
     track_art = art_indexes(items)
     lb_tracks, lb_albums = lb_art_indexes(listens)
@@ -329,7 +306,7 @@ def main() -> None:
         recent.append(entry)
 
     # One board set per period, so the page can switch between them. Charts are
-    # albums and tracks only: no reachable Last.fm endpoint returns artist
+    # albums and tracks only: the source has no artist
     # artwork, and a leaderboard without pictures next to two with them reads as
     # broken rather than plain.
     periods = []
@@ -359,7 +336,7 @@ def main() -> None:
                     "title": title,
                     "url": field_text(row.get("url")),
                 }
-                # Hearts are track-level in Last.fm; albums stay unmarked.
+                # Hearts are track-level; albums stay unmarked.
                 if kind == "tracks":
                     entry["loved"] = is_loved(artist, title, hearts)
                 rows.append(entry)
@@ -373,17 +350,17 @@ def main() -> None:
             periods.append({"boards": boards, "id": key, "label": label})
 
     dump_data(
-        "lastfm.json",
+        "music.json",
         {
             "periods": periods,
             "recent": recent,
             "scrobbled_to": recent[0]["date"] if recent else "",
-            "user": top.get("user") or scrobbles.get("user") or "viazure",
+            "user": top.get("user") or "viazure",
         },
     )
-    from emit_page_shards import emit_lastfm
+    from emit_page_shards import emit_music
 
-    emit_lastfm()
+    emit_music()
 
 
 if __name__ == "__main__":

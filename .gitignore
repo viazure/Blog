@@ -20,8 +20,8 @@ public-main-baseline/
 
 
 # Build artifacts from scripts/build_*.py; not committed
-data/lastfm.json
-data/neodb.json
+data/music.json
+data/shelf.json
 data/workouts.json
 static/trails.json
 static/data/

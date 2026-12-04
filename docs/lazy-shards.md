@@ -8,19 +8,29 @@
 |------|------|--------|
 | 运动索引 | `/data/workouts/index.json` | `emit_workouts` |
 | 运动年份 | `/data/workouts/year-{YYYY}.json` | heatmap + group.items（含完整 `session`） |
-| Last.fm meta | `/data/media/lastfm/meta.json` | recent + periods |
-| Last.fm 周期 | `/data/media/lastfm/period-{id}.json` | `7day` `1month` `3month` `6month` `12month` `overall` |
-| NeoDB meta | `/data/media/neodb/meta.json` | categories |
-| NeoDB 分类 | `/data/media/neodb/cat-{id}.json` | `book` `movie` `tv` `game` `podcast`（**不含** `performance`） |
+| 音乐 meta | `/data/music/meta.json` | `emit_music`：recent + periods |
+| 音乐周期 | `/data/music/period-{id}.json` | `7day` `1month` `3month` `6month` `12month` `overall` |
+| 书架 meta | `/data/shelf/meta.json` | `emit_shelf`：categories |
+| 书架分类 | `/data/shelf/cat-{id}.json` | `book` `movie` `tv` `game` `podcast`（**不含** `performance`） |
 
-音乐 Tab id 为 `music`（仅 UI）；数据在 lastfm 分片中。
+音乐 Tab id 为 `music`（仅 UI）；数据在 music 分片中，其余分类在 shelf 分片中。
 
-数据源由 `scripts/build_lastfm.py` 的环境变量 `MUSIC_SOURCE` 决定：默认 `listenbrainz`，读取 life-data 的 `data/listenbrainz/compat/{top,loved}.json` 与 `data/listenbrainz/listens.json`（不再读 `data/lastfm`，该目录已停止更新）；设为 `lastfm` 时回到原有 `data/lastfm/` 逻辑。输出文件名与分片 id 不变。
+## 数据流与来源
+
+页面只消费统一格式，与运动页同构：`scripts/build_*.py` 读 life-data → `data/{music,shelf,workouts}.json`（Hugo data，不入库）→ `static/data/{music,shelf,workouts}/` 分片。来源只写在 build 脚本里（只读 life-data）：
+
+| 脚本 | life-data 来源 |
+|------|----------------|
+| `build_music.py` | `data/listenbrainz/compat/{top,loved}.json`、`data/listenbrainz/listens.json` |
+| `build_shelf.py` | `data/neodb/shelf.json` |
+| `build_workouts.py` | `data/workouts/activities.json` |
+
+换源只改对应脚本的读取路径，不动模板、分片 URL 与 JSON 字段。封面代理路径 `/cover/lastfm|caa/...` 是 Worker 回源类型，与页面数据命名无关。
 
 ## 默认值
 
 - 运动：热力图年份与活动列表年份相互独立。
-- 书影音：默认 Tab = music（有 lastfm 时）否则第一个 NeoDB 分类；默认周期 = periods[0]。
+- 书影音：默认 Tab = music（有 music 数据时）否则第一个 shelf 分类；默认周期 = periods[0]。
 - SCSS `$media-tabs` / `$music-periods` 须与上述 id 一致。
 
 ## 事件
