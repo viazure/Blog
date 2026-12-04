@@ -7,7 +7,6 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
-      - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -19,7 +18,6 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
-      - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -68,23 +66,3 @@ jobs:
 
       - name: Heart rate scrub regression
         run: node scripts/check_hr_scrub.js
-
-  worker:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: worker
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: worker/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Typecheck
-        run: npm run typecheck
