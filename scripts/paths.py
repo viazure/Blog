@@ -30,7 +30,9 @@ def life_data_root() -> Path:
     for candidate in candidates:
         if candidate.is_dir():
             return candidate
-    raise SystemExit("life-data not found; set LIFE_DATA_DIR or place the source checkout at ../life-data")
+    raise SystemExit(
+        "life-data not found; set LIFE_DATA_DIR or place the source checkout at ../life-data"
+    )
 
 
 def data_dir() -> Path:
