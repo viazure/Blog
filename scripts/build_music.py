@@ -5,13 +5,19 @@ Output:
   data/music.json            - page data read by Hugo
   static/data/music/*.json   - lazy shards (see emit_page_shards.emit_music)
 
-Source (life-data, read only): top charts and loved tracks come from
-`data/listenbrainz/compat/{top,loved}.json` (Last.fm-shaped archives), recent
-listens are converted from `data/listenbrainz/listens.json`.
+Source selection (priority: env `MUSIC_SOURCE` > hugo.toml `[params.dataSources].music` > default):
 
-Artwork:
+- `listenbrainz` (default): `data/listenbrainz/compat/{top,loved}.json` plus
+  `data/listenbrainz/listens.json` converted via `listens_to_scrobbles()`.
+- `lastfm`: `data/lastfm/{scrobbles,top,loved}.json` (with optional CAA artwork
+  fallback from `data/listenbrainz/listens.json`).
 
-1. `image` on the listen / album row (CAA in compat rows)
+To add another source in the future, register a loader in `MUSIC_LOADERS` that
+returns a `MusicRaw` bundle; downstream formatting and page output stay unchanged.
+
+Artwork (all sources):
+
+1. `image` on the listen / album row (Fastly or CAA)
 2. else Cover Art Archive via ListenBrainz `caa_release_mbid`
 3. else the shared no-art placeholder
 
@@ -26,12 +32,21 @@ import math
 import os
 import re
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from paths import dump_data, field_text, life_data_root, load_archive
+from paths import (
+    dump_data,
+    field_text,
+    life_data_root,
+    load_archive,
+    require_files,
+    resolve_data_source,
+)
 
 # Periods the top archive reports, most recent first. Only the ones with data are
 # emitted, so a page never offers a tab that leads to an empty chart.
@@ -249,26 +264,77 @@ def bar_percent(value: int, top: int) -> int:
     return int(round(min(100.0, max(0.0, share * 100))))
 
 
-def require_files(*paths: Path) -> None:
-    missing = [str(path) for path in paths if not path.exists()]
-    if missing:
-        raise SystemExit(f"music source missing: {', '.join(missing)}")
+@dataclass(frozen=True)
+class MusicRaw:
+    """Standard upstream bundle returned by every music source adapter."""
+
+    user: str
+    top: dict
+    loved_items: list
+    scrobble_items: list
+    lb_listens: list
 
 
-def main() -> None:
-    lb_root = life_data_root() / "data" / "listenbrainz"
+def _load_listenbrainz(data_root: Path) -> MusicRaw:
+    lb_root = data_root / "listenbrainz"
     top_path = lb_root / "compat" / "top.json"
     loved_path = lb_root / "compat" / "loved.json"
     listens_path = lb_root / "listens.json"
-    require_files(top_path, loved_path, listens_path)
+    require_files("music (listenbrainz)", top_path, loved_path, listens_path)
 
     top = load_archive(top_path)
     loved = load_archive(loved_path)
     listens = load_archive(listens_path).get("items") or []
-    items = listens_to_scrobbles(listens)
-    hearts = loved_keys(loved.get("items"))
+    return MusicRaw(
+        user=top.get("user") or "viazure",
+        top=top,
+        loved_items=loved.get("items") or [],
+        scrobble_items=listens_to_scrobbles(listens),
+        lb_listens=listens,
+    )
+
+
+def _load_lastfm(data_root: Path) -> MusicRaw:
+    lastfm_root = data_root / "lastfm"
+    scrobble_path = lastfm_root / "scrobbles.json"
+    top_path = lastfm_root / "top.json"
+    loved_path = lastfm_root / "loved.json"
+    listens_path = data_root / "listenbrainz" / "listens.json"
+    require_files("music (lastfm)", scrobble_path, top_path)
+
+    scrobbles = load_archive(scrobble_path)
+    top = load_archive(top_path)
+    loved = load_archive(loved_path) if loved_path.exists() else {"items": []}
+    listens = load_archive(listens_path).get("items") or [] if listens_path.exists() else []
+    return MusicRaw(
+        user=top.get("user") or scrobbles.get("user") or "viazure",
+        top=top,
+        loved_items=loved.get("items") or [],
+        scrobble_items=scrobbles.get("items") or [],
+        lb_listens=listens,
+    )
+
+
+DEFAULT_SOURCE = "listenbrainz"
+MUSIC_LOADERS: dict[str, Callable[[Path], MusicRaw]] = {
+    "listenbrainz": _load_listenbrainz,
+    "lastfm": _load_lastfm,
+}
+
+
+def main() -> None:
+    source = resolve_data_source(
+        "music",
+        default=DEFAULT_SOURCE,
+        env_var="MUSIC_SOURCE",
+        allowed=MUSIC_LOADERS,
+    )
+    raw = MUSIC_LOADERS[source](life_data_root() / "data")
+    top = raw.top
+    items = raw.scrobble_items
+    hearts = loved_keys(raw.loved_items)
     track_art = art_indexes(items)
-    lb_tracks, lb_albums = lb_art_indexes(listens)
+    lb_tracks, lb_albums = lb_art_indexes(raw.lb_listens)
 
     stamped = []
     for row in items:
@@ -355,7 +421,7 @@ def main() -> None:
             "periods": periods,
             "recent": recent,
             "scrobbled_to": recent[0]["date"] if recent else "",
-            "user": top.get("user") or "viazure",
+            "user": raw.user,
         },
     )
     from emit_page_shards import emit_music

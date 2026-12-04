@@ -150,9 +150,15 @@
     return html;
   }
 
+  function safeHttpUrl(url) {
+    var s = String(url || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
   function mediaCard(item) {
-    var title = item.url
-      ? '<a class="card-title" href="https://neodb.social' + esc(item.url) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
+    var href = safeHttpUrl(item.url);
+    var title = href
+      ? '<a class="card-title" href="' + esc(href) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
       : '<span class="card-title" title="' + esc(item.title) + '">' + esc(item.title) + "</span>";
     if (item.note_html) {
       return '<li class="card"><details class="card-note-fold"><summary class="card-top">' + title +
@@ -163,8 +169,9 @@
   }
 
   function mediaWant(item) {
-    var title = item.url
-      ? '<a class="want-title" href="https://neodb.social' + esc(item.url) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
+    var href = safeHttpUrl(item.url);
+    var title = href
+      ? '<a class="want-title" href="' + esc(href) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
       : '<span class="want-title" title="' + esc(item.title) + '">' + esc(item.title) + "</span>";
     return "<li>" + title + mediaDate(item.created_time) + "</li>";
   }

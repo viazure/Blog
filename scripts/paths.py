@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import re
 import sys
+import tomllib
+from collections.abc import Iterable
 from html import escape
 from pathlib import Path
 from urllib.parse import urlparse
@@ -132,3 +134,53 @@ def dump_data(name: str, obj) -> Path:
     path = data_dir() / name
     dump(path, obj)
     return path
+
+
+def site_data_sources(hugo_toml: Path | None = None) -> dict[str, str]:
+    """Read build-time `[params.dataSources]` from hugo.toml."""
+    path = BLOG / "hugo.toml" if hugo_toml is None else hugo_toml
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    section = (raw.get("params") or {}).get("dataSources") or {}
+    if not isinstance(section, dict):
+        return {}
+    return {
+        str(k).strip(): str(v).strip().lower()
+        for k, v in section.items()
+        if v is not None and str(v).strip()
+    }
+
+
+def resolve_data_source(
+    kind: str,
+    *,
+    default: str,
+    env_var: str,
+    allowed: Iterable[str],
+    hugo_toml: Path | None = None,
+) -> str:
+    """Resolve a page's upstream source: ENV > hugo.toml [params.dataSources] > default."""
+    valid = tuple(allowed)
+    env_val = os.environ.get(env_var, "").strip().lower()
+    if env_val:
+        source, origin = env_val, env_var
+    else:
+        cfg_val = site_data_sources(hugo_toml).get(kind, "")
+        if cfg_val:
+            source, origin = cfg_val, f"hugo.toml [params.dataSources].{kind}"
+        else:
+            source, origin = default, "default"
+    if source not in valid:
+        raise SystemExit(
+            f"invalid {kind} source {source!r} from {origin}; expected one of: {', '.join(valid)}"
+        )
+    return source
+
+
+def require_files(label: str, *paths: Path) -> None:
+    """Abort with the exact missing paths when upstream archives are absent."""
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        raise SystemExit(f"{label} source missing: {', '.join(missing)}")

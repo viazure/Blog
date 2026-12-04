@@ -17,15 +17,17 @@
 
 ## 数据流与来源
 
-页面只消费统一格式，与运动页同构：`scripts/build_*.py` 读 life-data → `data/{music,shelf,workouts}.json`（Hugo data，不入库）→ `static/data/{music,shelf,workouts}/` 分片。来源只写在 build 脚本里（只读 life-data）：
+页面只消费统一格式，与运动页同构：`scripts/build_*.py` 读 life-data → `data/{music,shelf,workouts}.json`（Hugo data，不入库）→ `static/data/{music,shelf,workouts}/` 分片。模板和前端 JS 不含任何供应商名或域名（书架条目 URL 由构建期补全为完整 `https://...`）。
 
-| 脚本 | life-data 来源 |
-|------|----------------|
-| `build_music.py` | `data/listenbrainz/compat/{top,loved}.json`、`data/listenbrainz/listens.json` |
-| `build_shelf.py` | `data/neodb/shelf.json` |
-| `build_workouts.py` | `data/workouts/activities.json` |
+来源选择优先级：**环境变量**（`MUSIC_SOURCE` / `SHELF_SOURCE`）> **`hugo.toml` `[params.dataSources]`** > **脚本默认值**。切换已有源只需改 `hugo.toml` 一行（CI 也可通过同名 Actions variable 临时覆盖，不设则走 `hugo.toml`）；接入新源只需在对应脚本的 `*_LOADERS` 注册一个 loader 函数，不动下游、模板与分片。
 
-换源只改对应脚本的读取路径，不动模板、分片 URL 与 JSON 字段。封面代理路径 `/cover/lastfm|caa/...` 是 Worker 回源类型，与页面数据命名无关。
+| 脚本 | 配置项 / 环境变量 | 已注册来源（life-data 只读） |
+|------|-------------------|------------------------------|
+| `build_music.py` | `music` / `MUSIC_SOURCE` | `listenbrainz`（默认：`data/listenbrainz/compat/{top,loved}.json` + `listens.json`）；`lastfm`（`data/lastfm/{scrobbles,top,loved}.json`） |
+| `build_shelf.py` | `shelf` / `SHELF_SOURCE` | `neodb`（默认：`data/neodb/shelf.json`） |
+| `build_workouts.py` | — | `data/workouts/activities.json` |
+
+封面代理路径 `/cover/lastfm|caa/...` 是 Worker 回源类型，与页面数据命名无关。
 
 ## 默认值
 

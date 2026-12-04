@@ -198,7 +198,7 @@
     {{ with .note_html }}
     <details class="card-note-fold">
         <summary class="card-top">
-            {{ if $.url }}<a class="card-title" href="https://neodb.social{{ $.url }}" title="{{ $.title }}">{{ $.title }}</a>{{ else }}<span class="card-title" title="{{ $.title }}">{{ $.title }}</span>{{ end }}
+            {{ if $.url }}<a class="card-title" href="{{ $.url }}" title="{{ $.title }}">{{ $.title }}</a>{{ else }}<span class="card-title" title="{{ $.title }}">{{ $.title }}</span>{{ end }}
             <span class="note-mark" aria-hidden="true">评</span>
             {{ if $.rating_grade }}{{ template "media-grade" $ }}{{ end }}
             {{ template "media-date" $.created_time }}
@@ -207,7 +207,7 @@
     </details>
     {{ else }}
     <div class="card-top">
-        {{ if .url }}<a class="card-title" href="https://neodb.social{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="card-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
+        {{ if .url }}<a class="card-title" href="{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="card-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
         {{ if .rating_grade }}{{ template "media-grade" . }}{{ end }}
         {{ template "media-date" .created_time }}
     </div>
@@ -217,7 +217,7 @@
 
 {{ define "media-want" }}
 <li>
-    {{ if .url }}<a class="want-title" href="https://neodb.social{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="want-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
+    {{ if .url }}<a class="want-title" href="{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="want-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
     {{ template "media-date" .created_time }}
 </li>
 {{ end }}

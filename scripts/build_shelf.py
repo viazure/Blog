@@ -5,7 +5,13 @@ Output:
   data/shelf.json            - page data read by Hugo
   static/data/shelf/*.json   - lazy shards (see emit_page_shards.emit_shelf)
 
-Source (life-data, read only): `data/neodb/shelf.json`.
+Source selection (priority: env `SHELF_SOURCE` > hugo.toml `[params.dataSources].shelf` > default):
+
+- `neodb` (default): `data/neodb/shelf.json`.
+
+To add another source in the future, register a loader in `SHELF_LOADERS` that
+returns normalized `(category, shelf, entry)` tuples (with full `https://...`
+URLs); downstream grouping, templates, and shards stay unchanged.
 
 Two grouping axes, each doing one job:
 
@@ -28,11 +34,20 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from paths import dump_data, life_data_root, load_archive, note_html, note_text
+from paths import (
+    dump_data,
+    life_data_root,
+    load_archive,
+    note_html,
+    note_text,
+    require_files,
+    resolve_data_source,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {
@@ -122,17 +137,30 @@ def title_of(item: dict) -> str:
     return candidates[0]
 
 
-def main() -> None:
-    path = life_data_root() / "data" / "neodb" / "shelf.json"
-    if not path.exists():
-        raise SystemExit(f"shelf source missing: {path}")
+NEODB_ORIGIN = "https://neodb.social"
+
+
+def _normalize_neodb_url(raw) -> str:
+    url = (raw or "").strip() if isinstance(raw, str) else ""
+    if not url:
+        return ""
+    if url.startswith(("https://", "http://")):
+        return url
+    if url.startswith("/"):
+        return f"{NEODB_ORIGIN}{url}"
+    return ""
+
+
+def _load_neodb(data_root: Path) -> list[tuple[str, str, dict]]:
+    path = data_root / "neodb" / "shelf.json"
+    require_files("shelf (neodb)", path)
 
     items = load_archive(path).get("items") or []
-    grouped = {key: {shelf: [] for shelf in SHELVES} for key in LABELS}
+    rows: list[tuple[str, str, dict]] = []
     for row in items:
         category = row.get("category")
         shelf = row.get("shelf_type")
-        if category not in grouped or shelf not in SHELVES:
+        if category not in LABELS or shelf not in SHELVES:
             continue
         item = row.get("item") or {}
         comment = (row.get("comment_text") or "").strip()
@@ -143,11 +171,32 @@ def main() -> None:
             "note_html": note_html(comment),
             "rating_grade": grade,
             "title": title_of(item),
-            "url": item.get("url") or "",
+            "url": _normalize_neodb_url(item.get("url")),
         }
         if grade:
             entry["rating_filled"] = rating_filled(grade)
-        grouped[category][shelf].append(entry)
+        rows.append((category, shelf, entry))
+    return rows
+
+
+DEFAULT_SOURCE = "neodb"
+SHELF_LOADERS: dict[str, Callable[[Path], list[tuple[str, str, dict]]]] = {
+    "neodb": _load_neodb,
+}
+
+
+def main() -> None:
+    source = resolve_data_source(
+        "shelf",
+        default=DEFAULT_SOURCE,
+        env_var="SHELF_SOURCE",
+        allowed=SHELF_LOADERS,
+    )
+    rows = SHELF_LOADERS[source](life_data_root() / "data")
+    grouped = {key: {shelf: [] for shelf in SHELVES} for key in LABELS}
+    for category, shelf, entry in rows:
+        if category in grouped and shelf in SHELVES:
+            grouped[category][shelf].append(entry)
 
     tabs = []
     for key, label in LABELS.items():

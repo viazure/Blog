@@ -41,6 +41,9 @@ jobs:
           # Optional. An empty Actions variable is treated as unset
           # and the build still succeeds (age estimate or no zone teeth).
           LTHR_BPM: ${{ vars.LTHR_BPM }}
+          # Optional overrides for hugo.toml [params.dataSources].
+          MUSIC_SOURCE: ${{ vars.MUSIC_SOURCE }}
+          SHELF_SOURCE: ${{ vars.SHELF_SOURCE }}
         run: |
           python scripts/build_music.py
           python scripts/build_shelf.py
