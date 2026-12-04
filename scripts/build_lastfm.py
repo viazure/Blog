@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-"""Turn life-data Last.fm archives into the small JSON the music page reads.
+"""Turn life-data music archives into the small JSON the music page reads.
 
-Display data stays on Last.fm (scrobbles, top charts, loved). Artwork:
+The data source is picked with the `MUSIC_SOURCE` environment variable:
 
-1. Last.fm `image` on the scrobble / album row (Fastly, primary)
+- `listenbrainz` (default): top charts and loved tracks come from
+  `data/listenbrainz/compat/{top,loved}.json` (same shape as the Last.fm
+  archives); recent listens are converted from `data/listenbrainz/listens.json`.
+- `lastfm`: the original `data/lastfm/{scrobbles,top,loved}.json` archives.
+  Last.fm stopped updating them, so this mode only works on an old checkout.
+
+Artwork (both sources):
+
+1. `image` on the scrobble / album row (Last.fm Fastly, or CAA in compat rows)
 2. else Cover Art Archive via ListenBrainz `caa_release_mbid`
 3. else the shared Last.fm placeholder
 
-CAA is only used when Last.fm has no art. The page lazy-loads covers and
+CAA is only used when the row itself has no art. The page lazy-loads covers and
 falls back on error, so a failed CAA request does not block the document.
 Cover URLs are rewritten to the cache Worker proxy (Last.fm and CAA).
 """
@@ -50,6 +58,8 @@ COVER_PROXY_ORIGIN = os.environ.get("COVER_PROXY_ORIGIN", "https://cache.viazure
 LASTFM_IMG_PREFIX = "https://lastfm-img.freetls.fastly.net/i/u/"
 CAA_RELEASE_PREFIX = "https://coverartarchive.org/release/"
 RECENT_LIMIT = 10
+MUSIC_SOURCES = ("listenbrainz", "lastfm")
+DEFAULT_MUSIC_SOURCE = "listenbrainz"
 # Cap the artwork lookup so an unexpected archive cannot blow up the run.
 ART_SCAN_LIMIT = 20000
 
@@ -134,6 +144,46 @@ def lb_art_indexes(listens: list) -> tuple[dict[tuple[str, str], str], dict[tupl
     return tracks, albums
 
 
+def listens_to_scrobbles(listens: list) -> list[dict]:
+    """ListenBrainz listens as Last.fm-style scrobble rows.
+
+    Rows without a track name, artist name or a numeric `listened_at` are
+    skipped. `loved` is left unset: the caller decides it through loved_keys.
+    """
+    rows: list[dict] = []
+    for listen in listens or []:
+        if not isinstance(listen, dict):
+            continue
+        meta = listen.get("track_metadata")
+        if not isinstance(meta, dict):
+            continue
+        listened_at = listen.get("listened_at")
+        if isinstance(listened_at, bool) or not isinstance(listened_at, (int, float)):
+            continue
+        if not math.isfinite(listened_at):
+            continue
+        track = field_text(meta.get("track_name"))
+        artist = field_text(meta.get("artist_name"))
+        if not track or not artist:
+            continue
+        mapping = meta.get("mbid_mapping")
+        if not isinstance(mapping, dict):
+            mapping = {}
+        cover = caa_cover(mapping.get("caa_release_mbid"))
+        recording = field_text(mapping.get("recording_mbid"))
+        rows.append(
+            {
+                "album": {"#text": field_text(meta.get("release_name"))},
+                "artist": {"#text": artist},
+                "date": {"uts": str(int(listened_at))},
+                "image": [{"size": "extralarge", "#text": cover}] if cover else [],
+                "name": track,
+                "url": f"https://musicbrainz.org/recording/{recording}" if recording else "",
+            }
+        )
+    return rows
+
+
 def proxy_cover(url: str) -> str:
     """Rewrite Last.fm / CAA hotlinks to the Worker proxy; leave others alone."""
     if not url:
@@ -201,20 +251,43 @@ def bar_percent(value: int, top: int) -> int:
     return int(round(min(100.0, max(0.0, share * 100))))
 
 
-def main() -> None:
-    lastfm_root = life_data_root() / "data" / "lastfm"
-    lb_root = life_data_root() / "data" / "listenbrainz"
-    scrobble_path = lastfm_root / "scrobbles.json"
-    top_path = lastfm_root / "top.json"
-    loved_path = lastfm_root / "loved.json"
-    listens_path = lb_root / "listens.json"
-    if not scrobble_path.exists() or not top_path.exists():
-        raise SystemExit("lastfm source missing")
+def music_source() -> str:
+    source = os.environ.get("MUSIC_SOURCE", "").strip().lower() or DEFAULT_MUSIC_SOURCE
+    if source not in MUSIC_SOURCES:
+        raise SystemExit(f"MUSIC_SOURCE must be one of {', '.join(MUSIC_SOURCES)}, got {source!r}")
+    return source
 
-    scrobbles = load_archive(scrobble_path)
-    top = load_archive(top_path)
-    loved = load_archive(loved_path) if loved_path.exists() else {"items": []}
-    listens = load_archive(listens_path).get("items") or [] if listens_path.exists() else []
+
+def require_files(source: str, *paths: Path) -> None:
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        raise SystemExit(f"{source} source missing: {', '.join(missing)}")
+
+
+def main() -> None:
+    source = music_source()
+    data_root = life_data_root() / "data"
+    lastfm_root = data_root / "lastfm"
+    lb_root = data_root / "listenbrainz"
+    listens_path = lb_root / "listens.json"
+
+    if source == "listenbrainz":
+        top_path = lb_root / "compat" / "top.json"
+        loved_path = lb_root / "compat" / "loved.json"
+        require_files(source, top_path, loved_path, listens_path)
+        top = load_archive(top_path)
+        loved = load_archive(loved_path)
+        listens = load_archive(listens_path).get("items") or []
+        scrobbles = {"items": listens_to_scrobbles(listens), "user": top.get("user")}
+    else:
+        scrobble_path = lastfm_root / "scrobbles.json"
+        top_path = lastfm_root / "top.json"
+        loved_path = lastfm_root / "loved.json"
+        require_files(source, scrobble_path, top_path)
+        scrobbles = load_archive(scrobble_path)
+        top = load_archive(top_path)
+        loved = load_archive(loved_path) if loved_path.exists() else {"items": []}
+        listens = load_archive(listens_path).get("items") or [] if listens_path.exists() else []
     items = scrobbles.get("items") or []
     hearts = loved_keys(loved.get("items"))
     track_art = art_indexes(items)

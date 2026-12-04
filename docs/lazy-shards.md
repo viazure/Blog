@@ -15,6 +15,8 @@
 
 音乐 Tab id 为 `music`（仅 UI）；数据在 lastfm 分片中。
 
+数据源由 `scripts/build_lastfm.py` 的环境变量 `MUSIC_SOURCE` 决定：默认 `listenbrainz`，读取 life-data 的 `data/listenbrainz/compat/{top,loved}.json` 与 `data/listenbrainz/listens.json`（不再读 `data/lastfm`，该目录已停止更新）；设为 `lastfm` 时回到原有 `data/lastfm/` 逻辑。输出文件名与分片 id 不变。
+
 ## 默认值
 
 - 运动：热力图年份与活动列表年份相互独立。
