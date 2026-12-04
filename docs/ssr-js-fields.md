@@ -31,7 +31,7 @@
 
 | 表面 | SSR | JS |
 |------|-----|-----|
-| NeoDB 卡片 | `media-card` | `mediaCard` |
+| 书架卡片 | `media-card` | `mediaCard` |
 | 想看/想读 | `media-want` | `mediaWant` |
 | 评分 | `media-grade` | `mediaGrade` |
 | 日期 | `media-date` | `mediaDate` |

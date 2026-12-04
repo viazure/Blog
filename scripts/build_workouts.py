@@ -30,7 +30,7 @@ from session_clock import build_session, get_lactate_threshold, get_workouts_sit
 
 ROOT = Path(__file__).resolve().parents[1]
 # Workouts are dated in local time. China has no DST, so a fixed offset
-# matches build_lastfm.DISPLAY_TZ and does not depend on the runner's zone.
+# matches build_music.DISPLAY_TZ and does not depend on the runner's zone.
 DISPLAY_TZ = timezone(timedelta(hours=8))
 RUN_PAGE = "https://run.viazure.cc"
 TRACK_TOLERANCE = 3e-4

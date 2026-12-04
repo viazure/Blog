@@ -1,10 +1,10 @@
 {{ define "main" }}
-{{ $categories := hugo.Data.neodb.categories }}
-{{ $lastfm := hugo.Data.lastfm }}
-{{/* ADR: default Tab = music (if lastfm) else first NeoDB category; Params.tab overrides. */}}
+{{ $categories := hugo.Data.shelf.categories }}
+{{ $music := hugo.Data.music }}
+{{/* ADR: default Tab = music (if music data) else first shelf category; Params.tab overrides. */}}
 {{ $active := .Params.tab | default "" }}
 {{ if eq $active "" }}
-{{ if $lastfm }}{{ $active = "music" }}{{ else if $categories }}{{ $active = (index $categories 0).id }}{{ end }}
+{{ if $music }}{{ $active = "music" }}{{ else if $categories }}{{ $active = (index $categories 0).id }}{{ end }}
 {{ end }}
 <div class="wrapper post data-page">
     <main class="page-content" aria-label="Content">
@@ -15,10 +15,10 @@
             <div class="page-content">
                 {{ with .Content }}{{ . }}{{ end }}
 
-                {{ if or $categories $lastfm }}
+                {{ if or $categories $music }}
                 {{/* 页签用 radio + label：radio 必须与 .tab-panels 同级且在前。
-                     音乐与 NeoDB 分类共用一组 media-tab。 */}}
-                {{ if $lastfm }}
+                     音乐与书架分类共用一组 media-tab。 */}}
+                {{ if $music }}
                 <input class="tab-radio" type="radio" name="media-tab" id="media-tab-music" value="music" {{ if eq $active "music" }}checked{{ end }} aria-hidden="true" tabindex="-1">
                 {{ end }}
                 {{ range $categories }}
@@ -26,7 +26,7 @@
                 {{ end }}
 
                 <nav class="tabs" aria-label="书影音分类">
-                    {{ if $lastfm }}
+                    {{ if $music }}
                     <label class="tab-label" for="media-tab-music" tabindex="0">音乐</label>
                     {{ end }}
                     {{ range $categories }}
@@ -35,10 +35,10 @@
                 </nav>
 
                 <div class="tab-panels">
-                    {{ if $lastfm }}
+                    {{ if $music }}
                     <section class="tab-panel panel-music" role="tabpanel" aria-label="音乐" data-media-cat="music"{{ if ne $active "music" }} data-pending="music"{{ end }}>
                         {{ if eq $active "music" }}
-                        {{ template "music-panel" $lastfm }}
+                        {{ template "music-panel" $music }}
                         {{ else }}
                         <div class="media-skel" aria-hidden="true">
                             <div class="media-skel-bar"></div>
@@ -59,9 +59,9 @@
                     {{ $defaultCat = $active }}
                     {{ end }}
                     {{ range $categories }}
-                    <section class="tab-panel panel-{{ .id }}" role="tabpanel" aria-label="{{ .label }}" data-media-cat="{{ .id }}"{{ if ne .id $defaultCat }} data-pending="neodb"{{ end }}>
+                    <section class="tab-panel panel-{{ .id }}" role="tabpanel" aria-label="{{ .label }}" data-media-cat="{{ .id }}"{{ if ne .id $defaultCat }} data-pending="shelf"{{ end }}>
                         {{ if eq .id $defaultCat }}
-                        {{ template "neodb-cat-body" . }}
+                        {{ template "shelf-cat-body" . }}
                         {{ else }}
                         <div class="media-skel" aria-hidden="true">
                             <div class="media-skel-bar"></div>
@@ -90,7 +90,7 @@
 
 {{ define "music-panel" }}
 {{ with .recent }}
-<h2 class="data-label">最近在听{{ with hugo.Data.lastfm.scrobbled_to }}<span class="data-note"> · 记录至 {{ . }}</span>{{ end }}</h2>
+<h2 class="data-label">最近在听{{ with hugo.Data.music.scrobbled_to }}<span class="data-note"> · 记录至 {{ . }}</span>{{ end }}</h2>
 <ol class="timeline">
     {{ range . }}
     <li class="timeline-item">
@@ -198,7 +198,7 @@
     {{ with .note_html }}
     <details class="card-note-fold">
         <summary class="card-top">
-            {{ if $.url }}<a class="card-title" href="https://neodb.social{{ $.url }}" title="{{ $.title }}">{{ $.title }}</a>{{ else }}<span class="card-title" title="{{ $.title }}">{{ $.title }}</span>{{ end }}
+            {{ if $.url }}<a class="card-title" href="{{ $.url }}" title="{{ $.title }}">{{ $.title }}</a>{{ else }}<span class="card-title" title="{{ $.title }}">{{ $.title }}</span>{{ end }}
             <span class="note-mark" aria-hidden="true">评</span>
             {{ if $.rating_grade }}{{ template "media-grade" $ }}{{ end }}
             {{ template "media-date" $.created_time }}
@@ -207,7 +207,7 @@
     </details>
     {{ else }}
     <div class="card-top">
-        {{ if .url }}<a class="card-title" href="https://neodb.social{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="card-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
+        {{ if .url }}<a class="card-title" href="{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="card-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
         {{ if .rating_grade }}{{ template "media-grade" . }}{{ end }}
         {{ template "media-date" .created_time }}
     </div>
@@ -217,7 +217,7 @@
 
 {{ define "media-want" }}
 <li>
-    {{ if .url }}<a class="want-title" href="https://neodb.social{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="want-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
+    {{ if .url }}<a class="want-title" href="{{ .url }}" title="{{ .title }}">{{ .title }}</a>{{ else }}<span class="want-title" title="{{ .title }}">{{ .title }}</span>{{ end }}
     {{ template "media-date" .created_time }}
 </li>
 {{ end }}
@@ -244,7 +244,7 @@
 {{ end }}
 {{ end }}
 
-{{ define "neodb-cat-body" }}
+{{ define "shelf-cat-body" }}
 {{ range .groups }}
 
 {{ if eq .id "wishlist" }}

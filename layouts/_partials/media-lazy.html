@@ -1,4 +1,4 @@
-{{/* 书影音：非默认 Tab / 非默认时段按需加载。分片在 /data/media/...
+{{/* 书影音：非默认 Tab / 非默认时段按需加载。分片在 /data/music/、/data/shelf/
      切 Tab 时预留高度 + 骨架，减轻懒加载插入导致的布局抖动。
 
      SSR/JS 字段对照：docs/ssr-js-fields.md
@@ -6,8 +6,8 @@
      cover onerror: replace img with span.cover-broken (glyph via CSS ::after). */}}
 <script>
 (function () {
-  var LASTFM_BASE = {{ "data/media/lastfm/" | relURL }};
-  var NEODB_BASE = {{ "data/media/neodb/" | relURL }};
+  var MUSIC_BASE = {{ "data/music/" | relURL }};
+  var SHELF_BASE = {{ "data/shelf/" | relURL }};
   var cache = { period: Object.create(null), cat: Object.create(null), musicMeta: null };
   var panelsEl = null;
   var reservedH = 0;
@@ -150,9 +150,15 @@
     return html;
   }
 
+  function safeHttpUrl(url) {
+    var s = String(url || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
   function mediaCard(item) {
-    var title = item.url
-      ? '<a class="card-title" href="https://neodb.social' + esc(item.url) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
+    var href = safeHttpUrl(item.url);
+    var title = href
+      ? '<a class="card-title" href="' + esc(href) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
       : '<span class="card-title" title="' + esc(item.title) + '">' + esc(item.title) + "</span>";
     if (item.note_html) {
       return '<li class="card"><details class="card-note-fold"><summary class="card-top">' + title +
@@ -163,13 +169,14 @@
   }
 
   function mediaWant(item) {
-    var title = item.url
-      ? '<a class="want-title" href="https://neodb.social' + esc(item.url) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
+    var href = safeHttpUrl(item.url);
+    var title = href
+      ? '<a class="want-title" href="' + esc(href) + '" title="' + esc(item.title) + '">' + esc(item.title) + "</a>"
       : '<span class="want-title" title="' + esc(item.title) + '">' + esc(item.title) + "</span>";
     return "<li>" + title + mediaDate(item.created_time) + "</li>";
   }
 
-  function renderNeodbCat(cat) {
+  function renderShelfCat(cat) {
     var html = "";
     (cat.groups || []).forEach(function (g) {
       if (g.id === "wishlist") {
@@ -272,7 +279,7 @@
     reservePanelsHeight();
     var metaP = cache.musicMeta
       ? Promise.resolve(cache.musicMeta)
-      : loadJSON(LASTFM_BASE + "meta.json").then(function (m) { cache.musicMeta = m; return m; });
+      : loadJSON(MUSIC_BASE + "meta.json").then(function (m) { cache.musicMeta = m; return m; });
     return metaP.then(function (meta) {
       if (!meta) {
         showFail(panel, "music", "music");
@@ -281,7 +288,7 @@
       var pid = meta.default_period;
       var periodP = cache.period[pid]
         ? Promise.resolve(cache.period[pid])
-        : loadJSON(LASTFM_BASE + "period-" + pid + ".json").then(function (p) {
+        : loadJSON(MUSIC_BASE + "period-" + pid + ".json").then(function (p) {
             if (p) cache.period[pid] = p;
             return p;
           });
@@ -306,7 +313,7 @@
     reservePanelsHeight();
     var p = cache.period[id]
       ? Promise.resolve(cache.period[id])
-      : loadJSON(LASTFM_BASE + "period-" + id + ".json").then(function (json) {
+      : loadJSON(MUSIC_BASE + "period-" + id + ".json").then(function (json) {
           if (json) cache.period[id] = json;
           return json;
         });
@@ -322,7 +329,7 @@
     });
   }
 
-  function ensureNeodb(id) {
+  function ensureShelf(id) {
     if (!id || id === "music") return Promise.resolve();
     var el = document.querySelector('.tab-panel[data-media-cat="' + id + '"][data-pending]');
     if (!el) return Promise.resolve();
@@ -330,19 +337,19 @@
     reservePanelsHeight();
     var p = cache.cat[id]
       ? Promise.resolve(cache.cat[id])
-      : loadJSON(NEODB_BASE + "cat-" + id + ".json").then(function (json) {
+      : loadJSON(SHELF_BASE + "cat-" + id + ".json").then(function (json) {
           if (json) cache.cat[id] = json;
           return json;
         });
     return p.then(function (cat) {
       if (!cat) {
-        showFail(el, "neodb", id);
+        showFail(el, "shelf", id);
         return;
       }
-      el.innerHTML = renderNeodbCat(cat);
+      el.innerHTML = renderShelfCat(cat);
       el.removeAttribute("data-pending");
     }).catch(function () {
-      showFail(el, "neodb", id);
+      showFail(el, "shelf", id);
     });
   }
 
@@ -372,7 +379,7 @@
     var done;
     if (t.matches('input[name="media-tab"]')) {
       var id = t.value;
-      done = (id === "music") ? ensureMusicPanel() : ensureNeodb(id);
+      done = (id === "music") ? ensureMusicPanel() : ensureShelf(id);
     } else if (t.matches('input[name="music-period"]')) {
       done = ensurePeriod(t.getAttribute("data-period") || t.value);
     } else {
@@ -401,11 +408,11 @@
       if (el) el.setAttribute("data-pending", "period");
       delete cache.period[id];
       done = ensurePeriod(id);
-    } else if (kind === "neodb") {
+    } else if (kind === "shelf") {
       var nel = document.querySelector('.tab-panel[data-media-cat="' + id + '"]');
-      if (nel) nel.setAttribute("data-pending", "neodb");
+      if (nel) nel.setAttribute("data-pending", "shelf");
       delete cache.cat[id];
-      done = ensureNeodb(id);
+      done = ensureShelf(id);
     } else {
       return;
     }

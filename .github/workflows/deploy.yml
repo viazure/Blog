@@ -41,22 +41,25 @@ jobs:
           # Optional. An empty Actions variable is treated as unset
           # and the build still succeeds (age estimate or no zone teeth).
           LTHR_BPM: ${{ vars.LTHR_BPM }}
+          # Optional overrides for hugo.toml [params.dataSources].
+          MUSIC_SOURCE: ${{ vars.MUSIC_SOURCE }}
+          SHELF_SOURCE: ${{ vars.SHELF_SOURCE }}
         run: |
-          python scripts/build_lastfm.py
-          python scripts/build_neodb.py
+          python scripts/build_music.py
+          python scripts/build_shelf.py
           python scripts/build_workouts.py
 
       - name: Check data artifacts
         run: |
           set -euo pipefail
           for f in \
-            data/lastfm.json \
-            data/neodb.json \
+            data/music.json \
+            data/shelf.json \
             data/workouts.json \
             static/trails.json \
             static/data/workouts/index.json \
-            static/data/media/lastfm/meta.json \
-            static/data/media/neodb/meta.json
+            static/data/music/meta.json \
+            static/data/shelf/meta.json
           do
             if [ ! -s "$f" ]; then
               echo "missing or empty: $f" >&2
@@ -92,8 +95,8 @@ jobs:
           for f in \
             public/trails.json \
             public/data/workouts/index.json \
-            public/data/media/lastfm/meta.json \
-            public/data/media/neodb/meta.json \
+            public/data/music/meta.json \
+            public/data/shelf/meta.json \
             public/media/index.html \
             public/music/index.html \
             public/workouts/index.html

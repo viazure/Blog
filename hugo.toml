@@ -158,3 +158,10 @@ theme = "hugo-blog-awesome"
   # 有 run_id 且构建期 has_splits 才渲染按钮；改完根地址无需重跑 build_workouts.py。
   runningPage = "https://run.viazure.cc"
 
+# 书影音页数据源（仅构建期由 scripts/build_*.py 读取，前端不读）。
+# 优先级：环境变量（MUSIC_SOURCE / SHELF_SOURCE） > 此处配置 > 脚本默认值。
+# 换源时只需改这里（新增源在对应 build_*.py 注册一个 loader 即可，模板与分片路径不变）。
+[params.dataSources]
+  music = "listenbrainz"   # 可选：listenbrainz | lastfm
+  shelf = "neodb"          # 可选：neodb
+

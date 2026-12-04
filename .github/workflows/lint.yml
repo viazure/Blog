@@ -51,6 +51,9 @@ jobs:
       - name: LTHR zone tests
         run: python scripts/test_lthr_zones.py
 
+      - name: Data source tests
+        run: python scripts/test_data_sources.py
+
   tip-guard:
     runs-on: ubuntu-latest
     steps:
