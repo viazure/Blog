@@ -29,8 +29,8 @@
 运动 / 书影音页用的 JSON 是构建产物，不进 Git。本地预览前需要 `viazure/life-data`（默认在同级目录 `../life-data`，也可设环境变量 `LIFE_DATA_DIR`），然后在仓库根目录运行：
 
 ```
-python scripts/build_lastfm.py
-python scripts/build_neodb.py
+python scripts/build_music.py
+python scripts/build_shelf.py
 python scripts/build_workouts.py
 ```
 

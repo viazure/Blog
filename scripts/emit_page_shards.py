@@ -2,7 +2,7 @@
 """从 data/*.json 切出静态分片，供运动/书影音页按需加载。
 
 Hugo 首屏只 SSR 默认年/默认 Tab；其余年份与榜单从 /data/... 拉取。
-build_workouts / build_lastfm / build_neodb 写完 data 后应调用本模块。
+build_workouts / build_music / build_shelf 写完 data 后应调用本模块。
 也可单独执行：python scripts/emit_page_shards.py
 """
 
@@ -54,9 +54,9 @@ def emit_workouts() -> None:
     print("workouts shards: %d years -> %s" % (len(years), out))
 
 
-def emit_lastfm() -> None:
-    lf = _load("lastfm.json")
-    out = STATIC / "media" / "lastfm"
+def emit_music() -> None:
+    lf = _load("music.json")
+    out = STATIC / "music"
     if out.exists():
         for old in out.glob("period-*.json"):
             old.unlink()
@@ -73,12 +73,12 @@ def emit_lastfm() -> None:
     )
     for p in periods:
         _dump(out / f"period-{p['id']}.json", p)
-    print("lastfm shards: %d periods -> %s" % (len(periods), out))
+    print("music shards: %d periods -> %s" % (len(periods), out))
 
 
-def emit_neodb() -> None:
-    nd = _load("neodb.json")
-    out = STATIC / "media" / "neodb"
+def emit_shelf() -> None:
+    nd = _load("shelf.json")
+    out = STATIC / "shelf"
     if out.exists():
         for old in out.glob("cat-*.json"):
             old.unlink()
@@ -92,13 +92,13 @@ def emit_neodb() -> None:
     )
     for c in cats:
         _dump(out / f"cat-{c['id']}.json", c)
-    print("neodb shards: %d cats -> %s" % (len(cats), out))
+    print("shelf shards: %d cats -> %s" % (len(cats), out))
 
 
 def main() -> None:
     emit_workouts()
-    emit_lastfm()
-    emit_neodb()
+    emit_music()
+    emit_shelf()
 
 
 if __name__ == "__main__":

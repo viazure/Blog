@@ -1,7 +1,5 @@
 # Session Clock（博客 /workouts）
 
-Branch: `feat/workouts-session-clock` (P0 lazy-render base). Merge after P0 → main.
-
 ## Product
 
 - All activities open a unified detail shell that **follows the blog theme** (light sheet / `html.dark` or system dark via `prefers-color-scheme`; not a forced near-black wall, not a full Activities wall).
@@ -40,8 +38,8 @@ Visual reference: [activities.geekplux.com](https://activities.geekplux.com/) (s
 
 ## Data build
 
-`scripts/session_clock.py` reads **`life-data/data/workouts/splits/{run_id}.json`**
-(produced by life-archive `vendor/run_page/gen_splits.py` → private `life-data` checkout).
+`scripts/session_clock.py` reads **`$LIFE_DATA_DIR/data/workouts/splits/{run_id}.json`**
+（由源数据侧的 splits 生成流程产出；本地默认同级 `../life-data`，也可用 `LIFE_DATA_DIR`，见 `.env.example`）。
 
 Zone baseline (aligned with running_page `resolveHrZones`; never use this activity's peak HR as the 100% anchor):
 
@@ -71,7 +69,7 @@ After changing `LTHR_BPM` or `birthday_month`, rerun `python scripts/build_worko
 | Field | Meaning |
 |-------|---------|
 | `run_id` | Garmin/archive id |
-| `has_splits` | `true` only for 跑步 when `life-data/data/workouts/splits/{run_id}.json` exists at build time. Other sports, missing life-data, or a missing file are treated as no splits (the flag is omitted). Re-run `python scripts/build_workouts.py` after splits are available; emit then copies the flag into year shards. |
+| `has_splits` | `true` only for 跑步 when `$LIFE_DATA_DIR/data/workouts/splits/{run_id}.json` exists at build time. Other sports, missing source data, or a missing file are treated as no splits (the flag is omitted). Re-run `python scripts/build_workouts.py` after splits are available; emit then copies the flag into year shards. |
 | `hr_max` / `kcal` | from split summary when present |
 | `session.moving` | seconds |
 | `session.bars` | **48** outer heights — six tiers `5/12/19/26/33/40` (Z0–Z5); empty when there is no baseline or no HR to draw |
@@ -92,7 +90,7 @@ Frontend maps outer `bars` and inner `hr` across a **full 360 deg** session lap.
 
 ### Running Page 分段分析
 
-Detail (not the list card) may show a split-analysis control: a 16px bar-chart icon in the 跑步 kind color (from `$workout-kinds`, slightly transparent at rest) immediately after the date (not right-aligned). Mobile uses the same 16px icon in the same 32px visual box as desktop, so the visible gap after the date stays the desktop 8px row-gap to the disc (the glyph sits 8px inside that box). A ≥44px tap target is an invisible hit area that starts at the date edge and extends away from the text, so it does not cover the date or use a 44px layout box that would add 14px of inner gap and thicken the title row. It does not switch to a text link. It appears only when the activity is 跑步, has a `run_id`, **and** has build-time `has_splits`. Styles must override `.page-content a` link blue and the theme `target="_blank"` arrow. The href is `{runningPage}/#run_{id}/analysis` (e.g. `https://run.viazure.cc/#run_1794478711000/analysis`), opened in a new tab (`target="_blank"` `rel="noopener noreferrer"`). The root address is `params.workouts.runningPage` in `hugo.toml` (default `https://run.viazure.cc`). The front end does not fetch `https://run.viazure.cc/splits/index.json`. Until `build_workouts.py` is run against a life-data checkout that contains the split files, generated `data/workouts.json` will not carry `has_splits` and the button stays hidden.
+Detail (not the list card) may show a split-analysis control: a 16px bar-chart icon in the 跑步 kind color (from `$workout-kinds`, slightly transparent at rest) immediately after the date (not right-aligned). Mobile uses the same 16px icon in the same 32px visual box as desktop, so the visible gap after the date stays the desktop 8px row-gap to the disc (the glyph sits 8px inside that box). A ≥44px tap target is an invisible hit area that starts at the date edge and extends away from the text, so it does not cover the date or use a 44px layout box that would add 14px of inner gap and thicken the title row. It does not switch to a text link. It appears only when the activity is 跑步, has a `run_id`, **and** has build-time `has_splits`. Styles must override `.page-content a` link blue and the theme `target="_blank"` arrow. The href is `{runningPage}/#run_{id}/analysis` (e.g. `https://run.viazure.cc/#run_1794478711000/analysis`), opened in a new tab (`target="_blank"` `rel="noopener noreferrer"`). The root address is `params.workouts.runningPage` in `hugo.toml` (default `https://run.viazure.cc`). The front end does not fetch `https://run.viazure.cc/splits/index.json`. Until `build_workouts.py` is run against a source checkout that contains the split files, generated `data/workouts.json` will not carry `has_splits` and the button stays hidden.
 
 ## Sync rule
 
@@ -103,9 +101,7 @@ Changing **session shape** requires updating **all four**:
 3. `workouts-lazy` `renderCard` / `slimSession`
 4. detail shell `session-clock-script.html` + `assets/js/session-clock.js` (`drawSessionClock` / `fillMeta` / `ensureFullSession` / `syncSplitLink`)
 
-Also update [ux-p0-ssr-js-fields.md](./ux-p0-ssr-js-fields.md).
-
-
+Also update [ssr-js-fields.md](./ssr-js-fields.md).
 
 ## Tips / 说明分流（accepted）
 
@@ -120,7 +116,6 @@ Also update [ux-p0-ssr-js-fields.md](./ux-p0-ssr-js-fields.md).
 ## Out of scope
 
 - running_page product surface
-- PR / merge to main (local review first)
 - Glassmorphism / large entrance motion
 - Vert 3D terrain embed
 - Full geekplux Activities wall (Glow, tile size, year chips)

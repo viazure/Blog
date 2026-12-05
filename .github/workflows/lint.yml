@@ -19,7 +19,6 @@ on:
       - "assets/sass/page-footprints.scss"
       - "i18n/zh-cn.yaml"
       - "static/_headers"
-      - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -43,7 +42,6 @@ on:
       - "assets/sass/page-footprints.scss"
       - "i18n/zh-cn.yaml"
       - "static/_headers"
-      - "worker/**"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -74,6 +72,9 @@ jobs:
 
       - name: LTHR zone tests
         run: python scripts/test_lthr_zones.py
+
+      - name: Data source tests
+        run: python scripts/test_data_sources.py
 
       - name: Footprints data tests
         run: python scripts/test_footprints.py
@@ -148,23 +149,3 @@ jobs:
 
       - name: Footprints fragments
         run: python scripts/build_footprints.py --check-fragments public
-
-  worker:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: worker
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: worker/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Typecheck
-        run: npm run typecheck
