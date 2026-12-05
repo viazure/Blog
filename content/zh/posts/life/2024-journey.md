@@ -35,23 +35,23 @@ share: true
 
 十堰的生活节奏挺舒适的，逛逛公园，城市流浪。
 
-![公园的大爷](https://webpimg.viazure.cc/IMG_20240331_153900.HEIC)
+![公园的大爷](https://webpimg.viazure.cc/IMG_20240331_153900.webp)
 
-![公园的小女孩](https://webpimg.viazure.cc/IMG_20240404_150737.HEIC)
+![公园的小女孩](https://webpimg.viazure.cc/IMG_20240404_150737.webp)
 
-![爷孙俩](https://webpimg.viazure.cc/IMG_20240404_151721.HEIC)
+![爷孙俩](https://webpimg.viazure.cc/IMG_20240404_151721.webp)
 
 来到一个城市，还是得去博物馆（[十堰博物馆](https://surl.amap.com/tohhDOhh0b1)）看看。看着满墙的汽车挺感慨的，当年的二汽早已不再。
 
-![汽车陈列墙](https://webpimg.viazure.cc/IMG_20240404_161742.HEIC)
+![汽车陈列墙](https://webpimg.viazure.cc/IMG_20240404_161742.webp)
 
-![老汽车](https://webpimg.viazure.cc/IMG_20240404_161631.HEIC)
+![老汽车](https://webpimg.viazure.cc/IMG_20240404_161631.webp)
 
 走一走十堰市内依山而建的步道，入口这个 [螺旋塔](https://surl.amap.com/tv4VlrX13aSF) 像一个大面筋。
 
-![螺旋塔](https://webpimg.viazure.cc/IMG_20240404_163227.HEIC)
+![螺旋塔](https://webpimg.viazure.cc/IMG_20240404_163227.webp)
 
-![十堰步道](https://webpimg.viazure.cc/IMG_20240404_165812.HEIC)
+![十堰步道](https://webpimg.viazure.cc/IMG_20240404_165812.webp)
 
 ### 武当山
 
@@ -59,15 +59,15 @@ share: true
 
 路线：太子坡 -> 逍遥谷 -> 紫霄宫 -> 南岩宫 -> 金顶
 
-![太子坡城门一隅](https://webpimg.viazure.cc/IMG_20240405_101659.HEIC)
+![太子坡城门一隅](https://webpimg.viazure.cc/IMG_20240405_101659.webp)
 
-![一柱十二梁](https://webpimg.viazure.cc/IMG_20240405_102247.HEIC)
+![一柱十二梁](https://webpimg.viazure.cc/IMG_20240405_102247.webp)
 
-![逍遥谷的猴子](https://webpimg.viazure.cc/IMG_20240405_105251.HEIC)
+![逍遥谷的猴子](https://webpimg.viazure.cc/IMG_20240405_105251.webp)
 
-![紫霄大殿的飞角屋檐](https://webpimg.viazure.cc/IMG_20240405_115614.HEIC)
+![紫霄大殿的飞角屋檐](https://webpimg.viazure.cc/IMG_20240405_115614.webp)
 
-![南岩宫的龙头香](https://webpimg.viazure.cc/IMG_20240405_154346.HEIC)
+![南岩宫的龙头香](https://webpimg.viazure.cc/IMG_20240405_154346.webp)
 
 ![金顶的云海](https://webpimg.viazure.cc/MVIMG_20240406_060457.jpg)
 
@@ -83,15 +83,15 @@ share: true
 
 山不高，**银光洞**来回 1 个小时左右，**金光洞**需要再爬四五十分钟，还在修路，修好了应该是能走一个环线的（也正是因为修路，错误选择路线，导致下山沿着盘山公路走了两个多小时😥）。风景还行，银光洞那边的洞口还蛮出片的（效果见 [图 4](2024-journey.md##image4-anchor))。
 
-![通往银光洞的山路](https://webpimg.viazure.cc/IMG_20240427_111459.HEIC)
+![通往银光洞的山路](https://webpimg.viazure.cc/IMG_20240427_111459.webp)
 
 ![像铁锈一样的颜色的石头](https://webpimg.viazure.cc/IMG_20240427_145729.webp)
 
-![《洞内严禁刻字》](https://webpimg.viazure.cc/IMG_20240427_141241.HEIC)
+![《洞内严禁刻字》](https://webpimg.viazure.cc/IMG_20240427_141241.webp)
 
 <a id="image4-anchor"></a>
 
-![银光洞](https://webpimg.viazure.cc/IMG_20240427_120307.HEIC)
+![银光洞](https://webpimg.viazure.cc/IMG_20240427_120307.webp)
 
 ### 窦圌山
 
@@ -99,15 +99,15 @@ share: true
 
 **百步梯**一来就榨干了大家。
 
-![百步梯](https://webpimg.viazure.cc/IMG_20240914_145251.HEIC)
+![百步梯](https://webpimg.viazure.cc/IMG_20240914_145251.webp)
 
 远远的看到了**高空走钢丝**表演。
 
-![高空走钢丝](https://webpimg.viazure.cc/IMG_20240914_153523.HEIC)
+![高空走钢丝](https://webpimg.viazure.cc/IMG_20240914_153523.webp)
 
 登顶。
 
-![窦圌山山顶](https://webpimg.viazure.cc/IMG_20240914_155140.HEIC)
+![窦圌山山顶](https://webpimg.viazure.cc/IMG_20240914_155140.webp)
 
 ## 四川省成都市
 
@@ -119,7 +119,7 @@ share: true
 
 徒步路线：仰天窝 -> 石经寺。走的脚疼、髋疼。龙泉山的桃子很甜，很好吃。
 
-![龙泉山山顶](https://webpimg.viazure.cc/IMG_20240608_130435.HEIC)
+![龙泉山山顶](https://webpimg.viazure.cc/IMG_20240608_130435.webp)
 
 ![眺望远方的风景](https://webpimg.viazure.cc/MVIMG_20240608_125852.jpg)
 
@@ -131,15 +131,15 @@ share: true
 
 ![青龙湖](https://webpimg.viazure.cc/mmexport1717938955915.jpg)
 
-![晚霞](https://webpimg.viazure.cc/IMG_20240609_202344.HEIC)
+![晚霞](https://webpimg.viazure.cc/IMG_20240609_202344.webp)
 
 ### 温江🚴‍♂️
 
 **温江南城绿道**骑行，环境不错，就是蚊子太多啦。😂
 
-![温江南城绿道标牌](https://webpimg.viazure.cc/IMG_20240610_130413.HEIC)
+![温江南城绿道标牌](https://webpimg.viazure.cc/IMG_20240610_130413.webp)
 
-![与好友骑行中](https://webpimg.viazure.cc/IMG_20240610_130501.HEIC)
+![与好友骑行中](https://webpimg.viazure.cc/IMG_20240610_130501.webp)
 
 ## 四川省广元市
 
@@ -156,55 +156,55 @@ share: true
 
 整个山不算高，按照👆路线 3 小时左右走完。**一线天**没开放，旁边的**石笋峰**也没去，不然可能会多个把小时。可惜恐高，没有爬无护栏的**猿猱道**，不然记忆可能会更深刻。
 
-![关楼](https://webpimg.viazure.cc/IMG_20240615_135908.HEIC)
+![关楼](https://webpimg.viazure.cc/IMG_20240615_135908.webp)
 
-![在远方眺望鸟道](https://webpimg.viazure.cc/IMG_20240615_150258.HEIC)
+![在远方眺望鸟道](https://webpimg.viazure.cc/IMG_20240615_150258.webp)
 
-![亲自攀登鸟道](https://webpimg.viazure.cc/IMG_20240615_151911.HEIC)
+![亲自攀登鸟道](https://webpimg.viazure.cc/IMG_20240615_151911.webp)
 
 **麻辣串**不愧是广元当地特色，好吃！推荐这家 [重聚老地方麻辣串](https://surl.amap.com/tGNrZoRueDH)。
 
 食材推荐：鳝鱼、鸡脚、土豆片、莴笋片、魔芋皮。
 
-![麻辣串](https://webpimg.viazure.cc/IMG_20240615_180210.HEIC)
+![麻辣串](https://webpimg.viazure.cc/IMG_20240615_180210.webp)
 
 **广元凉面**，本来只是路过顺便买碗尝尝，结果出乎意料的好吃，辣椒超级香！第二天一早又专门去吃了一大碗，地址在这里：[姚博士宽凉面](https://surl.amap.com/tJXonbX1t3Bw)。
 
-![宽凉面](https://webpimg.viazure.cc/IMG_20240616_094451.HEIC)
+![宽凉面](https://webpimg.viazure.cc/IMG_20240616_094451.webp)
 
 **剑阁是个好地方**，下次再来。
 
-![「剑阁是个好地方」](https://webpimg.viazure.cc/IMG_20240616_101432.HEIC)
+![「剑阁是个好地方」](https://webpimg.viazure.cc/IMG_20240616_101432.webp)
 
 ### 广元半程马拉松
 
 8 月 31 日，再次来到广元，完成了我人生中首个（半程）马拉松 —— **广元半程马拉松**。
 
-![马拉松跑步中](https://webpimg.viazure.cc/IMG_20240831_084701.HEIC)
+![马拉松跑步中](https://webpimg.viazure.cc/IMG_20240831_084701.webp)
 
-![广元半程马拉松的奖牌](https://webpimg.viazure.cc/IMG_20240831_094907.HEIC)
+![广元半程马拉松的奖牌](https://webpimg.viazure.cc/IMG_20240831_094907.webp)
 
 跑完马拉松虽然很累了，但「来都来了」。
 
 总得看看**千佛崖**，
 
-![千佛崖](https://webpimg.viazure.cc/IMG_20240901_084951.HEIC)
+![千佛崖](https://webpimg.viazure.cc/IMG_20240901_084951.webp)
 
 爬一爬**凤凰楼**，
 
-![凤凰楼](https://webpimg.viazure.cc/IMG_20240901_102443.HEIC)
+![凤凰楼](https://webpimg.viazure.cc/IMG_20240901_102443.webp)
 
 逛一逛**广元博物馆**吧。
 
-![广元博物馆](https://webpimg.viazure.cc/IMG_20240901_112158.HEIC)
+![广元博物馆](https://webpimg.viazure.cc/IMG_20240901_112158.webp)
 
 再蹭蹭**女儿节**的热闹，
 
-![热闹的街道](https://webpimg.viazure.cc/IMG_20240901_115155.HEIC)
+![热闹的街道](https://webpimg.viazure.cc/IMG_20240901_115155.webp)
 
 吃上一碗正宗的**广元凉面**（[吴凉面夜凉面​](https://surl.amap.com/tVzGZJT1wa82) ）。
 
-![广元凉面](https://webpimg.viazure.cc/IMG_20240901_121250.HEIC)
+![广元凉面](https://webpimg.viazure.cc/IMG_20240901_121250.webp)
 
 ## 湖南省邵阳市
 
@@ -216,15 +216,15 @@ share: true
 
 先嗦一碗邵阳的米粉（[苏记回民粉面店](https://surl.amap.com/u8pOhuF1z9Mt)）。
 
-![邵阳米粉](https://webpimg.viazure.cc/IMG_20240702_191248.HEIC)
+![邵阳米粉](https://webpimg.viazure.cc/IMG_20240702_191248.webp)
 
 再到资江边看看傍晚的天空。
 
-![资江](https://webpimg.viazure.cc/IMG_20240702_200305.HEIC)
+![资江](https://webpimg.viazure.cc/IMG_20240702_200305.webp)
 
 江边玩耍的一家，高兴到模糊。
 
-![江边玩耍的一家](https://webpimg.viazure.cc/IMG_20240702_195655.HEIF)
+![江边玩耍的一家](https://webpimg.viazure.cc/IMG_20240702_195655.webp)
 
 ## 湖南长沙市
 
@@ -236,17 +236,17 @@ share: true
 
 先嗦一碗长沙滴米粉（[津市牛肉粉](https://surl.amap.com/ueZKjDj1c1pl)）。
 
-![牛肉米粉](https://webpimg.viazure.cc/IMG_20240704_082029.HEIC)
+![牛肉米粉](https://webpimg.viazure.cc/IMG_20240704_082029.webp)
 
 吃吃正宗的长沙臭豆腐，喝一杯茶颜悦色。（这俩的店在五一广场到处都是，不用刻意去找。）
 
-![臭豆腐](https://webpimg.viazure.cc/IMG_20240704_120927.HEIC)
+![臭豆腐](https://webpimg.viazure.cc/IMG_20240704_120927.webp)
 
-![茶颜悦色](https://webpimg.viazure.cc/IMG_20240704_115607.HEIC)
+![茶颜悦色](https://webpimg.viazure.cc/IMG_20240704_115607.webp)
 
 时间太短，行色匆匆。
 
-![地下通道一隅](https://webpimg.viazure.cc/IMG_20240704_114755.HEIC)
+![地下通道一隅](https://webpimg.viazure.cc/IMG_20240704_114755.webp)
 
 ### 湖南省博物馆
 
@@ -254,23 +254,23 @@ share: true
 
 最火的 3 楼马王堆汉墓人太多了，体验一般。2 楼介绍历史反而更喜欢看一点，古楚国人民的生活有点意思的。
 
-![豕尊](https://webpimg.viazure.cc/IMG_20240704_094308.HEIC)
+![豕尊](https://webpimg.viazure.cc/IMG_20240704_094308.webp)
 
-![超帅的剑](https://webpimg.viazure.cc/IMG_20240704_093520.HEIC)
+![超帅的剑](https://webpimg.viazure.cc/IMG_20240704_093520.webp)
 
-![形态各异的泥偶](https://webpimg.viazure.cc/IMG_20240704_095309.HEIC)
+![形态各异的泥偶](https://webpimg.viazure.cc/IMG_20240704_095309.webp)
 
-![拥挤的人群](https://webpimg.viazure.cc/IMG_20240704_101224.HEIC)
+![拥挤的人群](https://webpimg.viazure.cc/IMG_20240704_101224.webp)
 
 ### 岳麓山
 
 南门进东门出，山不算高，爬了 1 个小时左右。就是太热了🔥。
 
-![伟人像](https://webpimg.viazure.cc/IMG_20240704_133138.HEIC)
+![伟人像](https://webpimg.viazure.cc/IMG_20240704_133138.webp)
 
 ![爱晚亭](https://webpimg.viazure.cc/IMG_20240704_134402.webp)
 
-![岳麓山山顶](https://webpimg.viazure.cc/IMG_20240704_140240.HEIC)
+![岳麓山山顶](https://webpimg.viazure.cc/IMG_20240704_140240.webp)
 
 ## 广西省桂林市
 
@@ -284,17 +284,17 @@ share: true
 
 记忆里只有跑了很多圈的**山水公园**，
 
-![山水公园](https://webpimg.viazure.cc/IMG_20240719_063202.HEIC)
+![山水公园](https://webpimg.viazure.cc/IMG_20240719_063202.webp)
 
 每次跑步都会遇到的海绵宝宝（抽象版）。
 
-![海绵宝宝（抽象版）](https://webpimg.viazure.cc/IMG_20240721_083742.HEIC)
+![海绵宝宝（抽象版）](https://webpimg.viazure.cc/IMG_20240721_083742.webp)
 
 吃了超多次的桂林米粉、螺蛳粉。（我大概是真的很爱嗦粉
 
-![桂林米粉](https://webpimg.viazure.cc/IMG_20240717_073003.HEIC)
+![桂林米粉](https://webpimg.viazure.cc/IMG_20240717_073003.webp)
 
-![螺蛳粉](https://webpimg.viazure.cc/IMG_20240727_185326.HEIC)
+![螺蛳粉](https://webpimg.viazure.cc/IMG_20240727_185326.webp)
 
 **象鼻山公园**的象鼻子。
 
@@ -302,7 +302,7 @@ share: true
 
 这家烤鱼（[黄记留一手特色烤鱼香锅](https://surl.amap.com/qLufN9npd3W)）很好吃，鱼是木炭烤的，很香，配菜很丰富，在桂林待的这段时间吃了两三次，推荐。
 
-![烤鱼](https://webpimg.viazure.cc/IMG_20240803_183310.HEIC)
+![烤鱼](https://webpimg.viazure.cc/IMG_20240803_183310.webp)
 
 ## 河北省高碑店市
 
@@ -316,11 +316,11 @@ share: true
 
 非常好吃的牛舌饼（[曹氏牛舌饼](https://surl.amap.com/uweY9hLweWl)），配上一碗咸豆腐脑，赞！
 
-![牛舌饼](https://webpimg.viazure.cc/IMG_20241022_122502.HEIC)
+![牛舌饼](https://webpimg.viazure.cc/IMG_20241022_122502.webp)
 
 想吃烤肉了，就找到了一家烤肉店（[炭牛烤肉](https://surl.amap.com/uCutRstG928)），没想到居然很不错，食材很新鲜。
 
-![烤肉](https://webpimg.viazure.cc/IMG_20241025_181058.HEIC)
+![烤肉](https://webpimg.viazure.cc/IMG_20241025_181058.webp)
 
 ## 四川省西昌市
 
@@ -334,25 +334,25 @@ share: true
 
 领完参赛包，拿着赠送的烧烤券，吃上一顿丰盛的西昌火盆烧烤（[李小肠特色烧烤园](https://surl.amap.com/1yBPtjHq8aSu)）。
 
-![火盆烧烤](https://webpimg.viazure.cc/IMG_20241107_200431.HEIC)
+![火盆烧烤](https://webpimg.viazure.cc/IMG_20241107_200431.webp)
 
 凉山“汉堡”。（路边很多大爷大妈在卖，要挑小一点的卖，大的可能夹生。记得让老板**不要放小米辣**，因为真的超级辣。）
 
-![凉山“汉堡”](https://webpimg.viazure.cc/IMG_20241109_195957.HEIC)
+![凉山“汉堡”](https://webpimg.viazure.cc/IMG_20241109_195957.webp)
 
 西昌特色羊杂粉（[熊氏鲜牛羊杂粉](https://surl.amap.com/v1gXQXf15bOb)），汤底非常的鲜，也是第一次知道薄荷也能作为米粉的配料😄。
 
-![羊杂粉](https://webpimg.viazure.cc/IMG_20241108_083245.HEIC)
+![羊杂粉](https://webpimg.viazure.cc/IMG_20241108_083245.webp)
 
 ### 邛海
 
 丝丝小雨中的邛海有些烟雾缭绕。
 
-![邛海](https://webpimg.viazure.cc/IMG_20241108_091213.HEIC)
+![邛海](https://webpimg.viazure.cc/IMG_20241108_091213.webp)
 
 邛海边的人造沙滩 —— [金鳞沙滩](https://surl.amap.com/kOdBcq0S6WI)。
 
-![金鳞沙滩](https://webpimg.viazure.cc/IMG_20241108_153959.HEIC)
+![金鳞沙滩](https://webpimg.viazure.cc/IMG_20241108_153959.webp)
 
 在 [泸山](https://surl.amap.com/924nq5ZE5eG) 看见的第一只猴子，面对投喂，很文明的「给一点吃一点」。
 
@@ -360,22 +360,22 @@ share: true
 
 本以为山里的都是文明猴，结果在毫不设防的情况下，同伴的包就被抓了。
 
-![报被猴子抓了](https://webpimg.viazure.cc/IMG_20241108_112639.HEIC)
+![报被猴子抓了](https://webpimg.viazure.cc/IMG_20241108_112639.webp)
 
 罪魁祸**猴**
 
-![坏猴子](https://webpimg.viazure.cc/IMG_20241108_112547.HEIC)
+![坏猴子](https://webpimg.viazure.cc/IMG_20241108_112547.webp)
 
 下山又被另一只猴抢走了饮料，好一出《泸山历险记》。
 
-![坏坏猴子](https://webpimg.viazure.cc/IMG_20241108_114427.HEIC)
+![坏坏猴子](https://webpimg.viazure.cc/IMG_20241108_114427.webp)
 
 ### 西昌马拉松
 
 这次马拉松我拿下了个人的半程马拉松最好成绩（净成绩：01:56:26），也是我的半程马拉松第一次跑到 2 小时内，又激动又开心😊。
 
-![西昌马拉松](https://webpimg.viazure.cc/IMG_20241109_074144.HEIC)
+![西昌马拉松](https://webpimg.viazure.cc/IMG_20241109_074144.webp)
 
 奖牌真好看！
 
-![西昌马拉松奖牌](https://webpimg.viazure.cc/IMG_20241109_100621.HEIC)
+![西昌马拉松奖牌](https://webpimg.viazure.cc/IMG_20241109_100621.webp)
