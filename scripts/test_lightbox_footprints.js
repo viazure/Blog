@@ -44,9 +44,12 @@ function main() {
   if (!/window\.SiteLightbox\s*=/.test(src)) {
     fail("应导出 window.SiteLightbox 公开入口供地图打开");
   }
-  // 本轮无年份切换；不应再依赖 footprints:year-loaded 关灯箱。
   if (/footprints:year-loaded/.test(src)) {
     fail("不应再监听 footprints:year-loaded（年份条已撤）");
+  }
+  // 子路径也算足迹页：/^\/footprints(\/|$)/
+  if (!/footprints\(\\\/\|\$\)/.test(src)) {
+    fail("popstate 正则应覆盖 /footprints/ 子路径");
   }
   if (!/returnFocus/.test(src)) {
     fail("关闭后应能把焦点交回缩略图/行");

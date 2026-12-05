@@ -1,70 +1,54 @@
 /* 文末「相关足迹」轻链。出现在正文页（layouts/single.html 调用 footprints-link.html），
    走 main.scss 路径，因此只能用 _variables.scss 里的主题变量：
-   $light / $dark-light 做分隔线，$gray / $dark-gray 做小标题，链接走正文链接色。
+   $light / $dark-light 做分隔线，$gray / $dark-gray 做文案。
    不要在这里引用 $rule / $dark-text（那是数据页专有变量），否则主站构建会失败。 */
 
 .fp-related {
-  margin: 1.4rem 0 0;
-  padding-top: 0.9rem;
+  margin: 1.1rem 0 0;
+  padding-top: 0.75rem;
   border-top: 1px solid $light;
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    padding: 0.1rem 0;
-  }
-
-  a {
-    color: $text-link-blue;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
-    border-bottom: none;
-
-    &:hover,
-    &:focus-visible {
-      color: $text-link-blue-active;
-      text-decoration: underline;
-    }
-
-    &:focus-visible {
-      outline: 2px solid currentColor;
-      outline-offset: 2px;
-    }
-  }
 }
 
-/* 选择器要比 `article .page-content h2` 更具体，否则小标题会被正文 h2 样式放大加粗。 */
-.page-content .fp-related .fp-related-title,
-.fp-related-title {
-  margin: 0 0 0.35rem;
+.page-content .fp-related .fp-related-cta,
+.fp-related-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   color: $gray;
-  font-size: 0.75rem;
-  font-weight: $normal-weight;
-  line-height: 1.6;
-  letter-spacing: 0.09em;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-decoration: none;
+  border-bottom: none;
+
+  &::after {
+    content: "→";
+    opacity: 0.7;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: $text-link-blue;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }
 
-/* 深色：两种切换路径都要覆盖（主题用 class + 跟随系统）。 */
 @mixin footprints-link-on-dark {
   .fp-related {
     border-top-color: $dark-light;
-
-    a {
-      color: $dark-text-link-blue;
-
-      &:hover,
-      &:focus-visible {
-        color: $dark-text-link-blue-active;
-      }
-    }
   }
 
-  .fp-related-title {
+  .page-content .fp-related .fp-related-cta,
+  .fp-related-cta {
     color: $dark-gray;
+
+    &:hover,
+    &:focus-visible {
+      color: $dark-text-link-blue;
+    }
   }
 }
 
@@ -79,7 +63,7 @@ html.dark {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp-related a {
+  .fp-related-cta {
     transition: none;
   }
 }

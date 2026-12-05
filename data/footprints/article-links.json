@@ -12,7 +12,14 @@
       ],
       "photo_ids": [
         "photo_yunxi_shiyan_2024_1",
-        "photo_yunxi_shiyan_2024_2"
+        "photo_yunxi_shiyan_2024_2",
+        "photo_yunxi_shiyan_2024_3",
+        "photo_yunxi_shiyan_2024_4",
+        "photo_yunxi_shiyan_2024_5",
+        "photo_yunxi_shiyan_2024_6",
+        "photo_yunxi_shiyan_2024_7",
+        "photo_yunxi_shiyan_2024_8",
+        "photo_yunxi_shiyan_2024_9"
       ]
     },
     {
@@ -25,8 +32,12 @@
         "visit_wudangshan_2024_03"
       ],
       "photo_ids": [
-        "photo_wudangshan_2024_1",
-        "photo_wudangshan_2024_2"
+        "photo_wudangshan_2024_2",
+        "photo_wudangshan_2024_3",
+        "photo_wudangshan_2024_4",
+        "photo_wudangshan_2024_5",
+        "photo_wudangshan_2024_6",
+        "photo_wudangshan_2024_1"
       ]
     },
     {
@@ -39,7 +50,9 @@
         "visit_qianyuanshan_2024_04"
       ],
       "photo_ids": [
-        "photo_qianyuanshan_2024_1"
+        "photo_qianyuanshan_2024_2",
+        "photo_qianyuanshan_2024_1",
+        "photo_qianyuanshan_2024_3"
       ]
     },
     {
@@ -50,6 +63,11 @@
       ],
       "visit_ids": [
         "visit_doumengshan_2024_09"
+      ],
+      "photo_ids": [
+        "photo_doumengshan_2024_1",
+        "photo_doumengshan_2024_2",
+        "photo_doumengshan_2024_3"
       ]
     },
     {
@@ -62,6 +80,7 @@
         "visit_longquanshan_2024_06"
       ],
       "photo_ids": [
+        "photo_longquanshan_2024_2",
         "photo_longquanshan_2024_1"
       ]
     },
@@ -75,8 +94,7 @@
         "visit_chengdu_city_2024_06"
       ],
       "photo_ids": [
-        "photo_chengdu_city_2024_1",
-        "photo_chengdu_city_2024_2"
+        "photo_chengdu_city_2024_1"
       ]
     },
     {
@@ -87,6 +105,10 @@
       ],
       "visit_ids": [
         "visit_wenjiang_2024_06"
+      ],
+      "photo_ids": [
+        "photo_wenjiang_2024_1",
+        "photo_wenjiang_2024_2"
       ]
     },
     {
@@ -97,6 +119,14 @@
       ],
       "visit_ids": [
         "visit_jianmenguan_2024_06"
+      ],
+      "photo_ids": [
+        "photo_jianmenguan_2024_1",
+        "photo_jianmenguan_2024_2",
+        "photo_jianmenguan_2024_3",
+        "photo_jianmenguan_2024_4",
+        "photo_jianmenguan_2024_5",
+        "photo_jianmenguan_2024_6"
       ]
     },
     {
@@ -107,6 +137,15 @@
       ],
       "visit_ids": [
         "visit_guangyuan_half_marathon_2024_08"
+      ],
+      "photo_ids": [
+        "photo_guangyuan_half_marathon_2024_1",
+        "photo_guangyuan_half_marathon_2024_2",
+        "photo_guangyuan_half_marathon_2024_3",
+        "photo_guangyuan_half_marathon_2024_4",
+        "photo_guangyuan_half_marathon_2024_5",
+        "photo_guangyuan_half_marathon_2024_6",
+        "photo_guangyuan_half_marathon_2024_7"
       ]
     },
     {
@@ -117,6 +156,11 @@
       ],
       "visit_ids": [
         "visit_shaoyang_city_2024_07"
+      ],
+      "photo_ids": [
+        "photo_shaoyang_city_2024_1",
+        "photo_shaoyang_city_2024_2",
+        "photo_shaoyang_city_2024_3"
       ]
     },
     {
@@ -127,6 +171,12 @@
       ],
       "visit_ids": [
         "visit_changsha_city_2024_07"
+      ],
+      "photo_ids": [
+        "photo_changsha_city_2024_1",
+        "photo_changsha_city_2024_2",
+        "photo_changsha_city_2024_3",
+        "photo_changsha_city_2024_4"
       ]
     },
     {
@@ -137,6 +187,12 @@
       ],
       "visit_ids": [
         "visit_hunan_museum_2024_07"
+      ],
+      "photo_ids": [
+        "photo_hunan_museum_2024_1",
+        "photo_hunan_museum_2024_2",
+        "photo_hunan_museum_2024_3",
+        "photo_hunan_museum_2024_4"
       ]
     },
     {
@@ -149,7 +205,9 @@
         "visit_yuelushan_2024_07"
       ],
       "photo_ids": [
-        "photo_yuelushan_2024_1"
+        "photo_yuelushan_2024_2",
+        "photo_yuelushan_2024_1",
+        "photo_yuelushan_2024_3"
       ]
     },
     {
@@ -162,7 +220,12 @@
         "visit_guilin_city_2024_07"
       ],
       "photo_ids": [
-        "photo_guilin_city_2024_1"
+        "photo_guilin_city_2024_2",
+        "photo_guilin_city_2024_3",
+        "photo_guilin_city_2024_4",
+        "photo_guilin_city_2024_5",
+        "photo_guilin_city_2024_1",
+        "photo_guilin_city_2024_6"
       ]
     },
     {
@@ -173,6 +236,9 @@
       ],
       "visit_ids": [
         "visit_gaobeidian_city_2024_10"
+      ],
+      "photo_ids": [
+        "photo_gaobeidian_city_2024_1"
       ]
     },
     {
@@ -183,6 +249,11 @@
       ],
       "visit_ids": [
         "visit_xichang_city_2024_11"
+      ],
+      "photo_ids": [
+        "photo_xichang_city_2024_1",
+        "photo_xichang_city_2024_2",
+        "photo_xichang_city_2024_3"
       ]
     },
     {
@@ -195,7 +266,12 @@
         "visit_qionghai_2024_11"
       ],
       "photo_ids": [
-        "photo_qionghai_2024_1"
+        "photo_qionghai_2024_2",
+        "photo_qionghai_2024_3",
+        "photo_qionghai_2024_1",
+        "photo_qionghai_2024_4",
+        "photo_qionghai_2024_5",
+        "photo_qionghai_2024_6"
       ]
     },
     {
@@ -206,6 +282,10 @@
       ],
       "visit_ids": [
         "visit_xichang_marathon_2024_11"
+      ],
+      "photo_ids": [
+        "photo_xichang_marathon_2024_1",
+        "photo_xichang_marathon_2024_2"
       ]
     },
     {
@@ -216,6 +296,12 @@
       ],
       "visit_ids": [
         "visit_nanchong_city_2025_01"
+      ],
+      "photo_ids": [
+        "photo_nanchong_city_2025_1",
+        "photo_nanchong_city_2025_2",
+        "photo_nanchong_city_2025_3",
+        "photo_nanchong_city_2025_4"
       ]
     },
     {
@@ -228,6 +314,7 @@
         "visit_xishan_2025_01"
       ],
       "photo_ids": [
+        "photo_xishan_2025_2",
         "photo_xishan_2025_1"
       ]
     },
@@ -241,7 +328,8 @@
         "visit_jiangyou_marathon_2025_03"
       ],
       "photo_ids": [
-        "photo_jiangyou_marathon_2025_1"
+        "photo_jiangyou_marathon_2025_2",
+        "photo_jiangyou_marathon_2025_3"
       ]
     },
     {

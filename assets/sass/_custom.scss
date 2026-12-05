@@ -23,6 +23,11 @@ pre,
 /* ux-p1: title / post-meta */
 /* Only article body headings — do not touch .header-title */
 article .page-content {
+  // 深链 / 目录跳转：给固定顶栏留空，避免标题贴顶或被挡住。
+  :is(h2, h3, h4) {
+    scroll-margin-top: 5rem;
+  }
+
   h1 {
     font-size: 1.625rem; /* 26px */
     font-weight: 700;

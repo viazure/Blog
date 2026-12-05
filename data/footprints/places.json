@@ -9,6 +9,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-42"
+      },
+      "public_location": {
+        "lat": 32.984916,
+        "lng": 110.420112,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -18,6 +24,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-42"
+      },
+      "public_location": {
+        "lat": 32.400048,
+        "lng": 111.005208,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -27,6 +39,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.85766,
+        "lng": 104.603789,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -36,6 +54,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.910493,
+        "lng": 104.807791,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -45,6 +69,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.525465,
+        "lng": 104.30535,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -54,6 +84,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.643808,
+        "lng": 104.184982,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -63,6 +99,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.710565,
+        "lng": 103.839507,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -72,6 +114,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 32.255282,
+        "lng": 105.545104,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -81,6 +129,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 32.434157,
+        "lng": 105.8556,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -90,6 +144,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 27.243167,
+        "lng": 111.459505,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -99,6 +159,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.193856,
+        "lng": 112.97091,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -108,6 +174,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.191665,
+        "lng": 113.012309,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -117,6 +189,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.184083,
+        "lng": 112.933159,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -126,6 +204,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-45"
+      },
+      "public_location": {
+        "lat": 25.270921,
+        "lng": 110.291459,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -135,6 +219,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-13"
+      },
+      "public_location": {
+        "lat": 39.326335,
+        "lng": 115.866876,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -144,6 +234,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.890058,
+        "lng": 102.258819,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -153,6 +249,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.83706,
+        "lng": 102.270006,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -162,6 +264,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.874471,
+        "lng": 102.264062,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -171,6 +279,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.798817,
+        "lng": 106.094635,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -180,6 +294,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.806467,
+        "lng": 106.054611,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {
@@ -189,6 +309,12 @@
       "admin": {
         "country": "CN",
         "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.777344,
+        "lng": 104.749874,
+        "crs": "WGS84",
+        "granularity": "approx"
       }
     },
     {

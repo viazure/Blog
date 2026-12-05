@@ -2,10 +2,10 @@
 /**
  * 足迹页 SSR 结构回归（只做静态断言，不是浏览器测试）。
  *
- * 断言三件事，别的都不管：
- *   1) /footprints/ 全部到访列表在 SSR 里就有；没有年份胶囊 /「年份未定」芯片
- *   2) 缩略图是灯箱能接管的形态（<img> 不在 <a> 里、有 tabindex/role、尺寸 >48px）
- *   3) 命中 article-links 的文章，文末出现「相关足迹」轻链；未命中的文章不输出空分隔线
+ * 断言：
+ *   1) 地图舞台骨架：fp-stage / fp-years / fp-panel / fp-skip；无原生 select 年份
+ *   2) SSR 到访列表 + 缩略图灯箱钩子；四类路径产物存在
+ *   3) 命中 article-links 的文章文末有「相关足迹」轻链（路径深链）
  *
  * 深链滚动、history、手势、地图都不在这里测（见 docs/footprints.md「验收」）。
  *
@@ -205,26 +205,36 @@ function checkPage() {
   if (!/data-page/.test(html)) fail("/footprints/ 缺少 data-page 外壳（应复用运动页 wrapper）");
   if (!hasClass(html, "page-content")) fail("/footprints/ 缺少 .page-content");
 
-  // 本轮去掉年份主入口：页面上不应再有年份胶囊 /「年份未定」芯片 /「全部」年份芯片。
   const beforeYear = failed;
-  if (
-    hasAttrValue(html, "name", "fpyear") ||
-    hasClass(html, "fp-chips") ||
-    hasClass(html, "fp-yearbar")
-  ) {
-    fail("不应再渲染年份胶囊 / chips");
+  if (hasAttrValue(html, "name", "fpyear") || hasClass(html, "fp-chips") || hasClass(html, "fp-yearbar")) {
+    fail("不应再渲染旧 radio 年份胶囊 / chips");
+  }
+  if (/<select\b/i.test(html) && /足迹年份|fpyear|fp-years/.test(html)) {
+    fail("年份图例不得用原生 select");
   }
   if (/年份未定/.test(html)) fail("公开页不应出现「年份未定」文案");
   if (/本年去过/.test(html)) fail("公开页不应再出现「本年去过」名单行");
+  if (!hasClass(html, "fp-years") || !/\bdata-fp-years\b/.test(html)) {
+    fail("缺少底栏年份图例 .fp-years");
+  }
+  if (!hasClass(html, "fp-year-chip") || !/\bdata-fp-year-link\b/.test(html)) {
+    fail("图例应是带 data-fp-year-link 的芯片链接");
+  }
+  if (!hasClass(html, "fp-skip")) fail("缺少跳到列表的 .fp-skip");
   if (failed === beforeYear) {
-    pass("没有年份胶囊、「年份未定」芯片或「本年去过」名单行");
+    pass("底栏年份图例就位，且无 select / 旧 chips / 省名名单");
   }
 
   // 列表在 SSR 里就是全部到访，不是全靠前端渲染。
   if (!hasOpenTag(html, "ul", "fp-rows", ["data-fp-rows"])) {
     fail("缺少 data-fp-rows 列表容器");
   }
-  if (!/fp-list-title[\s\S]{0,40}记录/.test(html)) fail("列表标题应为「记录」");
+  if (!hasClass(html, "fp-panel") || !/\bdata-fp-panel\b/.test(html)) {
+    fail("缺少右侧面板 .fp-panel");
+  }
+  if (!hasClass(html, "fp-panel-title") && !/\bdata-fp-panel-title\b/.test(html)) {
+    fail("缺少面板标题");
+  }
   const rows = collectVisitIds(html);
   if (!rows.length) fail("SSR 列表里没有到访行（all.json 应由 Hugo 直接输出）");
   else pass("SSR 全部记录列表有 " + rows.length + " 行到访");
@@ -235,7 +245,6 @@ function checkPage() {
     fail("缺少无效深链提示 data-fp-status[role=status]");
   }
 
-  // 配置与脚本：SSR 把 all/index 传给了前端，避免重复 fetch。
   if (!hasAttrValue(html, "id", "fp-config")) fail("缺少 #fp-config 配置块");
   if (!/\/js\/footprints[.\-]/.test(html)) fail("缺少 footprints.js 引入");
   if (failed === beforeStatus) {
@@ -274,18 +283,66 @@ function checkPage() {
     if (!/\bdata-fp-map-zoom\b/.test(map) || !/\bdata-fp-zoom-in\b/.test(map)) {
       fail("地图容器缺少放大/缩小按钮");
     }
+    if (
+      !/\bdata-fp-map-reset\b/.test(map) ||
+      !/\bdata-fp-map-locate\b/.test(map) ||
+      !/\bdata-fp-map-settings\b/.test(map)
+    ) {
+      fail("地图容器缺少归位/定位/设置工具");
+    }
   } else {
     fail("缺少 .fp-map 地图容器");
   }
 
-  // 整幅舞台：地图铺满，记录列表是浮层；桌面可关列表，手机列表在地图下方。
+  // 整幅舞台：地图铺满，右侧面板可关。
   if (!hasClass(html, "fp-stage")) fail("缺少 .fp-stage 整幅舞台容器");
-  if (!/\bdata-fp-list-toggle\b/.test(html) || !/\bdata-fp-list-close\b/.test(html)) {
-    fail("缺少列表开关（打开/关闭）");
+  if (!/\bdata-fp-list-toggle\b/.test(html) || !/\bdata-fp-panel-close\b/.test(html)) {
+    fail("缺少面板开关（打开/关闭）");
   }
   if (!hasClass(html, "fp-page")) fail("足迹页根节点应带 .fp-page（整幅布局）");
+  if (!/data-fp-nav-mode="compact"/.test(html)) {
+    fail("足迹导航 SSR 默认应为 compact");
+  }
+  if (!/\bfp-nav-brand\b/.test(html)) {
+    fail("足迹导航 compact 应有头像站名品牌钮");
+  }
 
   return { html, rows };
+}
+
+/** 四类路径产物：总览 / 年 / 地点 / 年+地点。 */
+function checkPathPages(index) {
+  if (!index) return;
+  const years = index.years || [];
+  const places = index.places || [];
+  const before = failed;
+  if (!fs.existsSync(path.join(PUBLIC, "footprints", "index.html"))) {
+    fail("缺少 public/footprints/index.html");
+  }
+  if (years.length) {
+    const y = String(years[0]);
+    if (!fs.existsSync(path.join(PUBLIC, "footprints", y, "index.html"))) {
+      fail("缺少年份页 /footprints/" + y + "/");
+    }
+  }
+  if (places.length) {
+    const id = places[0].id;
+    if (!fs.existsSync(path.join(PUBLIC, "footprints", "place", id, "index.html"))) {
+      fail("缺少地点页 /footprints/place/" + id + "/");
+    }
+    if (years.length) {
+      const y = String(years[0]);
+      const nested = path.join(PUBLIC, "footprints", y, "place", id, "index.html");
+      // 该地若无该年记录，adapter 可能仍生成页；有 years 交集更稳。
+      const placeYears = places[0].years || [];
+      const yearForPlace = placeYears.length ? String(placeYears[0]) : y;
+      const nestedOk = path.join(PUBLIC, "footprints", yearForPlace, "place", id, "index.html");
+      if (!fs.existsSync(nestedOk) && !fs.existsSync(nested)) {
+        fail("缺少年+地点页 /footprints/{year}/place/" + id + "/");
+      }
+    }
+  }
+  if (failed === before) pass("四类路径 HTML 产物都在");
 }
 
 /* --------------------------------------------------------- 缩略图与空态 */
@@ -365,14 +422,13 @@ function checkRelated(linksJson) {
       continue;
     }
     hitCount += 1;
-    if (!/相关足迹/.test(block)) fail(ref + " 的轻链缺少「相关足迹」标题");
-    for (const entry of entries) {
-      for (const placeId of entry.place_ids || []) {
-        if (!block.includes("place=" + placeId)) {
-          fail(ref + " 的轻链漏了地点 " + placeId);
-        }
-      }
+    if (!/在足迹地图查看/.test(block) || !/fp-related-cta/.test(block)) {
+      fail(ref + " 的轻链应是单条「在足迹地图查看」CTA");
     }
+    if (!/\/footprints\//.test(block)) {
+      fail(ref + " 的轻链缺少 /footprints/ 路径");
+    }
+    // 不再罗列全部地点；CTA 指向年份或总览即可。
     // 轻链必须在正文之后、目录之前。
     // page-content 可能在 div 或 main 上；id=post-toc 也可能无引号。
     const contentAt = indexOfClassTag(html, "page-content");
@@ -429,6 +485,9 @@ function checkShards() {
   if (!Array.isArray(index.years)) fail("index.json 缺少 years 数组");
   if (!("default_year" in index)) fail("index.json 缺少 default_year");
   if (!Array.isArray(index.places)) fail("index.json 缺少 places 数组");
+  if (!index.year_lit || typeof index.year_lit !== "object") {
+    fail("index.json 缺少 year_lit");
+  }
 
   const all = readJson("data/footprints/all.json", "浏览总表 all.json");
   if (!all) return index;
@@ -462,14 +521,18 @@ function main() {
   if (page) checkPhotos(page.html);
   const linksJson = readSourceJson("data/footprints/article-links.json", "article-links 源清单");
   const shards = checkShards();
+  if (shards && shards.index) checkPathPages(shards.index);
   if (linksJson && shards) checkRelated(linksJson);
 
   if (shards && shards.all && page) {
-    const visitIds = (shards.all.visits || []).map((v) => v.id);
+    // 总览 SSR 只列有照片的到访（与 layouts/page/footprints.html 一致）。
+    const visitIds = (shards.all.visits || [])
+      .filter((v) => v && Array.isArray(v.photos) && v.photos.length)
+      .map((v) => v.id);
     const rows = page.rows || [];
     if (visitIds.length && rows.length) {
       if (rows.join(",") !== visitIds.join(",")) {
-        fail("SSR 到访顺序应与 all.json 一致");
+        fail("SSR 到访顺序应与 all.json（有照片）一致");
       } else {
         pass("SSR 到访行与 all.json 顺序一致（共 " + rows.length + " 行）");
       }

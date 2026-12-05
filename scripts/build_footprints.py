@@ -518,6 +518,9 @@ def load_dataset(repo_root: Path) -> Dataset:
         _check_asset(item.get("asset"), f"{ctx}.asset", errors)
         if item.get("caption") is not None:
             _text(item.get("caption"), f"{ctx}.caption", errors, required=False)
+        # 照片可选公开坐标：地图放大后按 GPS 散开；与地点同形，CRS 必须显式。
+        if "public_location" in item:
+            _check_public_location(item.get("public_location"), f"{ctx}.public_location", errors)
         visit_id = item.get("visit_id")
         place_id = item.get("place_id")
         if not visit_id and not place_id:
@@ -731,6 +734,14 @@ def _photo_entry(photo: dict) -> dict:
         entry["visit_id"] = photo["visit_id"]
     if photo.get("place_id"):
         entry["place_id"] = photo["place_id"]
+    loc = photo.get("public_location")
+    if isinstance(loc, dict) and loc.get("crs") == CRS:
+        entry["public_location"] = {
+            "lat": loc["lat"],
+            "lng": loc["lng"],
+            "crs": loc["crs"],
+            "granularity": loc.get("granularity") or "approx",
+        }
     return entry
 
 
@@ -937,6 +948,20 @@ def _shard(ds: Dataset, year: int | None, place_visits: dict[str, list[str]]) ->
     return {"schema": SCHEMA, "year": year, "places": rows, "lit": _lit(ds, rows)}
 
 
+def _year_lit(shard: dict) -> dict:
+    """该年的图例数据：省域微亮用的 provinces，以及面板头的到访/地点计数。
+
+    直接复用年份分片的行与 lit，不重算一遍 `_row`。只给地图浅底层与计数用，
+    页面不渲染省名文字名单（`short` 仍留在年份分片的 lit 里，供旧调用方与测试使用）。
+    """
+    rows = shard["places"]
+    return {
+        "provinces": shard["lit"]["provinces"],
+        "visits": sum(len(row["visits"]) for row in rows),
+        "places": len(rows),
+    }
+
+
 def build_shards(ds: Dataset) -> dict:
     """按年聚合分片：同年同地一行，行内到访倒序。"""
     per_year: dict[int, dict[str, list[str]]] = {}
@@ -982,6 +1007,8 @@ def build_shards(ds: Dataset) -> dict:
         index["unknown"] = {"count": unknown_visits}
 
     years = {year: _shard(ds, year, place_visits) for year, place_visits in per_year.items()}
+    # 年份图例：切年时给浅底层 provinces 与面板头计数，页面不再排省名文字。
+    index["year_lit"] = {str(year): _year_lit(years[year]) for year in index["years"]}
     # 年份未定分片总是生成：没有到访时 places 为空，CI 的产物检查才稳定。
     unknown_shard = _shard(ds, None, unknown)
     return {

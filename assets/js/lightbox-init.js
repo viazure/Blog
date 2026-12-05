@@ -535,7 +535,7 @@
   // 本轮没有年份切换；离开足迹页或筛选变化时关掉灯箱。
   document.addEventListener("footprints:place-filter", closeActive);
   window.addEventListener("popstate", function () {
-    if (!/^\/footprints\/?$/.test(location.pathname || "")) closeActive();
+    if (!/^\/footprints(\/|$)/.test(location.pathname || "")) closeActive();
   });
 
   window.SiteLightbox = {

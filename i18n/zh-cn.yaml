@@ -105,6 +105,9 @@
 - id: "footprints.related"
   translation: "相关足迹"
 
+- id: "footprints.related_cta"
+  translation: "在足迹地图查看"
+
 - id: "footprints.more_years"
   translation: "更多年份"
 
@@ -138,6 +141,44 @@
 - id: "footprints.map_zoom_out"
   translation: "缩小地图"
 
+- id: "footprints.map_reset"
+  translation: "回到初始位置"
+
+- id: "footprints.map_locate"
+  translation: "定位我的位置"
+
+- id: "footprints.map_locate_denied"
+  translation: "定位失败：没有权限或不可用"
+
+- id: "footprints.map_settings"
+  translation: "地图设置"
+
+- id: "footprints.map_settings_title"
+  translation: "地图设置"
+
+- id: "footprints.map_setting_photos"
+  translation: "地点照片"
+
+- id: "footprints.map_setting_drag"
+  translation: "地图拖动"
+- id: "footprints.map_setting_basemap"
+  translation: "底图样式"
+- id: "footprints.map_basemap_auto"
+  translation: "跟随站点"
+- id: "footprints.map_basemap_standard"
+  translation: "标准"
+- id: "footprints.map_basemap_soft"
+  translation: "淡雅"
+- id: "footprints.map_basemap_satellite"
+  translation: "卫星"
+- id: "footprints.map_setting_labels"
+  translation: "道路地名"
+- id: "footprints.map_setting_pois"
+  translation: "兴趣点"
+
+- id: "footprints.map_settings_reset"
+  translation: "恢复默认"
+
 - id: "footprints.list_title"
   translation: "记录"
 
@@ -155,3 +196,43 @@
 
 - id: "footprints.map_empty"
   translation: "还没有可上图的地点。"
+
+## 足迹 · 地图舞台（三态）
+- id: "footprints.legend_label"
+  translation: "足迹年份"
+
+- id: "footprints.legend_all"
+  translation: "全部"
+
+- id: "footprints.year_title"
+  translation: "{year} 年"
+
+- id: "footprints.year_meta"
+  translation: "{visits} 次到访 · {places} 个地点"
+
+- id: "footprints.panel_all"
+  translation: "全部记录"
+
+- id: "footprints.panel_visits"
+  translation: "{n} 次到访"
+
+- id: "footprints.panel_year_visits"
+  translation: "{year} 年 · {n} 次到访"
+
+- id: "footprints.panel_close"
+  translation: "关闭面板"
+
+- id: "footprints.panel_show"
+  translation: "记录"
+
+- id: "footprints.panel_articles"
+  translation: "游记"
+
+- id: "footprints.place_more_years"
+  translation: "其它年份也有到访"
+
+- id: "footprints.skip_list"
+  translation: "跳到列表"
+
+- id: "footprints.invalid_path"
+  translation: "这个地址对应的年份或地点不在清单里。"

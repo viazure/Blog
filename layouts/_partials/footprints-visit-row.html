@@ -1,42 +1,33 @@
 {{/* 足迹页单条到访（SSR）。JS 侧 renderVisit 必须产出同样结构。
-     参数：row（all.json 的 visits[]）、articles（article_ref → 永久链接）。 */}}
+     参数：row（all.json 的 visits[]）、articles（article_ref → 永久链接）、
+     compact（地点态：面板头已有地名/区划，行内不再重复；文章链改由 panel-extra）。 */}}
 {{- $row := .row -}}
 {{- $articles := .articles -}}
+{{- $compact := .compact | default false -}}
 {{- $photos := $row.photos | default (slice) -}}
 {{- $links := $row.articles | default (slice) -}}
 {{- $date := $row.date | default "" -}}
-{{- $show := 3 -}}
-{{- $extra := 0 -}}
-{{- if gt (len $photos) $show }}{{ $extra = sub (len $photos) $show }}{{ end -}}
-{{- $visible := $photos -}}
-{{- if gt (len $photos) $show }}{{ $visible = first $show $photos }}{{ end -}}
 <li class="fp-row" id="fp-visit-{{ $row.id }}" data-fp-row data-fp-visit="{{ $row.id }}" data-fp-place="{{ $row.place_id }}" tabindex="0">
     <div class="fp-item fp-item-flat">
+        {{- if $compact }}
+        {{ with $date }}<span class="fp-when fp-when-solo">{{ . }}</span>{{ end }}
+        {{- else }}
         <span class="fp-head">
             <span class="fp-name">{{ $row.name }}</span>
             {{ with $date }}<span class="fp-when">{{ . }}</span>{{ end }}
         </span>
         {{ with $row.region }}<span class="fp-region">{{ . }}</span>{{ end }}
-        {{ with $row.note }}<p class="fp-note">{{ . }}</p>{{ end }}
+        {{- end }}
         {{- if gt (len $photos) 0 }}
         <div class="fp-shots">
-            {{- range $i, $p := $visible }}
-            {{- $isLast := eq (add $i 1) (len $visible) -}}
-            {{- $more := and $isLast (gt $extra 0) -}}
-            <span class="fp-shot-wrap{{ if $more }} fp-shot-more{{ end }}">
-                <img class="fp-shot" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }} width="96" height="96" loading="lazy" decoding="async" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ $p.caption | default $row.name }}" data-fp-shot-index="{{ $i }}">
-                {{- if $more }}<span class="fp-shot-badge" aria-hidden="true">+{{ $extra }}</span>{{ end }}
+            {{- range $i, $p := $photos }}
+            <span class="fp-shot-wrap">
+                <img class="fp-shot" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" draggable="false" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ $p.caption | default $row.name }}" data-fp-shot-index="{{ $i }}">
             </span>
-            {{- end }}
-            {{- /* 超出 3 张的仍挂在行内供灯箱收集，但不展示。 */ -}}
-            {{- if gt $extra 0 }}
-            {{- range $i, $p := after $show $photos }}
-            <img class="fp-shot fp-shot-hidden" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }} width="96" height="96" loading="lazy" decoding="async" hidden data-fp-shot-index="{{ add $i $show }}">
-            {{- end }}
             {{- end }}
         </div>
         {{- end }}
-        {{- if gt (len $links) 0 }}
+        {{- if and (not $compact) (gt (len $links) 0) }}
         <ul class="fp-articles">
             {{- range $links }}
             {{- $href := index $articles .article_ref -}}

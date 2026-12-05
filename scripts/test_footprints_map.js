@@ -23,6 +23,7 @@ const ROOT = path.resolve(__dirname, "..");
 const MAP_JS = path.join(ROOT, "assets", "js", "footprints-map.js");
 const PARTIAL = path.join(ROOT, "layouts", "_partials", "footprint-map.html");
 const SCSS = path.join(ROOT, "assets", "sass", "_footprints.scss");
+const FP_JS = path.join(ROOT, "assets", "js", "footprints.js");
 
 let failed = 0;
 
@@ -52,8 +53,9 @@ function main() {
   const map = read(MAP_JS, "footprints-map.js");
   const partial = read(PARTIAL, "footprint-map.html");
   const scss = read(SCSS, "_footprints.scss");
+  const fp = read(FP_JS, "footprints.js");
 
-  if (!map || !partial || !scss) {
+  if (!map || !partial || !scss || !fp) {
     console.error("map adapter tests FAILED");
     process.exit(1);
   }
@@ -109,11 +111,13 @@ function main() {
   }
   pass("代码里不调用搜索 / 地理编码 / 厂商边界接口");
 
-  // 4. 手势策略
-  if (!/scrollable:\s*false/.test(map)) fail("腾讯 scrollable 必须为 false（不能劫持页面滚动）");
-  if (!/scrollZoom:\s*false/.test(map)) fail("Mapbox scrollZoom 必须为 false");
+  // 4. 手势策略：桌面开滚轮缩放，触摸端默认关
+  if (!/scrollable:\s*!touch/.test(map)) fail("腾讯桌面应允许滚轮缩放（scrollable:!touch）");
+  if (!/scrollZoom:\s*!touch/.test(map)) fail("Mapbox 桌面应允许滚轮缩放（scrollZoom:!touch）");
   if (!/draggable:\s*!touch/.test(map)) fail("腾讯触摸端应默认不可拖，桌面可拖");
   if (!/dragPan:\s*!touch/.test(map)) fail("Mapbox 触摸端应默认锁拖动");
+  if (!/map\.on\("zoomend"/.test(map)) fail("缩放后应重算钉子聚合（zoomend）");
+  if (!/只在缩放后重算聚合/.test(map)) fail("应注明平移不整表拆钉");
   if (!/matchMedia\("\(hover: none\) and \(pointer: coarse\)"\)/.test(map)) {
     fail("缺少触摸端判定（hover:none + pointer:coarse）");
   }
@@ -131,13 +135,14 @@ function main() {
       !/\[data-fp-map-drag="off"\][\s\S]*pointer-events:\s*none/.test(scss)) {
     fail("_footprints.scss 应在 drag=off 时让画布 pointer-events:none");
   }
-  pass("滚动不劫持页面；触摸端默认锁拖动，靠 pill 切换（两家都覆盖）");
+  if (!/setScrollable\(!touch\)/.test(map)) fail("腾讯应在创建后显式 setScrollable(!touch)");
+  pass("桌面滚轮缩放；触摸端默认锁拖动，靠 pill 切换（两家都覆盖）");
 
   // 5. 深色路径
   if (!/"DARK"/.test(map)) fail("腾讯深色应使用内置主题 DARK");
   if (!/setMapStyleId\(/.test(map)) fail("切主题应调用 setMapStyleId，不重挂地图");
   if (!/mapStyleId:/.test(map)) fail("创建腾讯地图时应带上 mapStyleId");
-  if (!/setStyle\(isDark\(\)/.test(map)) fail("Mapbox 切主题应 setStyle");
+  if (!/applyBasemapFromSettings\(/.test(map) || !/setStyle\(/.test(map)) fail("Mapbox 切主题应走 applyBasemapFromSettings→setStyle");
   if (!/classList\.contains\("dark"\)/.test(map)) fail("没有读 html.dark");
   if (!/prefers-color-scheme: dark/.test(map)) fail("没有覆盖系统暗色");
   if (/new\s+TMap\.Map\([^)]*\)[\s\S]{0,120}destroy\(\)/.test(code.replace(/function[\s\S]*?destroyMap/, ""))) {
@@ -171,9 +176,18 @@ function main() {
     fail("模板缺少放大/缩小按钮");
   }
   if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
-    fail("适配层应能开关右侧列表并触发 resize/重 fit");
+    fail("适配层应能开关右侧面板");
   }
-  pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与列表开合");
+  if (!/面板开合只 resize|只 resize，不复位相机/.test(map)) {
+    fail("面板开合应只 resize、不复位相机");
+  }
+  const setListOpenBody = map.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
+  if (!setListOpenBody) {
+    fail("找不到 setListOpen 函数体");
+  } else if (/refitCurrent\s*\(/.test(setListOpenBody[0])) {
+    fail("setListOpen 内不得再调用 refitCurrent");
+  }
+  pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与面板开合");
 
   // 7. 腾讯失败单向降级 Mapbox；不因境外点改走 Mapbox；切年不重选 provider
   if (!/bootTencent\(\)[\s\S]{0,400}catch\(function[\s\S]{0,200}bootMapbox\(\)/.test(map)) {
@@ -306,17 +320,17 @@ function main() {
         { id: "a", x: 0, y: 0, row: photoRow, lng: 1, lat: 1 },
         { id: "b", x: 200, y: 0, row: tearRow, lng: 2, lat: 1 },
       ],
-      { diameter: 62 }
+      { diameter: 42 }
     );
     if (far.length !== 2) fail("圆心间距大于直径时不应聚合，应得 2 枚");
     if (far.some((p) => p.type === "cluster")) fail("远距点不应出现 cluster");
     const types = far.map((p) => p.type).sort().join(",");
     if (types !== "photo,tear") fail("应区分 photo 与 tear，实际：" + types);
-    if (plan.planPinAction(far.find((p) => p.type === "photo")).action !== "lightbox") {
-      fail("照片钉点击应开灯箱");
+    if (plan.planPinAction(far.find((p) => p.type === "photo")).action !== "navigate") {
+      fail("照片钉点击应直接导航到地点");
     }
-    if (plan.planPinAction(far.find((p) => p.type === "tear")).action !== "select") {
-      fail("无照片水滴钉应选中最近到访，不再靠气泡做主路径");
+    if (plan.planPinAction(far.find((p) => p.type === "tear")).action !== "navigate") {
+      fail("无照片钉点击应直接导航到地点");
     }
 
     const packed = [];
@@ -335,7 +349,7 @@ function main() {
         },
       });
     }
-    const clustered = plan.planMarkers(packed, { diameter: 62 });
+    const clustered = plan.planMarkers(packed, { diameter: 42 });
     if (clustered.length !== 1 || clustered[0].type !== "cluster") {
       fail("半直径内超过 3 处应收成一枚 cluster");
     }
@@ -344,23 +358,67 @@ function main() {
     }
 
     const trio = packed.slice(0, 3);
-    const fanned = plan.planMarkers(trio, { diameter: 62, fanPx: 5 });
+    const fanned = plan.planMarkers(trio, { diameter: 42, fanPx: 5 });
     if (fanned.length !== 3) fail("半直径内 2–3 点应扇形错位保留多枚，不得过早 cluster");
     if (!fanned.some((p) => p.offsetX || p.offsetY)) fail("扇形错位应带非零 offset");
     pass("照片钉 / 水滴钉 / 扇形 / 聚合规划与点击分流正确");
+    if (typeof plan.pinDiameter !== "function") fail("应导出 pinDiameter");
+    if (plan.pinDiameter(false) !== 42) fail("桌面默认钉外径应为 42");
+    if (plan.pinDiameter(true) !== 38) fail("窄屏默认钉外径应为 38");
+    const navAct = plan.planPinAction(far.find((p) => p.type === "photo"));
+    if (!navAct.pointId) fail("navigate 动作应带 pointId 供单钉选中");
+    if (!("caption" in (far.find((p) => p.type === "photo") || {}))) {
+      fail("pinPlan 应带 caption 字段");
+    }
   }
 
   if (!/FootprintsMapPlan/.test(map)) fail("适配层应使用 FootprintsMapPlan");
-  if (!/fp-pin--photo/.test(map)) fail("应渲染圆形照片钉 class");
-  if (!/SiteLightbox/.test(map)) fail("照片钉应走 SiteLightbox 公开入口");
-  if (!/openVisitLightbox/.test(map) && !/SiteLightbox\.open/.test(map)) {
-    fail("照片钉应打开灯箱");
+  if (!/fp-pin--photo/.test(map)) fail("应渲染圆角方块照片钉 class");
+  if (!/fp-pin--dot/.test(map)) fail("无照片应渲染年份色圆点 class");
+  if (!/fp-pin-label/.test(map)) fail("钉应有悬停地名标签");
+  // 尺寸三档靠 scale；选中不要靠 is-linked 加描边环；列表选中不加粗。
+  if (!/width:\s*42px/.test(scss)) fail("照片钉默认宽度应为 42px");
+  if (!/scale\(1\.18\)/.test(scss)) fail("悬浮应变稍大 scale(1.18)");
+  if (!/scale\(1\.36\)/.test(scss)) fail("选中应再大一点 scale(1.36)");
+  if (/fp-pin[\s\S]{0,500}&\.is-linked\s*\{[\s\S]{0,180}0\s+0\s+0\s+[24]px/.test(scss)) {
+    fail("选中态不应再用 box-shadow 描边环区分");
   }
-  // 照片钉不得再弹「在列表中查看」气泡：lightbox 动作里应 closeInfo，且 planPinAction(photo)≠info
-  if (!/action === "lightbox"[\s\S]{0,120}closeInfo\(/.test(map)) {
-    fail("开灯箱前应关掉气泡，避免照片钉再挡一层 InfoWindow");
+  if (/is-selected[\s\S]{0,160}font-weight:\s*600/.test(scss)) {
+    fail("列表选中不应再 font-weight:600");
   }
-  pass("适配层接上照片钉 DOM、灯箱入口与规划模块");
+  if (!/prefers-reduced-motion: reduce[\s\S]*?\.fp-map \.fp-pin[\s\S]*?scale\(1\.36\)/.test(scss)) {
+    fail("reduced-motion 下选中仍应落到目标尺寸");
+  }
+
+  if (/border:\s*3px\s+solid\s+var\(--fp-year-color/.test(scss)) {
+    fail("照片钉不应再用年份色整圈边框");
+  }
+  if (!/fp-pin-year/.test(scss) || !/fp-pin-year/.test(map)) {
+    fail("照片钉应有年份色角点 fp-pin-year");
+  }
+  if (!/border:\s*2px\s+solid\s+#fff/.test(scss)) {
+    fail("照片钉应为白框");
+  }
+  if (!/data-icon="camera"/.test(map) && !/lucideCameraSvg/.test(map)) {
+    fail("无照钉应内联 Lucide camera");
+  }
+  if (!/selectedPointId/.test(map)) fail("应维护 selectedPointId，避免同地多钉全放大");
+  if (!/markerMatchesPoint/.test(map)) fail("选中放大应按 pointId 匹配单钉");
+  if (!/photoCaptionOf/.test(map)) fail("钉标题应取照片 caption");
+  if (!/basemap/.test(map) || !/showLabels/.test(map) || !/showPois/.test(map)) {
+    fail("地图设置应含底图样式 / 道路地名 / POI");
+  }
+  if (!/MAPBOX_SOFT_STYLE|light-v11/.test(map)) fail("应支持淡雅底图");
+  if (!/satellite-streets|MAPBOX_SAT_STYLE/.test(map)) fail("应支持卫星底图选项");
+
+  if (!/year_lit/.test(map)) fail("切年浅底应读 year_lit");
+  if (!/footprints:state-change/.test(map)) fail("应监听 footprints:state-change");
+  if (!/footprints:navigate-place/.test(map)) fail("钉点击应派发 footprints:navigate-place");
+  if (!/action === "navigate"/.test(map)) fail("钉点击应走 navigate 动作");
+  if (/fp-bubble-action/.test(map)) fail("不应再保留「在列表中查看」气泡入口");
+  // 列表缩略图仍可开灯箱；地图钉不再直开。
+  if (/action === "lightbox"/.test(map)) fail("地图钉不应再走 lightbox 动作");
+  pass("适配层接上年色钉、悬停地名、点击进详情、year_lit 与状态广播");
 
   // 14. 点记录定位：舒适视野、缩放目标、腾讯真实 easeTo 签名、减少动效
   if (planSrc) {
@@ -399,6 +457,41 @@ function main() {
     fail("定位应尊重 prefers-reduced-motion（duration 0）");
   }
   pass("点记录定位走腾讯真实 easeTo，舒适框与 reduced-motion 已接上");
+
+// 15. 窄屏 sheet / 年份灰点 / Esc·下扫 / 归位 / 工具条不拉高
+  if (!/fp-pin--dim/.test(scss) || !/@dim/.test(map)) {
+    fail("筛年应保留其它年份灰点 fp-pin--dim");
+  }
+  if (!/max-width:\s*768px/.test(map) || !/--fp-sheet-max/.test(scss)) {
+    fail("窄屏应对 sheet 做底部让位（fitPadding / --fp-sheet-max）");
+  }
+  if (!/footprints:reset-view/.test(map) || !/footprints:reset-view/.test(fp)) {
+    fail("归位应派发 footprints:reset-view");
+  }
+  if (!/Escape/.test(fp) || !/touchend/.test(fp)) {
+    fail("应支持 Esc 关闭与窄屏下扫关 sheet");
+  }
+  if (!/\.fp-pin--dim/.test(scss) || !/--fp-sheet-max/.test(scss)) {
+    fail("样式应含灰点钉与 sheet 高度变量");
+  }
+  if (!/bottom:\s*auto\s*!important/.test(scss)) {
+    fail("窄屏 .fp-map-tools 应强制 bottom:auto，避免被 sheet 拉高");
+  }
+  if (!/fp-map-zoom[\s\S]{0,120}display:\s*none\s*!important/.test(scss)) {
+    fail("窄屏应隐藏底部缩放控件");
+  }
+  
+  if (!/data-fp-settings-open/.test(map) || !/data-fp-settings-open/.test(scss)) {
+    fail("设置打开应打 data-fp-settings-open 并上移图例");
+  }
+  if (!/border-radius:\s*18px\s+18px\s+0\s+0/.test(scss)) {
+    fail("窄屏 sheet 应仅顶部圆角贴底，避免底缝透出地图 logo");
+  }
+  if (/data-fp-list-open\] > \.fp-panel[\s\S]{0,120}height:\s*var\(--fp-sheet-max\)/.test(scss)) {
+    fail("窄屏打开态 sheet 不应强制 height:var(--fp-sheet-max) 留白");
+  }
+
+  pass("窄屏 sheet、年份灰点、Esc/下扫与归位约定已落地");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");

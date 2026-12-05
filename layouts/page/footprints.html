@@ -1,7 +1,9 @@
+{{/* 足迹页：地图舞台 + 底栏年份图例 + 右侧浮层面板（三态 + 路径深链）。
+     页面由 content/zh/footprints/_content.gotmpl 在构建期生成四种路径：
+       /footprints/、/footprints/{year}/、/footprints/place/{id}/、/footprints/{year}/place/{id}/
+     状态只来自 front matter 的 params.fpYear / fpPlace，不读查询串（旧 ?year=&place= 由前端重定向）。
+     分片由 scripts/build_footprints.py 产出，契约见 docs/footprints.md。 */}}
 {{ define "main" }}
-{{/* 足迹页：公开清单的静态分片由 scripts/build_footprints.py 产出。
-     SSR 渲染 all.json 的全部到访时间流；地图钉子用同文件的 places[]。
-     分片约定见 docs/footprints.md / docs/lazy-shards.md，SSR↔JS 对照见 docs/ssr-js-fields.md。 */}}
 {{- $indexPath := "static/data/footprints/index.json" -}}
 {{- $allPath := "static/data/footprints/all.json" -}}
 {{- $hasIndex := os.FileExists $indexPath -}}
@@ -11,6 +13,9 @@
 {{- if $hasIndex }}{{ $index = os.ReadFile $indexPath | transform.Unmarshal }}{{ end -}}
 {{- if $hasAll }}{{ $all = os.ReadFile $allPath | transform.Unmarshal }}{{ end -}}
 {{- $visits := $all.visits | default (slice) -}}
+{{- $indexPlaces := $index.places | default (slice) -}}
+{{- $years := $index.years | default (slice) -}}
+{{- $yearLit := $index.year_lit | default dict -}}
 {{/* 文章内容路径 -> 永久链接。清单只存内容路径，模板侧解析一次，前端不重复拼。 */}}
 {{- $articleURLs := dict -}}
 {{- with hugo.Data.footprints -}}
@@ -25,41 +30,160 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
-<div class="wrapper post data-page fp-page">
+{{/* ---- 状态：只认 front matter；对不上清单就是 invalid，不静默跳走 ---- */}}
+{{- $year := 0 -}}
+{{- with .Params.fpYear }}{{ $year = int . }}{{ end -}}
+{{- $placeID := "" -}}
+{{- with .Params.fpPlace }}{{ $placeID = string . }}{{ end -}}
+{{- $validYear := false -}}
+{{- if $year }}{{ $validYear = in $years $year }}{{ end -}}
+{{- $place := dict -}}
+{{- if $placeID -}}
+  {{- range $indexPlaces }}{{ if eq .id $placeID }}{{ $place = . }}{{ end }}{{ end -}}
+{{- end -}}
+{{- $validPlace := false -}}
+{{- if and $placeID (index $place "id") }}{{ $validPlace = true }}{{ end -}}
+{{- $state := "overview" -}}
+{{- if and $validYear $validPlace }}{{ $state = "year-place" -}}
+{{- else if $validPlace }}{{ $state = "place" -}}
+{{- else if $validYear }}{{ $state = "year" -}}
+{{- else if or $year $placeID }}{{ $state = "invalid" }}{{ end -}}
+{{- $activeYear := 0 -}}
+{{- if $validYear }}{{ $activeYear = $year }}{{ end -}}
+{{- $activePlace := "" -}}
+{{- if $validPlace }}{{ $activePlace = $placeID }}{{ end -}}
+{{/* ---- 该状态的到访行：all.visits 已按结束时间倒序。
+     总览/按年：只列有照片的到访（跟着照片地理位置；无图空标题无意义）。
+     地点态：该地全部到访（含无图），便于读游记备注。 ---- */}}
+{{- $rows := $visits -}}
+{{- if $activeYear -}}
+  {{- $filtered := slice -}}
+  {{- range $visits -}}
+    {{- if in (.years | default (slice)) $activeYear }}{{ $filtered = $filtered | append . }}{{ end -}}
+  {{- end -}}
+  {{- $rows = $filtered -}}
+{{- end -}}
+{{- if $activePlace -}}
+  {{- $filtered := slice -}}
+  {{- range $rows -}}
+    {{- if eq .place_id $activePlace }}{{ $filtered = $filtered | append . }}{{ end -}}
+  {{- end -}}
+  {{- $rows = $filtered -}}
+{{- else -}}
+  {{- $withPhotos := slice -}}
+  {{- range $rows -}}
+    {{- if gt (len (.photos | default (slice))) 0 }}{{ $withPhotos = $withPhotos | append . }}{{ end -}}
+  {{- end -}}
+  {{- $rows = $withPhotos -}}
+{{- end -}}
+{{/* ---- 面板标题 / 副标题 ---- */}}
+{{- $placeName := "" -}}
+{{- $placeRegion := "" -}}
+{{- $placeYears := slice -}}
+{{- if $validPlace -}}
+  {{- $placeName = $place.name | default "" -}}
+  {{- $placeRegion = $place.region | default "" -}}
+  {{- $placeYears = $place.years | default (slice) -}}
+{{- end -}}
+{{- $panelTitle := T "footprints.panel_all" -}}
+{{- $panelSub := "" -}}
+{{- if eq $state "year" -}}
+  {{- $panelTitle = replace (T "footprints.year_title") "{year}" (printf "%d" $activeYear) -}}
+  {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+{{- else if eq $state "place" -}}
+  {{- $panelTitle = $placeName -}}
+  {{- $panelSub = $placeRegion -}}
+{{- else if eq $state "year-place" -}}
+  {{- $panelTitle = $placeName -}}
+  {{- $panelSub = printf "%s · %s" (replace (T "footprints.year_title") "{year}" (printf "%d" $activeYear)) $placeRegion -}}
+{{- else if eq $state "invalid" -}}
+  {{- $panelTitle = T "footprints.panel_all" -}}
+{{- else -}}
+  {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+{{- end -}}
+{{/* ---- 地点态的附加模块：文章链（去重）与「其它年份也有到访」 ---- */}}
+{{- $extraArticles := slice -}}
+{{- if $activePlace -}}
+  {{- $seen := dict -}}
+  {{- range $rows -}}
+    {{- range $a := .articles | default (slice) -}}
+      {{- $href := index $articleURLs $a.article_ref -}}
+      {{- if $href -}}
+        {{- $key := printf "%s#%s" $a.article_ref $a.fragment -}}
+        {{- if not (index $seen $key) -}}
+          {{- $seen = merge $seen (dict $key true) -}}
+          {{- $extraArticles = $extraArticles | append (dict "href" $href "fragment" $a.fragment "title" ($a.title | default $a.article_ref)) -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $otherYearHref := "" -}}
+{{- if and $activePlace $activeYear (gt (len $placeYears) 1) -}}
+  {{- $otherYearHref = printf "/footprints/place/%s/" $activePlace -}}
+{{- end -}}
+{{/* ---- 地图是否有可上图点：没有时总览也先张开面板 ---- */}}
+{{- $hasPoints := false -}}
+{{- range $all.places -}}
+  {{- with .public_location -}}
+    {{- if eq (string (.crs | default "")) "WGS84" }}{{ $hasPoints = true }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- $listOpen := or (ne $state "overview") (not $hasPoints) -}}
+<div class="wrapper post data-page fp-page" data-fp-state="{{ $state }}"
+  {{- with $activeYear }} data-fp-year="{{ . }}"{{ end }}
+  {{- with $activePlace }} data-fp-place="{{ . }}"{{ end }}>
     <main class="page-content" aria-label="Content">
         <article>
             <h1 class="visually-hidden">{{ .Title }}</h1>
             {{ if or (not $hasIndex) (not $hasAll) }}
             <p class="fp-hint">足迹数据还没有生成。先在仓库根目录运行 <code>python scripts/build_footprints.py</code>。</p>
             {{ else }}
-            {{/* 主画布是整幅地图：记录列表是右侧轻量浮栏（窄屏在地图下方）。类名用 fp- 前缀。 */}}
-            <div class="fp-stage" data-fp-list-open>
+            <a class="fp-skip" href="#fp-list">{{ T "footprints.skip_list" }}</a>
+            <div class="fp-stage"{{ if $listOpen }} data-fp-list-open{{ end }}>
                 {{ partial "footprint-map.html" . }}
-                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.list_show" }}</button>
-                <section class="fp-list" data-fp-list id="fp-list">
-                    <header class="fp-list-head">
-                        <h2 class="fp-list-title">{{ T "footprints.list_title" }}</h2>
-                        <button class="fp-list-close" type="button" data-fp-list-close aria-label="{{ T "footprints.list_close" }}">×</button>
-                    </header>
-                    <p class="fp-status" role="status" data-fp-status hidden></p>
-                    {{- with $all.lit }}
-                    {{- with .short }}
-                    <p class="fp-lit" data-fp-lit>{{ T "footprints.lit_prefix_all" }}：{{ delimit . "、" }}</p>
+                {{/* 底栏年份图例：全部 + 有记录的年份（倒序）。链接是真实路径，无 JS 也能用；
+                     在地点态下换年仍停留在该地。 */}}
+                <nav class="fp-years" data-fp-years aria-label="{{ T "footprints.legend_label" }}">
+                    <a class="fp-year-chip{{ if not $activeYear }} is-active{{ end }}" href="/footprints/{{ with $activePlace }}place/{{ . }}/{{ end }}"{{ if not $activeYear }} aria-current="page"{{ end }} data-fp-year-link="">{{ T "footprints.legend_all" }}</a>
+                    {{- range $years }}
+                    {{- $y := int . -}}
+                    {{- $href := printf "/footprints/%d/" $y -}}
+                    {{- with $activePlace }}{{ $href = printf "/footprints/%d/place/%s/" $y . }}{{ end -}}
+                    <a class="fp-year-chip{{ if eq $y $activeYear }} is-active{{ end }}" href="{{ $href }}"{{ if eq $y $activeYear }} aria-current="page"{{ end }} data-fp-year-link="{{ $y }}">{{ $y }}</a>
                     {{- end }}
-                    {{- end }}
-                    <ul class="fp-rows" data-fp-rows>
-                        {{ if not $visits }}
-                        <li class="fp-empty" data-fp-empty>{{ T "footprints.list_empty" }}</li>
-                        {{ else }}
-                        {{ range $visits }}
-                        {{ partial "footprints-visit-row.html" (dict "row" . "articles" $articleURLs) }}
-                        {{ end }}
-                        {{ end }}
-                    </ul>
-                </section>
+                </nav>
+                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="{{ if $listOpen }}true{{ else }}false{{ end }}" aria-controls="fp-list"{{ if $listOpen }} hidden{{ end }}>{{ T "footprints.panel_show" }}</button>
+                <aside class="fp-panel" id="fp-list" data-fp-panel tabindex="-1" aria-labelledby="fp-panel-title" aria-hidden="{{ if $listOpen }}false{{ else }}true{{ end }}"{{ if not $listOpen }} inert{{ end }}>
+                    {{ partial "footprints-panel-head.html" (dict "title" $panelTitle "sub" $panelSub) }}
+                    <p class="fp-status" role="status" data-fp-status{{ if ne $state "invalid" }} hidden{{ end }}>{{ if eq $state "invalid" }}{{ T "footprints.invalid_path" }}{{ end }}</p>
+                    <div class="fp-panel-body" data-fp-panel-body>
+                        <ul class="fp-rows" data-fp-rows>
+                            {{- if not $rows }}
+                            <li class="fp-empty" data-fp-empty>{{ T "footprints.list_empty" }}</li>
+                            {{- else }}
+                            {{- range $rows }}
+                            {{ partial "footprints-visit-row.html" (dict "row" . "articles" $articleURLs "compact" $activePlace) }}
+                            {{- end }}
+                            {{- end }}
+                        </ul>
+                        <div class="fp-panel-extra" data-fp-panel-extra>
+                            {{- if gt (len $extraArticles) 0 }}
+                            <ul class="fp-articles">
+                                {{- range $extraArticles }}
+                                <li><a class="fp-article" href="{{ .href }}#{{ .fragment }}">{{ .title }}</a></li>
+                                {{- end }}
+                            </ul>
+                            {{- end }}
+                            {{- with $otherYearHref }}
+                            <p class="fp-other-years"><a href="{{ . }}">{{ T "footprints.place_more_years" }}</a></p>
+                            {{- end }}
+                        </div>
+                    </div>
+                </aside>
             </div>
 
-                {{ partial "footprints-lazy.html" (dict "index" $index "all" $all "articles" $articleURLs) }}
+                {{ partial "footprints-lazy.html" (dict "index" $index "all" $all "articles" $articleURLs "year" $activeYear "place" $activePlace) }}
                 {{- $js := resources.Get "js/gcj02.js" -}}
                 {{- $plan := resources.Get "js/footprints-map-plan.js" -}}
                 {{- $mapjs := resources.Get "js/footprints-map.js" -}}

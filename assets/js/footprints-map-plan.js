@@ -6,8 +6,8 @@
   "use strict";
 
   function pinDiameter(narrow) {
-    // 桌面 56+3×2=62；窄屏 48+3×2=54。
-    return narrow ? 54 : 62;
+    // 与 _footprints.scss 默认外径一致：桌面 36+3×2=42；窄屏 32+3×2=38。
+    return narrow ? 38 : 42;
   }
 
   function visitSortKey(row) {
@@ -27,7 +27,7 @@
    */
   function planMarkers(points, opts) {
     opts = opts || {};
-    var diameter = opts.diameter || 62;
+    var diameter = opts.diameter || 42;
     var half = diameter / 2;
     var fanPx = opts.fanPx == null ? 5 : opts.fanPx;
     var items = (points || []).slice();
@@ -52,10 +52,17 @@
     for (var i = 0; i < n; i++) {
       if (used[i]) continue;
       var seed = items[i];
+      // 灰点单独成钉，不跟当年照片钉挤成簇。
+      if (seed.dim) {
+        used[i] = true;
+        groups.push([seed]);
+        continue;
+      }
       var members = [seed];
       used[i] = true;
       for (var j = i + 1; j < n; j++) {
         if (used[j]) continue;
+        if (items[j].dim) continue;
         if (dist2(seed, items[j]) <= half * half) {
           members.push(items[j]);
           used[j] = true;
@@ -67,6 +74,7 @@
         grew = false;
         for (var k = 0; k < n; k++) {
           if (used[k]) continue;
+          if (items[k].dim) continue;
           for (var m = 0; m < members.length; m++) {
             if (dist2(members[m], items[k]) <= half * half) {
               members.push(items[k]);
@@ -104,6 +112,10 @@
           z: members.length,
           cover: photos[0] ? photos[0].asset : "",
           count: members.length,
+          caption:
+            photos[0] && photos[0].caption
+              ? String(photos[0].caption).trim()
+              : "",
           row: latest.row,
         });
         return;
@@ -139,8 +151,13 @@
   function pinPlan(point, z, ox, oy) {
     var photos = (point.row && point.row.photos) || [];
     var hasPhotos = photos.length > 0 && !!photos[0].asset;
+    var caption = "";
+    if (hasPhotos && photos[0].caption) {
+      caption = String(photos[0].caption).trim();
+    }
     return {
-      type: hasPhotos ? "photo" : "tear",
+      type: point.dim ? "tear" : hasPhotos ? "photo" : "tear",
+      dim: !!point.dim,
       id: point.id,
       members: [point],
       x: point.x,
@@ -150,6 +167,7 @@
       z: z,
       cover: hasPhotos ? photos[0].asset : "",
       count: photos.length,
+      caption: caption,
       row: point.row,
       lng: point.lng,
       lat: point.lat,
@@ -210,23 +228,18 @@
     return bias * metersPerPx * degLngPerMeter;
   }
 
-  /** 点击规划：照片钉开灯箱；水滴钉选中最近到访；聚合钉先尝试拆开。 */
+  /** 点击规划：单点钉直接进地点详情；聚合钉先尝试拆开。 */
   function planPinAction(marker) {
     if (!marker) return { action: "none" };
-    if (marker.type === "photo") {
+    if (marker.type === "photo" || marker.type === "tear") {
       return {
-        action: "lightbox",
+        action: "navigate",
+        pointId: marker.id || "",
         placeId: marker.row && marker.row.id,
         visitId:
           (marker.row && (marker.row.cover_visit_id || marker.row.latest_visit_id)) || "",
-        start: 0,
-      };
-    }
-    if (marker.type === "tear") {
-      return {
-        action: "select",
-        placeId: marker.row && marker.row.id,
-        visitId: (marker.row && marker.row.latest_visit_id) || "",
+        row: marker.row,
+        position: marker.position,
       };
     }
     if (marker.type === "cluster") {

@@ -2,23 +2,25 @@
 {{/* C1 小样：只用于本机核对，不进生产导航（menu.main 没有它），且 front matter 里
      _build.render/list = never，构建产物不会发布。这里复用正式的地图容器与适配层，
      用同一批公开示例数据验证坐标转换、亮暗两套、手势与失败重试。 */}}
-<div class="wrapper post data-page fp-page">
+<div class="wrapper post data-page fp-page" data-fp-state="overview">
     <main class="page-content" aria-label="Content">
         <article>
             <h1 class="visually-hidden">{{ .Title }}</h1>
+            <a class="fp-skip" href="#fp-list">{{ T "footprints.skip_list" }}</a>
             <div class="fp-stage" data-fp-list-open>
                 {{ partial "footprint-map.html" . }}
-                <section class="fp-year" aria-label="足迹年份">
-                    <p class="fp-hint">本页是小样核对页，不对外发布；验证 WGS84→GCJ-02、亮暗两套、手势与失败重试。</p>
-                </section>
-                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.list_show" }}</button>
-                <section class="fp-list" data-fp-list id="fp-list">
-                    <header class="fp-list-head">
-                        <h2 class="fp-list-title">{{ T "footprints.list_title" }}</h2>
-                        <button class="fp-list-close" type="button" data-fp-list-close aria-label="{{ T "footprints.list_close" }}">×</button>
-                    </header>
-                    <ul class="fp-rows" data-fp-rows></ul>
-                </section>
+                <nav class="fp-years" data-fp-years aria-label="{{ T "footprints.legend_label" }}">
+                    <a class="fp-year-chip is-active" href="/footprints/" aria-current="page" data-fp-year-link="">{{ T "footprints.legend_all" }}</a>
+                </nav>
+                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.panel_show" }}</button>
+                <aside class="fp-panel" id="fp-list" data-fp-panel tabindex="-1" aria-labelledby="fp-panel-title">
+                    {{ partial "footprints-panel-head.html" (dict "title" (T "footprints.panel_all") "sub" "") }}
+                    <p class="fp-status" role="status" data-fp-status hidden></p>
+                    <div class="fp-panel-body" data-fp-panel-body>
+                        <ul class="fp-rows" data-fp-rows></ul>
+                        <div class="fp-panel-extra" data-fp-panel-extra></div>
+                    </div>
+                </aside>
             </div>
                 {{- $js := resources.Get "js/gcj02.js" -}}
                 {{- $plan := resources.Get "js/footprints-map-plan.js" -}}

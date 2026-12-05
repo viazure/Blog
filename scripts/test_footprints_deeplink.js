@@ -139,11 +139,58 @@ function main() {
     pass("空 visits 返回空");
   }
 
+  // 6. 路径解析 / 生成往返
+  if (typeof api.parseFootprintsPath !== "function" || typeof api.buildFootprintsPath !== "function") {
+    fail("应导出 parseFootprintsPath / buildFootprintsPath");
+  } else {
+    const cases = [
+      ["/footprints/", { year: 0, place: "" }],
+      ["/footprints/2024/", { year: 2024, place: "" }],
+      ["/footprints/place/place_x/", { year: 0, place: "place_x" }],
+      ["/footprints/2024/place/place_x/", { year: 2024, place: "place_x" }],
+      ["/zh/footprints/2025/place/place_y", { year: 2025, place: "place_y" }],
+    ];
+    let pathOk = true;
+    cases.forEach(function (c) {
+      const parsed = api.parseFootprintsPath(c[0]);
+      if (parsed.year !== c[1].year || parsed.place !== c[1].place) {
+        fail("parseFootprintsPath(" + c[0] + ") => " + JSON.stringify(parsed));
+        pathOk = false;
+      }
+      const built = api.buildFootprintsPath(c[1]);
+      const round = api.parseFootprintsPath(built);
+      if (round.year !== c[1].year || round.place !== c[1].place) {
+        fail("build/parse 往返失败：" + built);
+        pathOk = false;
+      }
+    });
+    if (pathOk) pass("路径解析与生成往返正确");
+  }
+
+  if (typeof api.filterVisitsByYear !== "function") {
+    fail("应导出 filterVisitsByYear");
+  } else {
+    const filtered = api.filterVisitsByYear(olderFirst, 2024);
+    // olderFirst 里 2024 覆盖三条（含 other 地点）
+    if (filtered.length !== 3) fail("filterVisitsByYear(2024) 应留下 3 条，实际 " + filtered.length);
+    else if (api.filterVisitsByYear(olderFirst, 2025).length !== 1) {
+      fail("filterVisitsByYear(2025) 应留下 1 条");
+    } else pass("filterVisitsByYear 按年过滤");
+  }
+
+  if (typeof api.firstVisitYear !== "function") {
+    fail("应导出 firstVisitYear");
+  } else if (api.firstVisitYear({ years: [2025, 2024] }) !== 2024) {
+    fail("firstVisitYear 应取最早年份");
+  } else {
+    pass("firstVisitYear 取最早年");
+  }
+
   if (failed) {
     console.error("deeplink tests FAILED (" + failed + ")");
     process.exit(1);
   }
-  console.log("ALL PASS — 旧深链 year+place 按该年最近到访选取");
+  console.log("ALL PASS — 深链选取与路径三态");
 }
 
 main();

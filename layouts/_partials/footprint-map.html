@@ -26,15 +26,60 @@
   data-geo-asset="{{ $geoAsset }}"
   data-text-failed="{{ T "footprints.map_failed" }}"
   data-text-retry="{{ T "footprints.map_retry" }}"
-  data-text-inlist="{{ T "footprints.map_in_list" }}"
   data-text-drag="{{ T "footprints.map_drag_on" }}"
   data-text-lock="{{ T "footprints.map_drag_off" }}"
-  data-text-close="{{ T "footprints.map_close" }}"
+  data-text-locate-denied="{{ T "footprints.map_locate_denied" }}"
   {{- if and (not $tencentKey) (not $mapboxToken) }} data-fp-map-state="failed"{{ end }}>
   <div class="fp-map-canvas" data-fp-map-canvas></div>
   <p class="fp-map-loading" data-fp-map-loading hidden>{{ T "footprints.map_loading" }}</p>
   <p class="fp-map-empty" data-fp-map-empty hidden>{{ T "footprints.map_empty" }}</p>
   <p class="fp-map-fail" data-fp-map-fail{{ if or $tencentKey $mapboxToken }} hidden{{ end }}>{{ T "footprints.map_failed" }} <button type="button" data-fp-map-retry>{{ T "footprints.map_retry" }}</button></p>
+  <div class="fp-map-tools" data-fp-map-tools>
+    <button type="button" class="fp-map-tool" data-fp-map-reset aria-label="{{ T "footprints.map_reset" }}" title="{{ T "footprints.map_reset" }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+    <button type="button" class="fp-map-tool" data-fp-map-locate aria-label="{{ T "footprints.map_locate" }}" title="{{ T "footprints.map_locate" }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3m14 0h3M12 2v3m0 14v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+    <button type="button" class="fp-map-tool" data-fp-map-settings aria-label="{{ T "footprints.map_settings" }}" title="{{ T "footprints.map_settings" }}" aria-expanded="false" aria-controls="fp-map-settings">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg>
+    </button>
+  </div>
+
+  <!-- 设置面板提到 .fp-map 下，避免工具条 backdrop-filter 困住 fixed -->
+
+    <div class="fp-map-settings" id="fp-map-settings" data-fp-map-settings-panel hidden role="dialog" aria-label="{{ T "footprints.map_settings_title" }}">
+      <div class="fp-map-settings-head">
+        <p class="fp-map-settings-title">{{ T "footprints.map_settings_title" }}</p>
+        <button type="button" class="fp-map-settings-close" data-fp-settings-close aria-label="{{ T "footprints.panel_close" }}">×</button>
+      </div>
+      <label class="fp-map-setting">
+          <span>{{ T "footprints.map_setting_photos" }}</span>
+          <input type="checkbox" data-fp-setting-photos checked>
+        </label>
+        <label class="fp-map-setting">
+          <span>{{ T "footprints.map_setting_drag" }}</span>
+          <input type="checkbox" data-fp-setting-drag checked>
+        </label>
+        <label class="fp-map-setting">
+          <span>{{ T "footprints.map_setting_basemap" }}</span>
+          <select data-fp-setting-basemap>
+            <option value="auto">{{ T "footprints.map_basemap_auto" }}</option>
+            <option value="standard">{{ T "footprints.map_basemap_standard" }}</option>
+            <option value="soft">{{ T "footprints.map_basemap_soft" }}</option>
+            <option value="satellite">{{ T "footprints.map_basemap_satellite" }}</option>
+          </select>
+        </label>
+        <label class="fp-map-setting">
+          <span>{{ T "footprints.map_setting_labels" }}</span>
+          <input type="checkbox" data-fp-setting-labels checked>
+        </label>
+        <label class="fp-map-setting">
+          <span>{{ T "footprints.map_setting_pois" }}</span>
+          <input type="checkbox" data-fp-setting-pois>
+        </label>
+        <button type="button" class="fp-map-settings-reset" data-fp-settings-reset>{{ T "footprints.map_settings_reset" }}</button>
+    </div>
   <div class="fp-map-zoom" data-fp-map-zoom hidden>
     <button type="button" data-fp-zoom-in aria-label="{{ T "footprints.map_zoom_in" }}">+</button>
     <button type="button" data-fp-zoom-out aria-label="{{ T "footprints.map_zoom_out" }}">−</button>

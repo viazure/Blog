@@ -731,6 +731,32 @@ class FootprintsTest(unittest.TestCase):
         self.assertTrue(places["place_demo_park"].get("unknown"))
         self.assertNotIn("years", places["place_demo_town"])
 
+    def test_index_year_lit_has_provinces_and_counts(self):
+        def second(obj):
+            obj["visits"].append(
+                {
+                    "id": "visit_demo_day_later",
+                    "place_id": "place_demo_park",
+                    "when": {"precision": "month", "start": "2024-10"},
+                }
+            )
+
+        edit_json(self.repo, "visits.json", second)
+        index = build_shards(self.load())["index"]
+        lit = index["year_lit"]["2024"]
+        # 省域微亮只认 admin 代码，不给省名短名（页面不排「去过：湖北」这类文字）。
+        self.assertEqual([p["code"] for p in lit["provinces"]], ["CN-42"])
+        self.assertNotIn("short", lit)
+        # 同一地点同年两次到访：到访计数 2，地点计数 1。
+        self.assertEqual(lit["visits"], 2)
+        self.assertEqual(lit["places"], 1)
+        # 只有国家代码的地点也计入地点数，只是没有省级浅底。
+        self.assertEqual(index["year_lit"]["2024"]["places"], 1)
+
+    def test_index_year_lit_keys_follow_years(self):
+        index = build_shards(self.load())["index"]
+        self.assertEqual(sorted(index["year_lit"]), [str(y) for y in index["years"]])
+
     def test_check_fragments_accepts_handwritten_anchor(self):
         from build_footprints import check_fragments
 

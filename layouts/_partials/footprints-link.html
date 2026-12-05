@@ -1,26 +1,17 @@
-{{/* 文末「相关足迹」轻链：正文之后、目录之前的一块（见 layouts/single.html）。
-     对当前文做一次线性匹配（article-links 量小，够用），命中才渲染；
-     未命中不输出任何节点，包括不要空分隔线。不按 categories/tags 猜。
-
-     有 visit_ids 时链到该地点对应的最近一次到访（?visit=）；没有到访 id 时只带 ?place=。
-     不再依赖 year 查询参数（足迹页已去掉年份筛选，year 会被忽略或仅作选访回退）。 */}}
+{{/* 文末「相关足迹」：正文之后、目录之前（layouts/single.html）。
+     只给一条轻量回链到足迹地图（按文内地点推出的最近年份），
+     不再罗列全部地点——游记正文 TOC 已有小节导航，文末清单占焦过大。 */}}
 {{- $ref := "" -}}
 {{- with .File -}}
-  {{- /* .File.Path 形如 posts/life/2024-journey.md，正好是清单里 article_ref 的形态；
-       Windows 上它用反斜杠，先统一成正斜杠再比。 */ -}}
   {{- $ref = replace .Path "\\" "/" | strings.TrimSuffix ".md" -}}
 {{- end -}}
 {{- $links := slice -}}
-{{- $placeNames := dict -}}
 {{- $visitMeta := dict -}}
 {{- with hugo.Data.footprints -}}
   {{- with index . "article-links" -}}
     {{- range .links -}}
       {{- if and $ref (eq .article_ref $ref) }}{{ $links = $links | append . }}{{ end -}}
     {{- end -}}
-  {{- end -}}
-  {{- with .places -}}
-    {{- range .places }}{{ $placeNames = merge $placeNames (dict .id .name) }}{{ end -}}
   {{- end -}}
   {{- with .visits -}}
     {{- range .visits -}}
@@ -30,40 +21,22 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- $rows := slice -}}
-{{- $seen := slice -}}
+{{- $bestYear := "" -}}
+{{- $hasLink := false -}}
 {{- range $links -}}
+  {{- $hasLink = true -}}
   {{- $visitIDs := .visit_ids | default (slice) -}}
-  {{- $placeIDs := .place_ids | default (slice) -}}
-  {{- range $placeID := $placeIDs -}}
-    {{- $name := index $placeNames $placeID -}}
-    {{- if $name -}}
-      {{- $year := "" -}}
-      {{- $visit := "" -}}
-      {{- range $visitID := $visitIDs -}}
-        {{- $meta := index $visitMeta $visitID -}}
-        {{- if and $meta (eq $meta.place $placeID) -}}
-          {{- if or (not $year) (gt $meta.year $year) -}}
-            {{- $year = $meta.year -}}
-            {{- $visit = $visitID -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-      {{- $key := printf "%s|%s|%s" $placeID $year $visit -}}
-      {{- if not (in $seen $key) -}}
-        {{- $seen = $seen | append $key -}}
-        {{- $rows = $rows | append (dict "place" $placeID "name" $name "year" $year "visit" $visit) -}}
-      {{- end -}}
+  {{- range $visitID := $visitIDs -}}
+    {{- $meta := index $visitMeta $visitID -}}
+    {{- with $meta.year -}}
+      {{- if or (not $bestYear) (gt . $bestYear) }}{{ $bestYear = . }}{{ end -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- if $rows -}}
+{{- if $hasLink -}}
+{{- $href := "/footprints/" -}}
+{{- with $bestYear }}{{ $href = printf "/footprints/%s/" . }}{{ end -}}
 <nav class="fp-related" aria-label="{{ T "footprints.related" }}">
-    <h2 class="fp-related-title">{{ T "footprints.related" }}</h2>
-    <ul>
-        {{- range $rows }}
-        <li><a href="/footprints/?{{ if .visit }}visit={{ .visit }}{{ else }}place={{ .place }}{{ end }}">{{ with .year }}{{ . }} · {{ end }}{{ .name }}</a></li>
-        {{- end }}
-    </ul>
+    <a class="fp-related-cta" href="{{ $href }}">{{ T "footprints.related_cta" }}</a>
 </nav>
 {{- end -}}

@@ -8,8 +8,7 @@
         "precision": "month",
         "start": "2024-03",
         "end": "2024-04"
-      },
-      "note": "文中写 3 月末、4 月初。"
+      }
     },
     {
       "id": "visit_wudangshan_2024_03",
@@ -18,8 +17,7 @@
         "precision": "month",
         "start": "2024-03",
         "end": "2024-04"
-      },
-      "note": "文中写 3 月末、4 月初。"
+      }
     },
     {
       "id": "visit_qianyuanshan_2024_04",
@@ -27,8 +25,7 @@
       "when": {
         "precision": "month",
         "start": "2024-04"
-      },
-      "note": "4 月末。同城 9 月中旬另有窦圌山之行，未与本次合并。"
+      }
     },
     {
       "id": "visit_doumengshan_2024_09",
@@ -36,8 +33,7 @@
       "when": {
         "precision": "month",
         "start": "2024-09"
-      },
-      "note": "9 月中旬。"
+      }
     },
     {
       "id": "visit_longquanshan_2024_06",
@@ -45,8 +41,7 @@
       "when": {
         "precision": "month",
         "start": "2024-06"
-      },
-      "note": "端午假期。"
+      }
     },
     {
       "id": "visit_chengdu_city_2024_06",
@@ -54,8 +49,7 @@
       "when": {
         "precision": "month",
         "start": "2024-06"
-      },
-      "note": "端午假期。"
+      }
     },
     {
       "id": "visit_wenjiang_2024_06",
@@ -63,8 +57,7 @@
       "when": {
         "precision": "month",
         "start": "2024-06"
-      },
-      "note": "端午假期。"
+      }
     },
     {
       "id": "visit_jianmenguan_2024_06",
@@ -72,8 +65,7 @@
       "when": {
         "precision": "month",
         "start": "2024-06"
-      },
-      "note": "6 月中旬。"
+      }
     },
     {
       "id": "visit_guangyuan_half_marathon_2024_08",
@@ -90,8 +82,7 @@
       "when": {
         "precision": "month",
         "start": "2024-07"
-      },
-      "note": "7 月初。"
+      }
     },
     {
       "id": "visit_changsha_city_2024_07",
@@ -99,8 +90,7 @@
       "when": {
         "precision": "month",
         "start": "2024-07"
-      },
-      "note": "7 月初。"
+      }
     },
     {
       "id": "visit_hunan_museum_2024_07",
@@ -108,8 +98,7 @@
       "when": {
         "precision": "month",
         "start": "2024-07"
-      },
-      "note": "7 月初。"
+      }
     },
     {
       "id": "visit_yuelushan_2024_07",
@@ -117,8 +106,7 @@
       "when": {
         "precision": "month",
         "start": "2024-07"
-      },
-      "note": "7 月初。"
+      }
     },
     {
       "id": "visit_guilin_city_2024_07",
@@ -135,8 +123,7 @@
       "when": {
         "precision": "month",
         "start": "2024-10"
-      },
-      "note": "10 月下旬。"
+      }
     },
     {
       "id": "visit_xichang_city_2024_11",
@@ -144,8 +131,7 @@
       "when": {
         "precision": "month",
         "start": "2024-11"
-      },
-      "note": "11 月初。"
+      }
     },
     {
       "id": "visit_qionghai_2024_11",
@@ -153,8 +139,7 @@
       "when": {
         "precision": "month",
         "start": "2024-11"
-      },
-      "note": "11 月初。"
+      }
     },
     {
       "id": "visit_xichang_marathon_2024_11",
@@ -162,8 +147,7 @@
       "when": {
         "precision": "month",
         "start": "2024-11"
-      },
-      "note": "11 月初。"
+      }
     },
     {
       "id": "visit_nanchong_city_2025_01",
@@ -171,8 +155,7 @@
       "when": {
         "precision": "month",
         "start": "2025-01"
-      },
-      "note": "1 月下旬。"
+      }
     },
     {
       "id": "visit_xishan_2025_01",
@@ -180,8 +163,7 @@
       "when": {
         "precision": "month",
         "start": "2025-01"
-      },
-      "note": "1 月下旬。"
+      }
     },
     {
       "id": "visit_jiangyou_marathon_2025_03",
@@ -189,8 +171,7 @@
       "when": {
         "precision": "month",
         "start": "2025-03"
-      },
-      "note": "3 月初。"
+      }
     },
     {
       "id": "visit_tongren_gucheng_2025_05",
@@ -198,8 +179,7 @@
       "when": {
         "precision": "month",
         "start": "2025-05"
-      },
-      "note": "5 月中旬。"
+      }
     }
   ]
 }

@@ -50,10 +50,13 @@
 
 见 [lazy-shards.md](./lazy-shards.md)。
 
-## 足迹 · `footprints-visit-row.html` ↔ `footprints.js` `renderVisit`
+## 足迹 · 面板行与头
 
-浏览主数据 `all.json`：`visits[]`（跨年时间流，新→旧；`unknown` 在末尾）+ `places[]`（地图一地一钉）。
-索引 `index.json` 仍含 `years` / `default_year`（兼容）；页面主入口不再按年切。
+浏览主数据 `all.json`：`visits[]`（跨年时间流）+ `places[]`（地图一地一钉）。
+索引 `index.json`：`years` / `default_year` / `places` / **`year_lit`**。
+
+路径三态由 content adapter 生成；SSR 按 `params.fpYear` / `fpPlace` 过滤行，JS 用
+`parseFootprintsPath` / `buildFootprintsPath` 同构重绘。
 
 `all.json` 的 `visits[]` 每行：
 
@@ -61,21 +64,21 @@
 |------|------|
 | `id` | 到访 id（`visit_*`） |
 | `place_id` / `name` / `region?` / `admin?` | 地点信息 |
-| `public_location` | 地点公开坐标或 `null`；无坐标不打点、不提示 |
-| `when` / `label` / `span?` / `date` | `date` = `span \|\| label`；`unknown` 时 `date` 为空 |
+| `public_location` | 地点公开坐标或 `null`；无坐标不打点 |
+| `when` / `label` / `span?` / `date` / `years[]` | `date` = `span \|\| label` |
 | `note?` | 短说明 |
-| `photos[]` | 该条到访照片（地点级无 `visit_id` 的图挂到该地最近有日期到访） |
+| `photos[]` | 该条到访照片（可带可选 `public_location`，地图优先按 GPS 散钉） |
 | `articles[]` | `{article_ref, fragment, title?}` |
 
-`all.json` 的 `places[]`：`cover_visit_id` / `latest_visit_id` / `photos`（封面到访的照片）/ `visits[]`。
-
-SSR 与 JS 的对应关系：
+`all.json` 的 `places[]`：`cover_visit_id` / `latest_visit_id` / `photos` / `visits[]`。
 
 | 表面 | SSR | JS |
 |------|-----|----|
+| 面板头 | `footprints-panel-head.html` | `setPanelHead` |
 | 到访行 | `footprints-visit-row.html` | `renderVisit` |
-| 无效深链提示 | `.fp-status[role=status]` | `setStatus` |
+| 地点附加（文章 / 其它年） | `.fp-panel-extra` | `renderPanelExtra` |
+| 无效路径提示 | `.fp-status[role=status]` | `setStatus` |
+| 状态广播 | — | `footprints:state-change` |
 | 数据就绪 | SSR 已出列表 | `footprints:data-loaded` |
 
-改字段或 markup 须两边一起改；`node scripts/check_footprints_page.js public` 只断言 SSR 侧结构，
-不覆盖前端渲染。契约、精度与隐私分层见 [footprints.md](./footprints.md)。
+改字段或 markup 须两边一起改。契约见 [footprints.md](./footprints.md)。
