@@ -21,6 +21,19 @@ Artwork (all sources):
 2. else Cover Art Archive via ListenBrainz `caa_release_mbid`
 3. else the shared no-art placeholder
 
+Recent-listen title links:
+
+1. this row's `recording_mbid` (MusicBrainz recording page)
+2. else a unique historical `recording_mbid` under the same artist+title key
+   (skip a history row when both sides have an album and they differ; if the
+   same key maps to multiple distinct recording MBIDs, do not guess)
+3. else leave the title unlinked (empty url); do not invent a search page or a
+   guessed recording URL
+
+Cover and link history share `track_key(artist, title)`; matching does not
+strip feat./parentheses/translations. Inferred links are display-only for this
+build and are never written back to life-data.
+
 CAA is only used when the row itself has no art. The page lazy-loads covers and
 falls back on error, so a failed CAA request does not block the document.
 Cover URLs are rewritten to the cache Worker proxy.
@@ -130,31 +143,84 @@ def art_indexes(scrobbles: list) -> dict[tuple[str, str], str]:
     return tracks
 
 
-def lb_art_indexes(listens: list) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str]]:
-    """Cover Art Archive URLs from ListenBrainz listens.
+def lb_history_indexes(
+    listens: list,
+) -> tuple[
+    dict[tuple[str, str], str],
+    dict[tuple[str, str], str],
+    dict[tuple[str, str], list[tuple[str, str]]],
+]:
+    """Shared ListenBrainz history keyed by the same artist+title `track_key`.
 
-    Use `track_metadata.mbid_mapping.caa_release_mbid` and hotlink `front-250`.
-    Builds both track and album indexes for chart fallback.
+    Returns:
+      track_covers: CAA front URL per track key (newest within the scan wins)
+      album_covers: CAA front URL per artist+album key
+      recordings: (album, recording_mbid) candidates per track key for link fallback
     """
     tracks: dict[tuple[str, str], str] = {}
     albums: dict[tuple[str, str], str] = {}
+    recordings: dict[tuple[str, str], list[tuple[str, str]]] = {}
     rows = listens[-ART_SCAN_LIMIT:] if len(listens) > ART_SCAN_LIMIT else listens
     for row in rows:
         meta = row.get("track_metadata") or {}
+        if not isinstance(meta, dict):
+            continue
         mapping = meta.get("mbid_mapping") or {}
         if not isinstance(mapping, dict):
-            continue
-        cover = caa_cover(mapping.get("caa_release_mbid"))
-        if not cover:
-            continue
+            mapping = {}
         artist = field_text(meta.get("artist_name"))
         track = field_text(meta.get("track_name"))
         album = field_text(meta.get("release_name"))
-        if artist and track:
-            tracks[track_key(artist, track)] = cover
-        if artist and album:
-            albums[track_key(artist, album)] = cover
+        cover = caa_cover(mapping.get("caa_release_mbid"))
+        recording = field_text(mapping.get("recording_mbid"))
+        if cover:
+            if artist and track:
+                tracks[track_key(artist, track)] = cover
+            if artist and album:
+                albums[track_key(artist, album)] = cover
+        if recording and artist and track:
+            recordings.setdefault(track_key(artist, track), []).append((album, recording))
+    return tracks, albums, recordings
+
+
+def lb_art_indexes(listens: list) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str]]:
+    """Cover Art Archive URLs from ListenBrainz listens (track + album indexes)."""
+    tracks, albums, _recordings = lb_history_indexes(listens)
     return tracks, albums
+
+
+def resolve_recording_url(
+    artist: str,
+    title: str,
+    album: str,
+    row_url: str,
+    history: dict[tuple[str, str], list[tuple[str, str]]],
+) -> str:
+    """Title link for a recent listen: row mapping, unique history, or empty.
+
+    History uses the same artist+title key as cover fallback. When both this row
+    and a history row have an album and they differ, that history recording is
+    not borrowed. Multiple distinct recording MBIDs under the key are treated as
+    ambiguous (no link), never "latest wins". Matching does not strip
+    feat./parentheses/translations. When nothing unique can be borrowed, return
+    an empty url so the title stays plain text.
+    """
+    if row_url:
+        return row_url
+    if not artist or not title:
+        return ""
+    album_cf = album.casefold()
+    mbids: set[str] = set()
+    for hist_album, recording in history.get(track_key(artist, title), []):
+        if not recording:
+            continue
+        hist_cf = hist_album.casefold()
+        if album_cf and hist_cf and album_cf != hist_cf:
+            continue
+        mbids.add(recording)
+    if len(mbids) == 1:
+        return f"https://musicbrainz.org/recording/{next(iter(mbids))}"
+    return ""
 
 
 def listens_to_scrobbles(listens: list) -> list[dict]:
@@ -334,7 +400,7 @@ def main() -> None:
     items = raw.scrobble_items
     hearts = loved_keys(raw.loved_items)
     track_art = art_indexes(items)
-    lb_tracks, lb_albums = lb_art_indexes(raw.lb_listens)
+    lb_tracks, lb_albums, lb_recordings = lb_history_indexes(raw.lb_listens)
 
     stamped = []
     for row in items:
@@ -359,15 +425,18 @@ def main() -> None:
             break
         last_key = key
         day, clock = local_stamp(uts)
+        album = field_text(row.get("album"))
         entry = {
-            "album": field_text(row.get("album")),
+            "album": album,
             "artist": artist,
             "date": day,
             "image": pick_cover(image_of(row.get("image")), lb_tracks.get(key, "")),
             "loved": is_loved(artist, track, hearts, row.get("loved")),
             "time": clock,
             "track": track,
-            "url": field_text(row.get("url")),
+            "url": resolve_recording_url(
+                artist, track, album, field_text(row.get("url")), lb_recordings
+            ),
         }
         recent.append(entry)
 
