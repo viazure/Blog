@@ -34,6 +34,14 @@ Cover and link history share `track_key(artist, title)`; matching does not
 strip feat./parentheses/translations. Inferred links are display-only for this
 build and are never written back to life-data.
 
+Top charts (albums / tracks) get a display-only merge before the page rows are
+built. Rows share a `track_key(artist, name)` (album charts use artist+album).
+Same key with one side missing `mbid` merges into the side that has it (counts
+add; url / cover / mbid come from the identified row). Same key with no mbid on
+either side also merges. Same key with two different mbids stays split
+(recording for tracks, release-group for albums in compat/top.json). This never
+rewrites life-data or invents a mapping.
+
 CAA is only used when the row itself has no art. The page lazy-loads covers and
 falls back on error, so a failed CAA request does not block the document.
 Cover URLs are rewritten to the cache Worker proxy.
@@ -300,6 +308,106 @@ def playcount_of(row: dict) -> int:
     return int(row.get("playcount") or 0)
 
 
+def chart_row_mbid(row: dict) -> str:
+    """Identity for a compat top row: recording (tracks) or release-group (albums)."""
+    return field_text(row.get("mbid"))
+
+
+def _chart_row_richer(a: dict, b: dict) -> dict:
+    """Prefer the row that carries an mbid, else the one with a url / cover."""
+    a_mbid = chart_row_mbid(a)
+    b_mbid = chart_row_mbid(b)
+    if a_mbid and not b_mbid:
+        return a
+    if b_mbid and not a_mbid:
+        return b
+    a_url = field_text(a.get("url"))
+    b_url = field_text(b.get("url"))
+    if a_url and not b_url:
+        return a
+    if b_url and not a_url:
+        return b
+    if image_of(a.get("image")) and not image_of(b.get("image")):
+        return a
+    if image_of(b.get("image")) and not image_of(a.get("image")):
+        return b
+    return a
+
+
+def _merge_two_chart_rows(base: dict, extra: dict) -> dict:
+    """Copy display fields from the richer row; sum playcounts."""
+    preferred = _chart_row_richer(base, extra)
+    other = extra if preferred is base else base
+    merged = dict(preferred)
+    merged["playcount"] = playcount_of(preferred) + playcount_of(other)
+    # Keep string playcount when the source used strings (compat top.json).
+    if isinstance(preferred.get("playcount"), str) or isinstance(other.get("playcount"), str):
+        merged["playcount"] = str(merged["playcount"])
+    return merged
+
+
+def merge_chart_rows(rows: list) -> list:
+    """Display-only merge of compat top rows that share artist+title/album.
+
+    Does not strip feat./parentheses. Does not invent mbids. Within one key:
+    - one mbid + empties → merge empties into that mbid row
+    - only empties → merge together
+    - several distinct mbids → keep each mbid row; leave empties as their own
+      merged group (do not guess which recording / release-group they belong to)
+    """
+    if not rows:
+        return []
+
+    # Preserve first-seen order of each (key, identity) bucket.
+    order: list[tuple[tuple[str, str], str]] = []
+    buckets: dict[tuple[tuple[str, str], str], dict] = {}
+    # Empties held aside per artist+name key until we know how many mbids exist.
+    empties: dict[tuple[str, str], list[dict]] = {}
+    mbid_keys: dict[tuple[str, str], set[str]] = {}
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        artist = field_text(row.get("artist"))
+        title = field_text(row.get("name"))
+        if not artist or not title:
+            continue
+        key = track_key(artist, title)
+        mbid = chart_row_mbid(row)
+        if not mbid:
+            empties.setdefault(key, []).append(row)
+            continue
+        bucket_id = (key, mbid)
+        mbid_keys.setdefault(key, set()).add(mbid)
+        if bucket_id not in buckets:
+            buckets[bucket_id] = dict(row)
+            order.append(bucket_id)
+        else:
+            buckets[bucket_id] = _merge_two_chart_rows(buckets[bucket_id], row)
+
+    for key, empty_rows in empties.items():
+        distinct = mbid_keys.get(key) or set()
+        if len(distinct) == 1:
+            only = next(iter(distinct))
+            bucket_id = (key, only)
+            for empty in empty_rows:
+                buckets[bucket_id] = _merge_two_chart_rows(buckets[bucket_id], empty)
+            continue
+        # Zero or several mbids: merge empties with each other, keep separate.
+        bucket_id = (key, "")
+        for empty in empty_rows:
+            if bucket_id not in buckets:
+                buckets[bucket_id] = dict(empty)
+                order.append(bucket_id)
+            else:
+                buckets[bucket_id] = _merge_two_chart_rows(buckets[bucket_id], empty)
+
+    merged = [buckets[item] for item in order if item in buckets]
+    # Playcounts changed; keep the board ordered like a chart.
+    merged.sort(key=playcount_of, reverse=True)
+    return merged
+
+
 def loved_keys(items) -> set[tuple[str, str]]:
     """(artist, title) pairs from the loved-tracks archive."""
     keys: set[tuple[str, str]] = set()
@@ -448,7 +556,9 @@ def main() -> None:
     for key, label in PERIODS:
         boards = []
         for kind, board_label in CHARTS:
-            batch = ((top.get(kind) or {}).get(key) or [])[:50]
+            # Merge same artist+title/album display rows (mbid vs empty) first,
+            # then cap; life-data already sends ≤50 but merge can free slots.
+            batch = merge_chart_rows((top.get(kind) or {}).get(key) or [])[:50]
             rows = []
             for row in batch:
                 title = field_text(row.get("name"))
