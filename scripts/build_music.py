@@ -144,9 +144,15 @@ def art_indexes(scrobbles: list) -> dict[tuple[str, str], str]:
     return tracks
 
 
+def _lucene_phrase(value: str) -> str:
+    """Wrap a value as a Lucene phrase, escaping backslash and double quote."""
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def mb_recording_search_url(artist: str, title: str) -> str:
     """MusicBrainz recording search for artist+title (not a guessed recording page)."""
-    query = f'artist:"{artist}" AND recording:"{title}"'
+    query = f"artist:{_lucene_phrase(artist)} AND recording:{_lucene_phrase(title)}"
     return "https://musicbrainz.org/search?" + urlencode(
         {"query": query, "type": "recording", "method": "advanced"}
     )

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, unquote_plus, urlparse
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -264,6 +265,36 @@ class RecentListenLinkTests(unittest.TestCase):
         }
         url = build_music.resolve_recording_url("Artist", "Song", "", "", history)
         self.assertEqual(url, f"https://musicbrainz.org/recording/{self.REC_A}")
+
+    def test_no_row_mapping_and_empty_history_uses_search_and_placeholder(self) -> None:
+        """无行内 recording_mbid、历史也无可借 mapping：标题走搜索页，封面走占位图。"""
+        url = build_music.resolve_recording_url(
+            "Lonely Artist", "Lonely Song", "Some Album", "", {}
+        )
+        self.assertEqual(
+            url, build_music.mb_recording_search_url("Lonely Artist", "Lonely Song")
+        )
+        self.assertIn("/search?", url)
+        self.assertIn("type=recording", url)
+        # 搜索页，不是 /recording/{mbid} 详情
+        self.assertNotRegex(url, r"musicbrainz\.org/recording/[0-9a-f-]{36}")
+        cover = build_music.pick_cover("", "")
+        self.assertEqual(cover, build_music.proxy_cover(build_music.NO_MUSIC_ART))
+        self.assertIn("4128a6eb29f94943c9d206c08e625904", cover)
+
+    def test_search_url_escapes_double_quotes_in_artist_and_title(self) -> None:
+        artist = 'Foo "Bar" Baz'
+        title = 'Say "Hi"'
+        self.assertEqual(build_music._lucene_phrase(artist), '"Foo \\"Bar\\" Baz"')
+        self.assertEqual(build_music._lucene_phrase(title), '"Say \\"Hi\\""')
+        url = build_music.mb_recording_search_url(artist, title)
+        query = parse_qs(urlparse(url).query)["query"][0]
+        self.assertEqual(
+            query,
+            'artist:"Foo \\"Bar\\" Baz" AND recording:"Say \\"Hi\\""',
+        )
+        resolved = build_music.resolve_recording_url(artist, title, "Album", "", {})
+        self.assertEqual(resolved, url)
 
     def test_lb_history_indexes_share_track_key_with_covers(self) -> None:
         caa = "608ae5d1-9c15-43d1-9af4-476171e2ba3b"
