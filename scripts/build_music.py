@@ -27,8 +27,8 @@ Recent-listen title links:
 2. else a unique historical `recording_mbid` under the same artist+title key
    (skip a history row when both sides have an album and they differ; if the
    same key maps to multiple distinct recording MBIDs, do not guess)
-3. else a MusicBrainz recording search for artist+title (never leave the title
-   as plain text when artist and title are present)
+3. else leave the title unlinked (empty url); do not invent a search page or a
+   guessed recording URL
 
 Cover and link history share `track_key(artist, title)`; matching does not
 strip feat./parentheses/translations. Inferred links are display-only for this
@@ -49,7 +49,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -144,20 +143,6 @@ def art_indexes(scrobbles: list) -> dict[tuple[str, str], str]:
     return tracks
 
 
-def _lucene_phrase(value: str) -> str:
-    """Wrap a value as a Lucene phrase, escaping backslash and double quote."""
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
-
-
-def mb_recording_search_url(artist: str, title: str) -> str:
-    """MusicBrainz recording search for artist+title (not a guessed recording page)."""
-    query = f"artist:{_lucene_phrase(artist)} AND recording:{_lucene_phrase(title)}"
-    return "https://musicbrainz.org/search?" + urlencode(
-        {"query": query, "type": "recording", "method": "advanced"}
-    )
-
-
 def lb_history_indexes(
     listens: list,
 ) -> tuple[
@@ -211,13 +196,14 @@ def resolve_recording_url(
     row_url: str,
     history: dict[tuple[str, str], list[tuple[str, str]]],
 ) -> str:
-    """Title link for a recent listen: row mapping, unique history, or MB search.
+    """Title link for a recent listen: row mapping, unique history, or empty.
 
     History uses the same artist+title key as cover fallback. When both this row
     and a history row have an album and they differ, that history recording is
     not borrowed. Multiple distinct recording MBIDs under the key are treated as
-    ambiguous (search page), never "latest wins". Matching does not strip
-    feat./parentheses/translations.
+    ambiguous (no link), never "latest wins". Matching does not strip
+    feat./parentheses/translations. When nothing unique can be borrowed, return
+    an empty url so the title stays plain text.
     """
     if row_url:
         return row_url
@@ -234,7 +220,7 @@ def resolve_recording_url(
         mbids.add(recording)
     if len(mbids) == 1:
         return f"https://musicbrainz.org/recording/{next(iter(mbids))}"
-    return mb_recording_search_url(artist, title)
+    return ""
 
 
 def listens_to_scrobbles(listens: list) -> list[dict]:
