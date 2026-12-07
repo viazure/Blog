@@ -533,7 +533,31 @@ if (typeof module !== "undefined" && module.exports) {
     panelExtra.innerHTML = html;
   }
 
-  function panelCopy(year, placeId, visitCount) {
+
+  function countCities(visits) {
+    var seen = Object.create(null);
+    var n = 0;
+    (visits || []).forEach(function (v) {
+      var region = v && v.region ? String(v.region).trim() : "";
+      if (!region || seen[region]) return;
+      seen[region] = true;
+      n += 1;
+    });
+    return n;
+  }
+
+  function panelVisitsSub(visitCount, cityCount) {
+    var n = visitCount || 0;
+    var cities = cityCount || 0;
+    if (cities > 0) {
+      return text("panel_visits_cities", "{n} 次到访 · {cities} 座城市")
+        .replace("{n}", String(n))
+        .replace("{cities}", String(cities));
+    }
+    return text("panel_visits", "{n} 次到访").replace("{n}", String(n));
+  }
+
+  function panelCopy(year, placeId, visitCount, cityCount) {
     var place = placeId ? indexPlace(placeId) : null;
     if (year && place) {
       return {
@@ -549,13 +573,13 @@ if (typeof module !== "undefined" && module.exports) {
     if (year) {
       return {
         title: text("year_title", "{year} 年").replace("{year}", String(year)),
-        // 面板只列有图到访，计数与列表一致（不再用 year_lit 全量）。
-        sub: text("panel_visits", "{n} 次到访").replace("{n}", String(visitCount || 0)),
+        // 有图到访次数与列表一致；城市数按范围内全部到访的 region 去重（含无图）。
+        sub: panelVisitsSub(visitCount, cityCount),
       };
     }
     return {
       title: text("panel_all", "全部记录"),
-      sub: text("panel_visits", "{n} 次到访").replace("{n}", String(visitCount || 0)),
+      sub: panelVisitsSub(visitCount, cityCount),
     };
   }
 
@@ -589,19 +613,23 @@ if (typeof module !== "undefined" && module.exports) {
     if (activePlace) page.setAttribute("data-fp-place", activePlace);
     else page.removeAttribute("data-fp-place");
 
-    var visits = filterVisitsByYear((ALL && ALL.visits) || [], activeYear);
+    var scopeVisits = filterVisitsByYear((ALL && ALL.visits) || [], activeYear);
+    var cityCount = 0;
+    var visits;
     if (activePlace) {
-      visits = visits.filter(function (v) {
+      visits = scopeVisits.filter(function (v) {
         return v && v.place_id === activePlace;
       });
     } else {
+      // 城市数：范围内全部到访的 region 去重（含无图，避免漏铜仁等）。
+      cityCount = countCities(scopeVisits);
       // 总览/按年：只列有照片的到访，避免无图空标题。
-      visits = visits.filter(function (v) {
+      visits = scopeVisits.filter(function (v) {
         return v && v.photos && v.photos.length;
       });
     }
 
-    var copy = panelCopy(activeYear, activePlace, visits.length);
+    var copy = panelCopy(activeYear, activePlace, visits.length, cityCount);
     var titleHref = "";
     if (place) {
       var allLinks = [];
@@ -1115,6 +1143,12 @@ if (typeof module !== "undefined" && module.exports) {
     if (settingsPanel && !settingsPanel.hidden) {
       settingsPanel.hidden = true;
       if (settingsBtn) settingsBtn.setAttribute("aria-expanded", "false");
+      if (stage) {
+        stage.removeAttribute("data-fp-settings-open");
+        if (!stage.hasAttribute("data-fp-list-open")) {
+          stage.style.removeProperty("--fp-overlay-sheet-h");
+        }
+      }
       ev.preventDefault();
       return;
     }

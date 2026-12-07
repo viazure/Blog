@@ -252,6 +252,9 @@
 - id: "footprints.panel_visits"
   translation: "{n} 次到访"
 
+- id: "footprints.panel_visits_cities"
+  translation: "{n} 次到访 · {cities} 座城市"
+
 - id: "footprints.panel_year_visits"
   translation: "{year} 年 · {n} 次到访"
 
