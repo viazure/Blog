@@ -1420,6 +1420,7 @@ html.dark .fp-year-chip-dot {
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .fp-map-settings-persist {
@@ -3281,8 +3282,9 @@ html.dark {
     z-index: 9;
   }
 
+  /* 必须保持 flex：若改回 block，overflow:hidden 会把选项裁掉且无法滚动。 */
   .page-content .fp-map .fp-map-settings:not([hidden]) {
-    display: block;
+    display: flex;
   }
 
   .fp-map-settings-head {

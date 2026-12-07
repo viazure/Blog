@@ -818,6 +818,12 @@ function main() {
   if (!/flex:\s*0 0 auto/.test(scss) || !/fp-map-settings-head[\s\S]{0,80}flex:\s*0 0 auto/.test(scss)) {
     fail("设置标题栏应 flex: 0 0 auto，避免被内容挤走");
   }
+  if (/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,80}display:\s*block/.test(scss)) {
+    fail("窄屏设置面板打开时不能改回 display:block，否则选项无法滚动");
+  }
+  if (!/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,80}display:\s*flex/.test(scss)) {
+    fail("窄屏设置面板打开时应保持 display:flex，才能滚选项、钉标题");
+  }
   pass("移动端设置标题栏固定，记录 sheet 下拉跟手关闭");
 
   if (failed) {
