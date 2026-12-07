@@ -300,6 +300,9 @@ function checkPage() {
     ) {
       fail("地图容器缺少归位/定位/设置工具");
     }
+    if (!/\bdata-fp-map-status\b/.test(map) || !/\bdata-text-locating\b/.test(map)) {
+      fail("地图容器缺少定位状态提示");
+    }
   } else {
     fail("缺少 .fp-map 地图容器");
   }

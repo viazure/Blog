@@ -150,6 +150,9 @@
 - id: "footprints.map_locate_denied"
   translation: "定位失败：没有权限或不可用"
 
+- id: "footprints.map_locating"
+  translation: "正在定位…"
+
 - id: "footprints.map_settings"
   translation: "地图设置"
 

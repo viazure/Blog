@@ -216,8 +216,14 @@ function main() {
   if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
     fail("适配层应能开关右侧面板");
   }
-  if (!/面板开合只 resize|只 resize，不复位相机/.test(map)) {
-    fail("面板开合应只 resize、不复位相机");
+  if (!/面板开合不复位相机|不复位相机（切年才 fit）/.test(map)) {
+    fail("面板开合不应复位相机（切年才 fit）");
+  }
+  if (!/if \(isNarrow\(\)\) return/.test(map) || !/SHEET_CLOSE_MS/.test(map)) {
+    fail("窄屏面板开合应跳过 resize，并用 SHEET_CLOSE_MS 错开相机归位");
+  }
+  if (!/restoreCameraTimer/.test(map) || !/SHEET_CLOSE_MS/.test(map)) {
+    fail("关地点归位相机应可延后到 sheet 缩回之后");
   }
   const setListOpenBody = map.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
   if (!setListOpenBody) {
@@ -611,6 +617,17 @@ function main() {
   if (!/border:\s*2px\s+solid\s+#fff/.test(scss)) {
     fail("照片钉应为白框");
   }
+  if (/fp-pin--photo::after[\s\S]{0,280}clip-path:\s*polygon/.test(scss)) {
+    fail("选中照片钉指示角不应再用尖角 clip-path polygon");
+  }
+  if (!/fp-pin--photo::after[\s\S]{0,320}rotate\(45deg\)/.test(scss) ||
+      !/border-bottom-right-radius:\s*2px/.test(scss)) {
+    fail("选中照片钉指示角应对齐 hyoban：旋转方块 + 一角圆角");
+  }
+  if (/\.fp-row\s*\{[\s\S]{0,120}border-bottom:\s*1px\s+solid\s*\$rule/.test(scss) ||
+      /\.fp-rows\s*\{[\s\S]{0,120}border-top:\s*1px\s+solid\s*\$rule/.test(scss)) {
+    fail("多条记录行之间不应再画通栏分割线");
+  }
   if (!/data-icon="camera"/.test(map) && !/lucideCameraSvg/.test(map)) {
     fail("无照钉应内联 Lucide camera");
   }
@@ -695,6 +712,20 @@ function main() {
     fail("定位应尊重 prefers-reduced-motion（duration 0）");
   }
   pass("点记录定位走腾讯真实 easeTo，舒适框与 reduced-motion 已接上");
+
+  if (!/function requestUserLocation\(/.test(map)) fail("定位我的位置应走 requestUserLocation");
+  if (!/TEXT\.locating/.test(map) || !/hideMapStatus\(/.test(map)) {
+    fail("定位过程应显示独立状态，不得占用空地图提示");
+  }
+  if (/timeout:\s*8000/.test(map)) fail("定位不得在权限框还开着时用 8 秒短超时");
+  if (!/status\.state === "denied"/.test(map) || !/queryState === "granted"/.test(map)) {
+    fail("已授权才对取点设 timeout；询问中不要短超时");
+  }
+  if (!/function flyToUserLocation\(/.test(map) || !/easeCameraTo\(local\.lat, local\.lng, zoom, pad\.leftBias/.test(map)) {
+    fail("定位成功应走 easeCameraTo，并把点抬出底栏");
+  }
+  pass("定位我的位置：独立状态、权限等待不短超时、成功走舒适框");
+
 
 // 15. 窄屏 sheet / 年份灰点 / Esc·下扫 / 归位 / 工具条不拉高
   if (!/fp-pin--dim/.test(scss) || !/@dim/.test(map)) {

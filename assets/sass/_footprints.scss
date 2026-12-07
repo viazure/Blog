@@ -936,6 +936,34 @@ body:has(.fp-page) .navbar.fp-nav {
   pointer-events: none;
 }
 
+/* 定位状态：贴在顶栏工具下方，避免落在地图正中被钉子或底栏挡住。 */
+.page-content .fp-map .fp-map-status {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--fp-hud-gap) + var(--fp-chrome-size, 40px) + 0.45rem);
+  z-index: 9;
+  box-sizing: border-box;
+  max-width: calc(100% - 1.5rem);
+  margin: 0;
+  padding: 0.38rem 0.8rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  color: $text-base-color;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 .page-content .fp-map .fp-map-zoom {
   position: absolute;
   right: calc(0.6rem + var(--fp-list-offset));
@@ -1822,24 +1850,25 @@ html.dark .fp-year-chip-dot {
   transition: opacity 160ms ease-out;
 }
 
-/* 选中态：圆角矩形照片 + 底部 ▽（hyoban 地图气泡）。未选中仍是方钉。
+/* 选中态：圆角矩形照片 + 底部指向三角（hyoban 地图气泡）。未选中仍是方钉。
    对齐 hyoban：origin 在照片底边，translateY(calc(-50% - 1.125rem)) scale(…) 一体弹簧抬离坐标。
-   钉中心仍锚在地理坐标；三角随变换抬起，尖指向锚点色点。
-   三角常驻、靠 opacity 淡入（hyoban .trip-map-pin-photo::after）。 */
+   钉中心仍锚在地理坐标；指示角随变换抬起，指向锚点色点。
+   指示角常驻、靠 opacity 淡入。形状对齐 hyoban .trip-map-pin-photo::after：
+   旋转 45° 的小方块 + 一角 border-radius，避免 clip-path 三尖角。 */
 .fp-map .fp-pin--photo::after,
 .fp-map .fp-pin--cluster::after {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -8px;
-  z-index: 3;
-  width: 14px;
+  top: calc(100% + 2px);
+  z-index: -1;
+  width: 8px;
   height: 8px;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%) rotate(45deg);
   background: #fff;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-bottom-right-radius: 2px;
   pointer-events: none;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.18));
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.25);
   opacity: 0;
   transition: opacity 160ms ease-out;
 }
@@ -2118,12 +2147,11 @@ html.dark .fp-year-chip-dot {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid $rule;
+  /* 多条记录：去掉通栏分割线，靠行内上下 padding 留白分隔，更干净。 */
 }
 
 .fp-row {
   position: relative;
-  border-bottom: 1px solid $rule;
   /* 深链滚到行时给固定导航留出余量，落在行首而不是被压住。 */
   scroll-margin-top: 5rem;
   cursor: pointer;
@@ -2466,6 +2494,13 @@ html.dark .fp-year-chip-dot {
     color: $dark-gray;
   }
 
+  .page-content .fp-map .fp-map-status {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba($surface-dark, 0.9);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    color: $dark-white;
+  }
+
   .fp-visit-when,
   .fp-note {
     color: $dark-text;
@@ -2479,11 +2514,6 @@ html.dark .fp-year-chip-dot {
     &:focus-visible {
       color: $dark-text-link-blue-active;
     }
-  }
-
-  .fp-rows,
-  .fp-row {
-    border-color: $rule-dark;
   }
 
   .fp-row {
@@ -2909,6 +2939,11 @@ html.dark {
   }
 
   /* ---------- 顶栏工具：永远贴顶右，小巧，不被 sheet 拉高 ---------- */
+  .page-content .fp-map .fp-map-status {
+    top: calc(var(--fp-hud-gap) + env(safe-area-inset-top, 0px) + var(--fp-chrome-size, 40px) + 0.45rem);
+    z-index: 9;
+  }
+
   .page-content .fp-map .fp-map-tools {
     top: calc(var(--fp-hud-gap) + env(safe-area-inset-top, 0px));
     right: calc(var(--fp-hud-gap) + env(safe-area-inset-right, 0px));

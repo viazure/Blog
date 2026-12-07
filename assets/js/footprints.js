@@ -211,6 +211,29 @@ if (typeof module !== "undefined" && module.exports) {
     return false;
   }
 
+  var listChromeTimer = 0;
+  var SHEET_CLOSE_MS = 260; // 对齐窄屏 sheet transform 0.24s，略留余量
+
+  function isNarrowSheet() {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+  }
+
+  function scheduleListChromeSettled(fn) {
+    if (listChromeTimer) {
+      window.clearTimeout(listChromeTimer);
+      listChromeTimer = 0;
+    }
+    var delay = reduceMotion() ? 0 : isNarrowSheet() ? SHEET_CLOSE_MS : 40;
+    if (delay <= 0) {
+      fn();
+      return;
+    }
+    listChromeTimer = window.setTimeout(function () {
+      listChromeTimer = 0;
+      fn();
+    }, delay);
+  }
+
   function setListOpen(on) {
     if (!stage) return;
     var wasOpen = stage.hasAttribute("data-fp-list-open");
@@ -245,11 +268,11 @@ if (typeof module !== "undefined" && module.exports) {
       toggle.hidden = open;
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
     }
-    // 等面板可见性落稳再 resize，减少与列表图片同帧抢重绘。
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(function () {
-        window.dispatchEvent(new Event("resize"));
-      });
+    // 窄屏地图是 inset:0 叠层，sheet 缩回不改容器尺寸；动画中打 resize 会和
+    // transform / 相机归位抢主线程，体感卡顿。窄屏跳过；桌面等面板落稳再 resize。
+    if (isNarrowSheet()) return;
+    scheduleListChromeSettled(function () {
+      window.dispatchEvent(new Event("resize"));
     });
   }
 

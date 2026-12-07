@@ -66,6 +66,7 @@ if (typeof module !== "undefined" && module.exports) {
     dragOn: host.getAttribute("data-text-drag") || "启用地图拖动",
     dragOff: host.getAttribute("data-text-lock") || "锁定地图",
     locateDenied: host.getAttribute("data-text-locate-denied") || "定位失败：没有权限或不可用",
+    locating: host.getAttribute("data-text-locating") || "正在定位…",
   };
   var SETTINGS_KEY = "fp-map-settings-v1";
   var SETTINGS_REV = 5;
@@ -609,6 +610,10 @@ if (typeof module !== "undefined" && module.exports) {
     }
   }
 
+  var listResizeTimer = 0;
+  var restoreCameraTimer = 0;
+  var SHEET_CLOSE_MS = 260; // 对齐窄屏 sheet 0.24s transform
+
   function setListOpen(on) {
     if (!stage) return;
     var wasOpen = stage.hasAttribute("data-fp-list-open");
@@ -619,10 +624,22 @@ if (typeof module !== "undefined" && module.exports) {
       listToggle.hidden = !!on;
       listToggle.setAttribute("aria-expanded", on ? "true" : "false");
     }
-    // 面板开合只 resize，不复位相机（切年才 fit）。
-    window.requestAnimationFrame(function () {
+    // 面板开合不复位相机（切年才 fit）。窄屏地图尺寸不变：关合动画中不 resize，
+    // 避免腾讯/Mapbox 重算画布与 sheet 缩回、相机归位叠在同一时段。
+    if (listResizeTimer) {
+      window.clearTimeout(listResizeTimer);
+      listResizeTimer = 0;
+    }
+    if (isNarrow()) return;
+    var delay = reducedMotion() ? 0 : 40;
+    if (delay <= 0) {
       resizeMap();
-    });
+      return;
+    }
+    listResizeTimer = window.setTimeout(function () {
+      listResizeTimer = 0;
+      resizeMap();
+    }, delay);
   }
 
   /**
@@ -2976,14 +2993,29 @@ if (typeof module !== "undefined" && module.exports) {
     var cam = state.savedCamera;
     var dirty = !!state.cameraDirty;
     clearSavedCamera();
-    if (!state.map) return;
-    var duration = cameraAnimDuration();
-    // hyoban：手势翻过图则 fit 当前点集；否则精确 restore 点开前视野。
-    if (dirty || cam.provider !== state.provider) {
-      if (state.points && state.points.length) fitToPoints(state.points);
+    if (restoreCameraTimer) {
+      window.clearTimeout(restoreCameraTimer);
+      restoreCameraTimer = 0;
+    }
+    // 窄屏关地点时 sheet 还在 translate 缩回：立刻 easeCamera 会和 CSS 动画抢绘，体感卡。
+    // 等 sheet 落稳再归位；reduced-motion 或非窄屏仍立即执行。
+    var delay = !reducedMotion() && isNarrow() ? SHEET_CLOSE_MS : 0;
+    function runRestore() {
+      restoreCameraTimer = 0;
+      if (!state.map) return;
+      var duration = cameraAnimDuration();
+      // hyoban：手势翻过图则 fit 当前点集；否则精确 restore 点开前视野。
+      if (dirty || cam.provider !== state.provider) {
+        if (state.points && state.points.length) fitToPoints(state.points);
+        return;
+      }
+      easeCameraTo(cam.lat, cam.lng, cam.zoom, 0, duration);
+    }
+    if (delay <= 0) {
+      runRestore();
       return;
     }
-    easeCameraTo(cam.lat, cam.lng, cam.zoom, 0, duration);
+    restoreCameraTimer = window.setTimeout(runRestore, delay);
   }
 
   function locatePlace(placeId) {
@@ -3143,16 +3175,31 @@ if (typeof module !== "undefined" && module.exports) {
     });
   }
 
-  function flashMapStatus(msg) {
-    var el = emptyHint || host.querySelector("[data-fp-map-empty]");
+  var mapStatusEl = host.querySelector("[data-fp-map-status]");
+  var mapStatusTimer = 0;
+  function hideMapStatus() {
+    if (mapStatusTimer) {
+      window.clearTimeout(mapStatusTimer);
+      mapStatusTimer = 0;
+    }
+    if (!mapStatusEl) return;
+    mapStatusEl.textContent = "";
+    mapStatusEl.setAttribute("hidden", "");
+  }
+  function flashMapStatus(msg, hold) {
+    var el = mapStatusEl;
     if (!el || !msg) return;
-    var prev = el.textContent;
-    var wasHidden = el.hasAttribute("hidden");
+    if (mapStatusTimer) {
+      window.clearTimeout(mapStatusTimer);
+      mapStatusTimer = 0;
+    }
     el.textContent = msg;
     el.removeAttribute("hidden");
-    window.setTimeout(function () {
-      el.textContent = prev;
-      if (wasHidden) el.setAttribute("hidden", "");
+    if (hold) return;
+    mapStatusTimer = window.setTimeout(function () {
+      mapStatusTimer = 0;
+      el.textContent = "";
+      el.setAttribute("hidden", "");
     }, 2400);
   }
 
@@ -3364,58 +3411,84 @@ if (typeof module !== "undefined" && module.exports) {
     });
   }
 
-  if (locateBtn) {
-    locateBtn.addEventListener("click", function () {
-      if (!state.map || !navigator.geolocation) {
+  function locateUserPadding() {
+    var pad = typeof fitPadding === "function" ? fitPadding() : {};
+    var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
+    var verticalSpan = Math.max(0, ((pad.bottom || 0) - (pad.top || 0)) / 2);
+    return {
+      leftBias: leftBias,
+      upBias: Math.max(0, Math.round(verticalSpan * 0.72)),
+    };
+  }
+
+  function flyToUserLocation(lat, lng) {
+    if (!state.map) return;
+    var local = { lat: lat, lng: lng };
+    if (state.provider === "tencent") {
+      local =
+        gcj.fromPublicLocation({ lat: lat, lng: lng, crs: "WGS84" }) || local;
+    }
+    var currentZoom = state.map.getZoom ? state.map.getZoom() : 12;
+    var zoom = Math.max(currentZoom || 12, 12);
+    var pad = locateUserPadding();
+    easeCameraTo(local.lat, local.lng, zoom, pad.leftBias, cameraAnimDuration(), pad.upBias);
+  }
+
+  function requestUserLocation() {
+    if (!state.map || !navigator.geolocation) {
+      flashMapStatus(TEXT.locateDenied);
+      return;
+    }
+    if (locateBtn) locateBtn.disabled = true;
+    flashMapStatus(TEXT.locating, true);
+
+    function finishOk(pos) {
+      if (locateBtn) locateBtn.disabled = false;
+      hideMapStatus();
+      try {
+        flyToUserLocation(pos.coords.latitude, pos.coords.longitude);
+      } catch (e) {
         flashMapStatus(TEXT.locateDenied);
-        return;
       }
-      locateBtn.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          locateBtn.disabled = false;
-          var lat = pos.coords.latitude;
-          var lng = pos.coords.longitude;
-          var duration = reducedMotion() ? 0 : 600;
-          try {
-            if (state.provider === "tencent") {
-              var local =
-                gcj.fromPublicLocation({ lat: lat, lng: lng, crs: "WGS84" }) || {
-                  lat: lat,
-                  lng: lng,
-                };
-              var target = new window.TMap.LatLng(local.lat, local.lng);
-              if (duration <= 0) {
-                state.map.setCenter(target);
-                state.map.setZoom(Math.max(state.map.getZoom() || 12, 12));
-              } else if (typeof state.map.easeTo === "function") {
-                state.map.easeTo(
-                  { center: target, zoom: Math.max(state.map.getZoom() || 12, 12) },
-                  { duration: duration }
-                );
-              } else {
-                state.map.setCenter(target);
-                state.map.setZoom(Math.max(state.map.getZoom() || 12, 12));
-              }
+    }
+    function finishErr() {
+      if (locateBtn) locateBtn.disabled = false;
+      flashMapStatus(TEXT.locateDenied);
+    }
+
+    // 权限框还开着时不要用短 timeout：8 秒内没点允许，请求失败后
+    // 浏览器有时会把站点记成「不允许」，之后再点就一直没反应。
+    var opts = { enableHighAccuracy: false, maximumAge: 60000 };
+    function run(queryState) {
+      var reqOpts = { enableHighAccuracy: opts.enableHighAccuracy, maximumAge: opts.maximumAge };
+      if (queryState === "granted") reqOpts.timeout = 15000;
+      else if (queryState !== "prompt") reqOpts.timeout = 30000;
+      navigator.geolocation.getCurrentPosition(finishOk, finishErr, reqOpts);
+    }
+    if (navigator.permissions && typeof navigator.permissions.query === "function") {
+      try {
+        var pending = navigator.permissions.query({ name: "geolocation" });
+        if (pending && typeof pending.then === "function") {
+          pending.then(function (status) {
+            if (status && status.state === "denied") {
+              finishErr();
               return;
             }
-            state.map.easeTo({
-              center: [lng, lat],
-              zoom: Math.max(state.map.getZoom() || 12, 12),
-              duration: duration,
-              essential: true,
-            });
-          } catch (e) {
-            flashMapStatus(TEXT.locateDenied);
-          }
-        },
-        function () {
-          locateBtn.disabled = false;
-          flashMapStatus(TEXT.locateDenied);
-        },
-        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
-      );
-    });
+            run(status && status.state);
+          }).catch(function () {
+            run("");
+          });
+          return;
+        }
+      } catch (e) {
+        /* 部分浏览器不支持 geolocation 权限查询 */
+      }
+    }
+    run("");
+  }
+
+  if (locateBtn) {
+    locateBtn.addEventListener("click", requestUserLocation);
   }
 
   if (settingsBtn && settingsPanel) {

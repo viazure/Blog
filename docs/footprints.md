@@ -208,7 +208,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 前端状态机（`assets/js/footprints.js`）：`parseFootprintsPath` / `buildFootprintsPath`；
   图例与关面板 `pushState`；`popstate` 重放；旧 `?year=&place=` `replaceState` 到新路径；
   非法年/地点只写 `.fp-status`，不跳转；`?visit=` 仅地点态滚动。`sessionStorage` 记选中与滚动。
-  广播 `footprints:state-change`；面板开合只 `resize`，**不**重 fit。
+  广播 `footprints:state-change`；面板开合**不**重 fit。窄屏 sheet 是叠层、地图尺寸不变，开合跳过 `resize`；桌面等面板落稳再 `resize`。关地点时窄屏先等 sheet 缩回再 `restore` 相机，避免与 CSS 动画抢绘。多条记录行之间不加通栏分割线，靠行内间距区分。选中照片钉底部指示角对齐 hyoban：旋转方块 + 一角圆角，不用尖角 clip-path。
 - 文末轻链：`layouts/_partials/footprints-link.html`（正文页命中才输出；单条「在足迹地图查看」CTA，不罗列地点）。
 - 样式：`assets/sass/_footprints.scss`（含 `$fp-year-colors`）与 `_footprints-link.scss`。
 
@@ -289,6 +289,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   - 规划纯函数在 `footprints-map-plan.js`；`fitBounds` 留白按面板开合计。
   - **相机**：选地点飞入；关面板/取消选中**不**复位；**只有切年**才 `fitToPoints`。
     定位：过远缓动到约 zoom 10；已在舒适框内则只高亮。`prefers-reduced-motion` 时瞬间跳。
+    工具条「定位我的位置」不准确定位（`enableHighAccuracy: false`）。权限询问中不设短超时，避免浏览器把站点记成拒绝；已授权后再取点，超时约 15 秒。过程在工具条下方显示「正在定位…」，成功走同一套 `easeCameraTo` 舒适框；失败提示不再占用空地图文案。
 - 深色：腾讯用**官方内置主题** `mapStyleId: "DARK"`，切主题 `setMapStyleId("DARK"/"LIGHT")`；
   Mapbox 用 `streets-v12` ↔ `dark-v11`，切主题 `setStyle`。`html.dark` 与系统暗色都切；
   切主题只改样式，不重挂地图（避免闪白）。淡入走 `prefers-reduced-motion`，降级时无淡入。
