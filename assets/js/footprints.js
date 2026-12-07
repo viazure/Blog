@@ -8,6 +8,51 @@
  * footprints-panel-head.html ↔ setPanelHead；对照见 docs/ssr-js-fields.md。
  */
 
+/**
+ * 已解码的缩略图 / 钉图按 URL 收回复用。切年会拆掉列表和地图钉，
+ * 若每次新建 <img> 再设 src，浏览器往往重新取图、解码，并卡住地图动画。
+ */
+(function (root) {
+  var pool = Object.create(null);
+  var MAX_PER_URL = 8;
+
+  function harvest(rootEl) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    var imgs = rootEl.querySelectorAll("img.fp-pin-img, img.fp-shot");
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      var url = img.getAttribute("src") || "";
+      if (!url) continue;
+      if (img.parentNode) img.parentNode.removeChild(img);
+      if (!pool[url]) pool[url] = [];
+      if (pool[url].length < MAX_PER_URL) pool[url].push(img);
+    }
+  }
+
+  function take(url) {
+    var list = url ? pool[url] : null;
+    if (!list || !list.length) return null;
+    return list.pop();
+  }
+
+  function acquire(url, className) {
+    var img = take(url);
+    if (!img) {
+      img = document.createElement("img");
+      if (url) img.src = url;
+    } else if (url && img.getAttribute("src") !== url) {
+      img.src = url;
+    }
+    img.className = className || "";
+    if (!img.alt) img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    return img;
+  }
+
+  root.FootprintsImgPool = { harvest: harvest, take: take, acquire: acquire };
+})(typeof window !== "undefined" ? window : this);
+
 function visitCoversYear(visit, year) {
   var when = visit && visit.when ? visit.when : null;
   if (!when || when.precision === "unknown") return false;
@@ -438,12 +483,34 @@ if (typeof module !== "undefined" && module.exports) {
     if (rowsHost.dataset.fpRowsSig === sig && rowsHost.querySelector("[data-fp-row]")) {
       return;
     }
+    var pool = typeof window !== "undefined" ? window.FootprintsImgPool : null;
+    if (pool && pool.harvest) pool.harvest(rowsHost);
     rowsHost.dataset.fpRowsSig = sig;
     rowsHost.innerHTML = visits
       .map(function (row) {
         return renderVisit(row, opts);
       })
       .join("");
+    adoptCachedShots(rowsHost);
+  }
+
+  /** 把刚写入的缩略图换成池里已解码的节点，避免切年时照片闪一下再下一次。 */
+  function adoptCachedShots(host) {
+    var pool = typeof window !== "undefined" ? window.FootprintsImgPool : null;
+    if (!pool || !pool.take || !host) return;
+    var shots = host.querySelectorAll("img.fp-shot");
+    for (var i = 0; i < shots.length; i++) {
+      var fresh = shots[i];
+      var url = fresh.getAttribute("src") || "";
+      var cached = url ? pool.take(url) : null;
+      if (!cached) continue;
+      var attrs = fresh.attributes;
+      for (var j = 0; j < attrs.length; j++) {
+        if (attrs[j].name === "src") continue;
+        cached.setAttribute(attrs[j].name, attrs[j].value);
+      }
+      if (fresh.parentNode) fresh.parentNode.replaceChild(cached, fresh);
+    }
   }
 
   function renderPanelExtra(visits, placeMeta, year) {

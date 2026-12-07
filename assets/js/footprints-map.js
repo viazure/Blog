@@ -239,6 +239,10 @@ if (typeof module !== "undefined" && module.exports) {
     tencentBroken: false,
     pinSyncBound: false,
     lastPlanSig: "",
+    // 首屏瓦片就绪后，切年 fitBounds 不必再等 tilesloaded（最长 2.5s）。
+    mapIdleOnce: false,
+    // fitBounds 动画期间忽略 zoomend 重钉，避免拆掉正在加载的照片。
+    cameraFitting: false,
     // hyoban 式镜头：点地点前保存视野，关记录后 restore；连点第二个钉保留首份快照。
     savedCamera: null,
     cameraDirty: false,
@@ -486,11 +490,18 @@ if (typeof module !== "undefined" && module.exports) {
         resolve();
         return;
       }
+      // 地图已经亮过一次：切年只是改点位，不要再等 tilesloaded / 2.5s 才飞镜头。
+      if (state.mapIdleOnce) {
+        resizeMap();
+        resolve();
+        return;
+      }
       resizeMap();
       var settled = false;
       function finish() {
         if (settled) return;
         settled = true;
+        state.mapIdleOnce = true;
         resizeMap();
         resolve();
       }
@@ -752,6 +763,12 @@ if (typeof module !== "undefined" && module.exports) {
     state.popup = null;
     state.DomOverlay = null;
     state.pinSyncBound = false;
+    state.mapIdleOnce = false;
+    state.cameraFitting = false;
+    if (cameraFitTimer) {
+      window.clearTimeout(cameraFitTimer);
+      cameraFitTimer = 0;
+    }
     blankClickBound = false;
     if (canvas) {
       canvas.innerHTML = "";
@@ -834,10 +851,32 @@ if (typeof module !== "undefined" && module.exports) {
 
   /* ------------------------------------------------------------- 点位 */
 
+  function imgPool() {
+    return typeof window !== "undefined" ? window.FootprintsImgPool : null;
+  }
+
+  /** 优先取出已解码的钉图，避免切年 / 重算聚合时再下一次、抢主线程。 */
+  function pinImageEl(url) {
+    var pool = imgPool();
+    var img = pool && pool.acquire ? pool.acquire(url, "fp-pin-img") : null;
+    if (!img) {
+      img = document.createElement("img");
+      img.className = "fp-pin-img";
+      if (url) img.src = url;
+    }
+    img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    img.setAttribute("aria-hidden", "true");
+    return img;
+  }
+
   function clearMarkers() {
+    var pool = imgPool();
     state.markers.forEach(function (entry) {
       try {
         if (!entry) return;
+        if (pool && pool.harvest && entry.el) pool.harvest(entry.el);
         if (entry.mb && entry.mb.remove) entry.mb.remove();
         if (entry.overlay && entry.overlay.setMap) entry.overlay.setMap(null);
       } catch (e) {
@@ -1249,12 +1288,7 @@ if (typeof module !== "undefined" && module.exports) {
       var face = document.createElement("span");
       face.className = "fp-pin-face";
       if (ordered[i]) {
-        var img = document.createElement("img");
-        img.className = "fp-pin-img";
-        img.src = ordered[i];
-        img.alt = "";
-        img.draggable = false;
-        face.appendChild(img);
+        face.appendChild(pinImageEl(ordered[i]));
       } else {
         var empty = document.createElement("span");
         empty.className = "fp-pin-face-empty";
@@ -1354,13 +1388,7 @@ if (typeof module !== "undefined" && module.exports) {
         "aria-label",
         ((plan.row && plan.row.name) || "") + "，" + photosLabel(plan.count || 0)
       );
-      var img = document.createElement("img");
-      img.className = "fp-pin-img";
-      img.src = plan.cover;
-      img.alt = "";
-      img.draggable = false;
-      img.setAttribute("aria-hidden", "true");
-      el.appendChild(img);
+      el.appendChild(pinImageEl(plan.cover));
       var yearDot = document.createElement("span");
       yearDot.className = "fp-pin-year";
       yearDot.setAttribute("aria-hidden", "true");
@@ -1651,9 +1679,11 @@ if (typeof module !== "undefined" && module.exports) {
     var timer = 0;
     // 只在缩放后重算聚合；平移由 overlay/marker 自己跟相机，不必整表拆钉。
     var repl = function () {
+      if (state.cameraFitting) return;
       if (timer) window.clearTimeout(timer);
       timer = window.setTimeout(function () {
         timer = 0;
+        if (state.cameraFitting) return;
         replanPins();
       }, 80);
     };
@@ -1666,6 +1696,26 @@ if (typeof module !== "undefined" && module.exports) {
         /* 旧 SDK */
       }
     }
+  }
+
+  var cameraFitTimer = 0;
+  // 与常见 fitBounds 动画大致对齐；动画中不重钉，结束后再算一次聚合。
+  var CAMERA_FIT_MS = 800;
+
+  function beginCameraFit() {
+    state.cameraFitting = true;
+    if (cameraFitTimer) window.clearTimeout(cameraFitTimer);
+    cameraFitTimer = window.setTimeout(endCameraFit, reducedMotion() ? 0 : CAMERA_FIT_MS);
+  }
+
+  function endCameraFit() {
+    if (cameraFitTimer) {
+      window.clearTimeout(cameraFitTimer);
+      cameraFitTimer = 0;
+    }
+    if (!state.cameraFitting) return;
+    state.cameraFitting = false;
+    replanPins();
   }
 
   function fitToPoints(points) {
@@ -1683,8 +1733,9 @@ if (typeof module !== "undefined" && module.exports) {
       if (!any) return Promise.resolve();
       return whenMapIdle().then(function () {
         if (!state.map || state.provider !== "tencent") return;
+        // 先飞镜头，动画期间不拆钉；图片加载也不堵在这条链上。
+        beginCameraFit();
         state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
-        replanPins();
       });
     }
     var mapboxgl = window.mapboxgl;
@@ -1694,8 +1745,8 @@ if (typeof module !== "undefined" && module.exports) {
     });
     return whenMapIdle().then(function () {
       if (!state.map || state.provider !== "mapbox") return;
+      beginCameraFit();
       state.map.fitBounds(mbBounds, { padding: fitPadding(), maxZoom: 12 });
-      replanPins();
     });
   }
 

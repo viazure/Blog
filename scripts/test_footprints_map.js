@@ -769,6 +769,28 @@ function main() {
 
   pass("窄屏 sheet、年份灰点、Esc/下扫与归位约定已落地");
 
+
+  // 切年：已加载过的照片要复用，加载不得卡住地图动画。
+  if (!/FootprintsImgPool/.test(fp) || !/function adoptCachedShots\(/.test(fp)) {
+    fail("列表切年应收回并复用已解码的缩略图，不要 innerHTML 后直接丢弃再下");
+  }
+  if (!/function pinImageEl\(/.test(map) || !/pool.harvest && entry.el/.test(map)) {
+    fail("卸钉时应把钉图收回图片池，创建钉时走 pinImageEl 复用");
+  }
+  if (!/decoding = "async"/.test(map) || !/decoding = "async"/.test(fp)) {
+    fail("钉图与缩略图应 decoding=async，避免解码抢主线程");
+  }
+  if (!/state.cameraFitting/.test(map) || !/function beginCameraFit\(/.test(map)) {
+    fail("fitBounds 动画期间应忽略 zoomend 重钉");
+  }
+  if (/fitBounds\([\s\S]{0,80}replanPins\(\)/.test(map)) {
+    fail("fitBounds 刚启动时不应同步 replanPins，以免动画中拆钉重下图片");
+  }
+  if (!/state.mapIdleOnce/.test(map)) {
+    fail("地图已就绪后切年不应再等 tilesloaded 才飞镜头");
+  }
+  pass("切年复用已加载图片，并把加载从地图动画里拆开");
+
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");
     process.exit(1);

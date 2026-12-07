@@ -288,6 +288,9 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   - 允许轻叠；半直径内 2–3 点扇形错位；超过 3 点收成聚合钉。
   - 规划纯函数在 `footprints-map-plan.js`；`fitBounds` 留白按面板开合计。
   - **相机**：选地点飞入；关面板/取消选中**不**复位；**只有切年**才 `fitToPoints`。
+    切年时列表缩略图与地图钉收回已解码的 `<img>` 再挂回去，不要拆掉重下；`fitBounds`
+    动画期间忽略 `zoomend` 重钉，图片用 `decoding="async"`，加载不得卡住镜头。地图已
+    就绪后切年不必再等 `tilesloaded`。
     定位：过远缓动到约 zoom 10；已在舒适框内则只高亮。`prefers-reduced-motion` 时瞬间跳。
     工具条「定位我的位置」不准确定位（`enableHighAccuracy: false`）。权限询问中不设短超时，避免浏览器把站点记成拒绝；已授权后再取点，超时约 15 秒。过程在工具条下方显示「正在定位…」，成功走同一套 `easeCameraTo` 舒适框；失败提示不再占用空地图文案。
 - 深色：腾讯用**官方内置主题** `mapStyleId: "DARK"`，切主题 `setMapStyleId("DARK"/"LIGHT")`；
