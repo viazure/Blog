@@ -47,7 +47,7 @@
 
   /**
    * 聚合泡泡第二行：按唯一地点计。
-   * 1 → 只写名；2 → 「A、B」（最新在前）；3+ → 「A等 N 条」。
+   * 1 → 只写名；2 → 「A、B」（最新在前）；3+ → 「A 等 N 条」。
    * @param {Array<string|{name:string}>|string} placesOrNames 最新优先
    * @param {number=} placeCount 唯一地点数；缺省时用 names 长度
    */
@@ -80,7 +80,7 @@
     var base = names[0] || "";
     var others = Math.max(n - 1, 0);
     if (!base) return String(n) + " 条记录";
-    return base + "等 " + others + " 条";
+    return base + " 等 " + others + " 条";
   }
 
   /**

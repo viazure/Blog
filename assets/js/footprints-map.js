@@ -1175,7 +1175,7 @@ if (typeof module !== "undefined" && module.exports) {
     var base = cleaned[0] || "";
     var others = Math.max(n - 1, 0);
     if (!base) return String(n) + " 条记录";
-    return base + "等 " + others + " 条";
+    return base + " 等 " + others + " 条";
   }
 
   function clusterPhotoCount(plan) {
@@ -2113,9 +2113,9 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   function fogInkRgb() {
-    var raw = (cssVar("--fp-fog-ink") || "32, 33, 36").trim();
-    if (!/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(raw)) return "32, 33, 36";
-    return raw.replace(/\s+/g, "");
+    // 罩层跟底图深浅（isMapDark），不跟站点主题 CSS --fp-fog-ink。
+    // 浅色底用深灰罩，深色底用浅灰罩，避免浅站配深色底时几乎看不见。
+    return isMapDark() ? "232,234,237" : "32,33,36";
   }
 
   function visitInYear(visit, year) {
@@ -3266,6 +3266,8 @@ if (typeof module !== "undefined" && module.exports) {
           /* ignore */
         }
       }
+      // lighting/底图深浅变化时罩层颜色跟着 isMapDark()，这里补一次重绘。
+      syncFog();
       return;
     }
     if (state.provider === "mapbox") {

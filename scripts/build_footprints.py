@@ -652,7 +652,7 @@ def _short_name(name: str) -> str:
 
 
 def _when_label(when: dict) -> str:
-    """到访日期标签，保留真实精度：只到月就写「2024年4月」，不补 1 日。
+    """到访日期标签，保留真实精度：只到月就写「2024 年 4 月」，不补 1 日。数字与中文之间留空格。
 
     与 SSR 模板、前端 renderRow 共用同一套文字，三处不要各写一份。
     precision=unknown 时返回空串：列表末尾不写「年份未定」。
@@ -662,12 +662,12 @@ def _when_label(when: dict) -> str:
     if precision == "unknown" or not start:
         return ""
     if precision == "year":
-        return f"{start}年"
+        return f"{start} 年"
     if precision == "month":
-        return f"{start[0:4]}年{int(start[5:7])}月"
+        return f"{start[0:4]} 年 {int(start[5:7])} 月"
     if precision == "day":
-        return f"{start[0:4]}年{int(start[5:7])}月{int(start[8:10])}日"
-    return f"{start[0:4]}年{int(start[5:7])}月{int(start[8:10])}日 {start[11:16]}"
+        return f"{start[0:4]} 年 {int(start[5:7])} 月 {int(start[8:10])} 日"
+    return f"{start[0:4]} 年 {int(start[5:7])} 月 {int(start[8:10])} 日 {start[11:16]}"
 
 
 def _when_span(when: dict) -> str:
@@ -679,9 +679,9 @@ def _when_span(when: dict) -> str:
         return ""
     start_label = _when_label(when)
     if precision == "day" and start[:7] == end[:7]:
-        return f"{start_label}–{int(end[8:10])}日"
+        return f"{start_label}–{int(end[8:10])} 日"
     if precision == "month" and start[:4] == end[:4]:
-        return f"{start_label}–{int(end[5:7])}月"
+        return f"{start_label}–{int(end[5:7])} 月"
     return f"{start_label}–{_when_label({**when, 'start': end})}"
 
 

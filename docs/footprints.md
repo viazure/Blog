@@ -157,7 +157,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 行结构：`{id, name, region?, admin?, public_location, visits[], photos[], articles[], visited_at}`。
   `visits[]` 是 `{id, when, label, span?, note?}`，`photos[]` 是 `{id, asset, caption?, visit_id?, place_id?}`，
   `articles[]` 是 `{article_ref, fragment, title?}`。
-- `label` 是**构建期格式化好**的到访日期（`2024年4月`、`2025年7月1日 09:30`），保留真实精度、不补
+- `label` 是**构建期格式化好**的到访日期（`2024 年 4 月`、`2025 年 7 月 1 日 09:30`），数字与中文之间留空格，保留真实精度、不补
   `-01`；`span` 只在跨日/跨月时出现。SSR 与前端共用这一份文字，不要在前端重写日期格式。
 - `visited_at` 是该行在这一年最近一次到访的 `label`，行首「次行」直接用它。
 - `articles[].title` 取文章 front matter 的 `title`，列表里用来替代泛称「文章」。
@@ -319,6 +319,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   `/footprints/cities.json` 短缓存 + SWR。**页面运行时不调 DataV / 高德 / PlaceSearch /
   Geocoder，也不加载腾讯 `libraries=service`。**
 - **坐标**：清单与 `cities.json` 均为 WGS84；腾讯底图渲染前转 GCJ-02；Mapbox 原值。
+- **罩层颜色**：跟底图深浅（`isMapDark()` / 设置里的「外观」），不跟站点主题。浅色底用深灰罩 `32,33,36`，深色底用浅灰罩 `232,234,237`；切换 lighting 或底图时会 `syncFog` 重绘。
 - **判定**：`assets/js/footprints-fog.js` 点在面 + 海边约 10km 吸附（`REACH=0.1°`）；
   权重按地点到访次数；筛年时只计该年。透明度常量 `FOG = { clear: Math.log(21), first: 0.6, opacity: 0.22 }`。
 - **加载**：迷雾默认关。地图 `afterMapReady` 后用 `requestIdleCallback` + `fetch(..., { priority: "low" })`

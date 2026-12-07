@@ -161,7 +161,16 @@ function main() {
   if (!/data-fog-worker=/.test(partial)) fail("模板应注入 data-fog-worker");
   if (!/buildTencentFogGeometries/.test(map)) fail("腾讯铺面应分帧构建 geometries");
   if (!/FOG_LOADING_TEXT/.test(map)) fail("开迷雾未就绪时应有加载文案");
+  if (!/function fogInkRgb\s*\(/.test(map)) fail("应有 fogInkRgb");
+  if (!/fogInkRgb[\s\S]{0,220}isMapDark\s*\(/.test(map)) fail("fogInkRgb 应跟 isMapDark，不跟站点主题 CSS");
+  if (/fogInkRgb[\s\S]{0,160}cssVar\("--fp-fog-ink"\)/.test(map)) fail("fogInkRgb 不应再以 --fp-fog-ink 为唯一来源");
+  if (!/232,\s*234,\s*237/.test(map) || !/32,\s*33,\s*36/.test(map)) fail("迷雾罩层应有深色浅灰 / 浅色深灰两套 RGB");
+  // 腾讯 applyBasemapFromSettings 提前 return 前须 syncFog，否则切 lighting 罩层色不更新。
+  if (!/provider === "tencent"[\s\S]{0,900}syncFog\(\);[\s\S]{0,80}return;/.test(map)) {
+    fail("腾讯 applyBasemapFromSettings 应在 return 前 syncFog");
+  }
   pass("迷雾默认关、idle 低优先预取、Worker/分帧铺面已接线");
+  pass("迷雾罩层跟 isMapDark；腾讯切底图会 syncFog");
 
 
   if (!/mapDrag:\s*true/.test(map)) fail("拖动默认应为 true");
@@ -394,11 +403,11 @@ function main() {
     if (clustered[0].clusterTitle !== "n3") fail("聚合应取最新地点名做标题");
     if (clustered[0].caption) fail("聚合标题不应再用单张照片 caption");
     if (typeof plan.clusterPlacesLabel !== "function") fail("应导出 clusterPlacesLabel");
-    if (plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4) !== "n3等 3 条") {
-      fail("3+ 地点文案应为「最新名等 N 条」，实际：" + plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4));
+    if (plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4) !== "n3 等 3 条") {
+      fail("3+ 地点文案应为「最新名 等 N 条」，实际：" + plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4));
     }
-    if (plan.clusterPlacesLabel(clustered[0].clusterPlaces, clustered[0].placeCount) !== "n3等 3 条") {
-      fail("4 个不同地点的聚合标签应为 n3等 3 条");
+    if (plan.clusterPlacesLabel(clustered[0].clusterPlaces, clustered[0].placeCount) !== "n3 等 3 条") {
+      fail("4 个不同地点的聚合标签应为 n3 等 3 条");
     }
 
     // 同地多钉只算 1 个地点：4 枚钉同一 placeId。
@@ -527,7 +536,7 @@ function main() {
     if (fanned.length !== 3) fail("半直径内 2–3 点应扇形错位保留多枚，不得过早 cluster");
     if (!fanned.some((p) => p.offsetX || p.offsetY)) fail("扇形错位应带非零 offset");
     pass("照片钉 / 水滴钉 / 扇形 / 聚合规划与点击分流正确");
-    pass("聚合文案按唯一地点：1 写名 / 2 顿号并列 / 3+「等 N 条」；同地多钉只算 1");
+    pass("聚合文案按唯一地点：1 写名 / 2 顿号并列 / 3+「… 等 N 条」；同地多钉只算 1");
     if (typeof plan.pinDiameter !== "function") fail("应导出 pinDiameter");
     if (plan.pinDiameter(false) !== 42) fail("桌面默认钉外径应为 42");
     if (plan.pinDiameter(true) !== 38) fail("窄屏默认钉外径应为 38");
@@ -625,7 +634,7 @@ function main() {
   }
   const planLabelSrc = read(planPath, "footprints-map-plan.js");
   if (!/、/.test(planLabelSrc) || !/等 /.test(planLabelSrc)) {
-    fail("plan 层 clusterPlacesLabel 应支持顿号并列与「等 N 条」");
+    fail("plan 层 clusterPlacesLabel 应支持顿号并列与「… 等 N 条」");
   }
   if (!/basemap/.test(map) || !/showLabels/.test(map) || !/showPois/.test(map)) {
     fail("地图设置应含底图样式 / 道路地名 / POI");

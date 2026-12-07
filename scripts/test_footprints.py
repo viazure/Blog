@@ -638,7 +638,7 @@ class FootprintsTest(unittest.TestCase):
     # ------------------------------------------------ 页面展示字段（阶段 B）
 
     def test_visit_label_keeps_real_precision(self):
-        # 只到月就写「2024年4月」，不补 -01；精确到时刻才带时间。
+        # 只到月就写「2024 年 4 月」，不补 -01；精确到时刻才带时间。
         def mutate(obj):
             obj["visits"].append(
                 {
@@ -661,9 +661,9 @@ class FootprintsTest(unittest.TestCase):
         for row in shard["places"]:
             for visit in row["visits"]:
                 labels[visit["id"]] = visit["label"]
-        self.assertEqual(labels["visit_demo_day"], "2024年4月6日")
-        self.assertEqual(labels["visit_demo_month"], "2024年4月")
-        self.assertEqual(labels["visit_demo_minute"], "2024年5月6日 07:08")
+        self.assertEqual(labels["visit_demo_day"], "2024 年 4 月 6 日")
+        self.assertEqual(labels["visit_demo_month"], "2024 年 4 月")
+        self.assertEqual(labels["visit_demo_minute"], "2024 年 5 月 6 日 07:08")
 
     def test_unknown_visit_label_is_not_a_guessed_year(self):
         shard = build_shards(self.load())["unknown"]
@@ -704,7 +704,7 @@ class FootprintsTest(unittest.TestCase):
     def test_cross_day_visit_gets_span(self):
         shard = build_shards(self.load())["years"][2024]
         row = [r for r in shard["places"] if r["id"] == "place_demo_park"][0]
-        self.assertEqual(row["visits"][0]["span"], "2024年4月6日–8日")
+        self.assertEqual(row["visits"][0]["span"], "2024 年 4 月 6 日–8 日")
 
     def test_row_carries_latest_visit_label(self):
         # 行首「次行」用 visited_at，等于该年最近一次到访的 label。
