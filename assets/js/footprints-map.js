@@ -630,22 +630,78 @@ if (typeof module !== "undefined" && module.exports) {
   var restoreCameraTimer = 0;
   var SHEET_CLOSE_MS = 260; // 对齐窄屏 sheet 0.24s transform
   // 面板开合由 footprints.js 管（含路径导航）；切年才 fit，窄屏开合不 resize。
+  // 仅「刚打开」才等 CSS 落稳；已开着时 whenSheetSettled 立刻 resolve。
+  var sheetWasOpen = !!(stage && stage.hasAttribute("data-fp-list-open"));
+  var sheetSettling = false;
+  var sheetSettleTimer = 0;
+  var sheetSettleWaiters = [];
+
+  function finishSheetSettle() {
+    sheetSettling = false;
+    if (sheetSettleTimer) {
+      window.clearTimeout(sheetSettleTimer);
+      sheetSettleTimer = 0;
+    }
+    var waiters = sheetSettleWaiters.splice(0, sheetSettleWaiters.length);
+    for (var i = 0; i < waiters.length; i++) {
+      try {
+        waiters[i]();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }
+
+  function beginSheetSettle() {
+    if (reducedMotion() || !isNarrow()) {
+      finishSheetSettle();
+      return;
+    }
+    sheetSettling = true;
+    if (sheetSettleTimer) window.clearTimeout(sheetSettleTimer);
+    sheetSettleTimer = window.setTimeout(finishSheetSettle, SHEET_CLOSE_MS);
+  }
+
+  function syncSheetOpenState() {
+    var open = !!(stage && stage.hasAttribute("data-fp-list-open"));
+    if (open && !sheetWasOpen) {
+      sheetWasOpen = true;
+      beginSheetSettle();
+    } else if (!open && sheetWasOpen) {
+      sheetWasOpen = false;
+      finishSheetSettle();
+    } else {
+      sheetWasOpen = open;
+    }
+  }
+
+  if (stage && typeof MutationObserver !== "undefined") {
+    try {
+      var sheetOpenMo = new MutationObserver(function () {
+        syncSheetOpenState();
+      });
+      sheetOpenMo.observe(stage, { attributes: true, attributeFilter: ["data-fp-list-open"] });
+    } catch (eMo) {
+      /* ignore */
+    }
+  }
 
   function whenSheetSettled() {
     return new Promise(function (resolve) {
+      syncSheetOpenState();
       if (reducedMotion() || !isNarrow()) {
         resolve();
         return;
       }
-      if (!stage || !stage.hasAttribute("data-fp-list-open")) {
+      if (!stage || !stage.hasAttribute("data-fp-list-open") || !sheetSettling) {
         resolve();
         return;
       }
       var panelEl = stage.querySelector("[data-fp-panel], .fp-panel, .fp-list");
-      var done = false;
-      function finish() {
-        if (done) return;
-        done = true;
+      var cleaned = false;
+      function cleanup() {
+        if (cleaned) return;
+        cleaned = true;
         if (panelEl) {
           try {
             panelEl.removeEventListener("transitionend", onEnd);
@@ -653,12 +709,16 @@ if (typeof module !== "undefined" && module.exports) {
             /* ignore */
           }
         }
-        resolve();
       }
       function onEnd(ev) {
         if (ev && ev.propertyName && ev.propertyName.indexOf("transform") === -1) return;
-        finish();
+        // transition 提前结束：统一走 finishSheetSettle，由 waiter resolve。
+        finishSheetSettle();
       }
+      sheetSettleWaiters.push(function () {
+        cleanup();
+        resolve();
+      });
       if (panelEl) {
         try {
           panelEl.addEventListener("transitionend", onEnd);
@@ -666,7 +726,6 @@ if (typeof module !== "undefined" && module.exports) {
           /* ignore */
         }
       }
-      window.setTimeout(finish, SHEET_CLOSE_MS);
     });
   }
 
@@ -3127,16 +3186,6 @@ if (typeof module !== "undefined" && module.exports) {
 
   var cameraAnimating = false;
   var cameraDirtyBound = false;
-  var cameraAnimTimer = 0;
-
-  function markCameraAnimating(duration) {
-    cameraAnimating = true;
-    if (cameraAnimTimer) window.clearTimeout(cameraAnimTimer);
-    cameraAnimTimer = window.setTimeout(function () {
-      cameraAnimating = false;
-      cameraAnimTimer = 0;
-    }, Math.max(50, (duration || 0) + 80));
-  }
 
   function markCameraDirty() {
     if (cameraAnimating || !state.savedCamera) return;

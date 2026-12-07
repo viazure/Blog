@@ -822,6 +822,12 @@ function main() {
   if (!/whenSheetSettled\(\)\.then\(/.test(map) || !/function scheduleLocate\(/.test(map)) {
     fail("定位飞入窄屏应等 sheet 落稳再 easeCameraTo");
   }
+  if (!/sheetSettling/.test(map) || !/!sheetSettling/.test(map) || !/syncSheetOpenState/.test(map)) {
+    fail("whenSheetSettled 应识别 sheet 已开（无打开动画）并立刻 resolve，不要固定空等");
+  }
+  if (/function markCameraAnimating\(/.test(map) || /cameraAnimTimer/.test(map)) {
+    fail("markCameraAnimating / cameraAnimTimer 已无调用点，应删除");
+  }
   if (!/if \(state.cameraFitting\) return/.test(map) || !/function paintMarkers\(/.test(map)) {
     fail("fit 期间 paintMarkers/replanPins 应直接返回");
   }
