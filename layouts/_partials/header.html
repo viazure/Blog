@@ -1,14 +1,48 @@
-<div class="navbar" role="navigation">
+{{- $fpNav := eq (.Layout | default .Params.layout) "footprints" -}}
+{{- $fpAvatar := "" -}}
+{{- $fpAvatar2x := "" -}}
+{{- $fpName := site.Params.author.name | default "viazure" -}}
+{{- if $fpNav -}}
+  {{- with site.Params.author.avatar -}}
+    {{- with resources.Get . -}}
+      {{- if eq .MediaType.SubType "svg" -}}
+        {{- $fpAvatar = .RelPermalink -}}
+      {{- else -}}
+        {{- $img1 := .Fill "64x64 center webp" -}}
+        {{- $img2 := .Fill "128x128 center webp" -}}
+        {{- $fpAvatar = $img1.RelPermalink -}}
+        {{- $fpAvatar2x = $img2.RelPermalink -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<div class="navbar{{ if $fpNav }} fp-nav{{ end }}" role="navigation"{{ if $fpNav }} data-fp-nav data-fp-nav-mode="compact"{{ end }}>
     <nav class="menu" aria-label="Main Navigation">
-        <a href="{{ .Site.Home.RelPermalink }}" class="logo">
+        {{- if $fpNav -}}
+        <button type="button" class="fp-nav-brand" data-fp-nav-expand aria-label="打开菜单" aria-expanded="false">
+            {{- if $fpAvatar -}}
+            <img class="fp-nav-avatar" src="{{ $fpAvatar }}"{{ with $fpAvatar2x }} srcset="{{ . }} 2x"{{ end }} alt="" width="24" height="24" decoding="async">
+            {{- else -}}
+            <span class="fp-nav-avatar fp-nav-avatar--fallback" aria-hidden="true">{{ substr $fpName 0 1 }}</span>
+            {{- end -}}
+            <span class="fp-nav-name">{{ $fpName }}</span>
+        </button>
+        {{- else -}}
+        <a href="{{ .Site.Home.RelPermalink }}" class="logo" aria-label="首页">
             {{ partial "svgs/home.svg" (dict "height" 25 "width" 25) . }}
         </a>
+        {{- end -}}
         <input type="checkbox" id="menu-trigger" class="menu-trigger" />
-        <label for="menu-trigger" aria-label="打开/关闭菜单">
+        <label for="menu-trigger" class="menu-icon-wrap" aria-label="打开/关闭菜单">
             <span class="menu-icon">
                 {{ partial "svgs/menu.svg" (dict "height" 25 "width" 25) . }}
             </span>
         </label>
+        {{- if $fpNav -}}
+        <a href="{{ .Site.Home.RelPermalink }}" class="logo fp-nav-home" aria-label="首页" hidden>
+            {{ partial "svgs/home.svg" (dict "height" 25 "width" 25) . }}
+        </a>
+        {{- end -}}
 
         <div class="trigger">
             <ul class="trigger-container">
@@ -68,6 +102,9 @@
                 {{ partial "svgs/sun.svg" (dict "height" 21 "width" 21 "class" "mode-sunny" "title" "LIGHT") . }}
                 {{ partial "svgs/sun.svg" (dict "height" 21 "width" 21 "class" "mode-moon" "title" "DARK") . }}
             </a>
+            {{- if $fpNav -}}
+            <button type="button" class="fp-nav-collapse" data-fp-nav-collapse aria-label="收起菜单" aria-expanded="true">收起</button>
+            {{- end -}}
         </div>
     </nav>
 </div>

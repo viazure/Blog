@@ -1,0 +1,88 @@
+{{/* 足迹页单行地点（SSR 用）。JS 侧 renderRow 必须产出同样的结构，
+     对照见 docs/ssr-js-fields.md。参数：row（分片里的地点行）、articles（article_ref → 永久链接）、
+     unknown（是否「年份未定」分片）。 */}}
+{{- $row := .row -}}
+{{- $articles := .articles -}}
+{{- $unknown := .unknown -}}
+{{- $visits := $row.visits | default (slice) -}}
+{{- $photos := $row.photos | default (slice) -}}
+{{- $links := $row.articles | default (slice) -}}
+{{/* 次要行：该年最近到访日期，保留真实精度。年份未定时没有日期，退回区位，不重复「年份未定」。 */}}
+{{- $when := "" -}}
+{{- if $unknown -}}
+  {{- $when = $row.region | default "" -}}
+{{- else -}}
+  {{- $when = $row.visited_at | default "" -}}
+{{- end -}}
+{{- $titles := slice -}}
+{{- range $links -}}
+  {{- $t := .title | default "" -}}
+  {{- if and $t (not (in $titles $t)) }}{{ $titles = $titles | append $t }}{{ end -}}
+{{- end -}}
+{{- $expandable := or (gt (len $photos) 0) (gt (len $links) 0) (gt (len $visits) 1) -}}
+{{- $visitIDs := slice -}}
+{{- range $visits }}{{ $visitIDs = $visitIDs | append .id }}{{ end -}}
+<li class="fp-row" id="fp-place-{{ $row.id }}" data-fp-row data-fp-place="{{ $row.id }}" data-fp-visits="{{ delimit $visitIDs " " }}">
+{{- if $expandable }}
+    <details class="fp-item" data-fp-detail>
+        <summary class="fp-sum" data-fp-sum>
+            <span class="fp-head">
+                {{- $placeTitle := $row.region | default $row.name -}}
+                <span class="fp-name">{{ $placeTitle }}</span>
+                {{ with $when }}<span class="fp-when">{{ . }}</span>{{ end }}
+            </span>
+            {{- if and $row.region $row.name (ne $row.region $row.name) }}
+            <span class="fp-region">{{ $row.name }}</span>
+            {{- end }}
+            <span class="fp-sub">
+                {{- $parts := slice -}}
+                {{- if gt (len $photos) 0 }}{{ $parts = $parts | append (replace (T "footprints.photos_count") "{n}" (printf "%d" (len $photos))) }}{{ end -}}
+                {{- range $titles }}{{ $parts = $parts | append . }}{{ end -}}
+                {{- delimit $parts " · " -}}
+            </span>
+        </summary>
+        <div class="fp-body">
+            {{- if gt (len $visits) 0 }}
+            <ul class="fp-visits">
+                {{- range $visits }}
+                <li id="fp-visit-{{ .id }}" data-fp-visit="{{ .id }}">
+                    <span class="fp-visit-when">{{ .span | default .label }}</span>
+                    {{- with .note }}<span class="fp-visit-note">{{ . }}</span>{{ end }}
+                </li>
+                {{- end }}
+            </ul>
+            {{- end }}
+            {{- if gt (len $photos) 0 }}
+            {{/* 照片只留 <img>，不包 <a>：现有灯箱跳过 <a> 内的图，包起来就接管不到。
+                 tabindex + role=button 让键盘也能开（footprints.js 把 Enter/Space 转成 click）。 */}}
+            <div class="fp-shots">
+                {{- range $photos }}
+                <img class="fp-shot" src="{{ .asset }}" alt="{{ .caption | default $row.name }}"{{ with .caption }} title="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ .caption | default $row.name }}">
+                {{- end }}
+            </div>
+            {{- end }}
+            {{- if gt (len $links) 0 }}
+            <ul class="fp-articles">
+                {{- range $links }}
+                {{- $href := index $articles .article_ref -}}
+                {{- if $href }}
+                <li><a class="fp-article" href="{{ $href }}#{{ .fragment }}">{{ .title | default .article_ref }}</a></li>
+                {{- end }}
+                {{- end }}
+            </ul>
+            {{- end }}
+        </div>
+    </details>
+{{- else }}
+    <div class="fp-item fp-item-flat">
+        <span class="fp-head">
+            {{- $placeTitle := $row.region | default $row.name -}}
+            <span class="fp-name">{{ $placeTitle }}</span>
+            {{ with $when }}<span class="fp-when">{{ . }}</span>{{ end }}
+        </span>
+        {{- if and $row.region $row.name (ne $row.region $row.name) }}
+        <span class="fp-region">{{ $row.name }}</span>
+        {{- end }}
+    </div>
+{{- end }}
+</li>

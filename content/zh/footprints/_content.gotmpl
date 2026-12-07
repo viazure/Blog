@@ -1,0 +1,46 @@
+{{/* 足迹页的年份 / 地点 / 年+地点页面在构建期生成（Hugo content adapter）。
+     真源是 scripts/build_footprints.py 写出的 static/data/footprints/index.json：
+     years[] 是实际有到访的年份（倒序），places[].years[] 是该地出现过的年份。
+     没有分片（还没跑构建脚本）时只保留 /footprints/ 总览，页面自己提示先生成分片。
+     这里只写路径与状态参数，标记与数据都复用 layouts/page/footprints.html。 */}}
+{{- $indexPath := "static/data/footprints/index.json" -}}
+{{- $index := dict -}}
+{{- if os.FileExists $indexPath -}}
+  {{- $index = os.ReadFile $indexPath | transform.Unmarshal -}}
+{{- end -}}
+{{- $years := $index.years | default (slice) -}}
+{{- $places := $index.places | default (slice) -}}
+
+{{- range $years -}}
+  {{- $year := int . -}}
+  {{- $.AddPage (dict
+    "path" (printf "%d" $year)
+    "title" (printf "足迹 · %d 年" $year)
+    "type" "page"
+    "layout" "footprints"
+    "params" (dict "fpYear" $year)
+  ) -}}
+{{- end -}}
+
+{{- range $places -}}
+  {{- $place := . -}}
+  {{- $placeID := string $place.id -}}
+  {{- $placeYears := $place.years | default (slice) -}}
+  {{- $.AddPage (dict
+    "path" (printf "place/%s" $placeID)
+    "title" (printf "足迹 · %s" (string $place.name))
+    "type" "page"
+    "layout" "footprints"
+    "params" (dict "fpPlace" $placeID)
+  ) -}}
+  {{- range $placeYears -}}
+    {{- $year := int . -}}
+    {{- $.AddPage (dict
+      "path" (printf "%d/place/%s" $year $placeID)
+      "title" (printf "足迹 · %d 年 · %s" $year (string $place.name))
+      "type" "page"
+      "layout" "footprints"
+      "params" (dict "fpYear" $year "fpPlace" $placeID)
+    ) -}}
+  {{- end -}}
+{{- end -}}

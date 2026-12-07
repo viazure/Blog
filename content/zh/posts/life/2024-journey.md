@@ -11,6 +11,7 @@ tags:
   - gallery
   - journey
 toc: true
+tocEndLevel: 2
 share: true
 ---
 

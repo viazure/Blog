@@ -4,5 +4,5 @@ layout: workouts
 type: page
 url: /workouts/
 comments: false
-exclude_from_rss: false
+exclude_from_rss: true
 ---

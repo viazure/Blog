@@ -1,0 +1,330 @@
+{
+  "schema": 1,
+  "crs": "WGS84",
+  "places": [
+    {
+      "id": "place_yunxi_shiyan",
+      "name": "郧西县、十堰市市区",
+      "region": "十堰市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-42"
+      },
+      "public_location": {
+        "lat": 32.984916,
+        "lng": 110.420112,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_wudangshan",
+      "name": "武当山",
+      "region": "十堰市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-42"
+      },
+      "public_location": {
+        "lat": 32.400048,
+        "lng": 111.005208,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_qianyuanshan",
+      "name": "乾元山（金光洞、银光洞）",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.85766,
+        "lng": 104.603789,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_doumengshan",
+      "name": "窦圌山",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.910493,
+        "lng": 104.807791,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_longquanshan",
+      "name": "龙泉山",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.525465,
+        "lng": 104.30535,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_chengdu_city",
+      "name": "成都市区",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.643808,
+        "lng": 104.184982,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_wenjiang",
+      "name": "温江",
+      "region": "成都市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.710565,
+        "lng": 103.839507,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_jianmenguan",
+      "name": "剑门关",
+      "region": "广元市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 32.255282,
+        "lng": 105.545104,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_guangyuan_half_marathon",
+      "name": "广元半程马拉松",
+      "region": "广元市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 32.434157,
+        "lng": 105.8556,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_shaoyang_city",
+      "name": "邵阳市市区",
+      "region": "邵阳市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 27.243167,
+        "lng": 111.459505,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_changsha_city",
+      "name": "长沙市市区",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.193856,
+        "lng": 112.97091,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_hunan_museum",
+      "name": "湖南省博物馆",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.191665,
+        "lng": 113.012309,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_yuelushan",
+      "name": "岳麓山",
+      "region": "长沙市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-43"
+      },
+      "public_location": {
+        "lat": 28.184083,
+        "lng": 112.933159,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_guilin_city",
+      "name": "桂林市市区",
+      "region": "桂林市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-45"
+      },
+      "public_location": {
+        "lat": 25.270921,
+        "lng": 110.291459,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_gaobeidian_city",
+      "name": "高碑店市市区",
+      "region": "高碑店市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-13"
+      },
+      "public_location": {
+        "lat": 39.326335,
+        "lng": 115.866876,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_xichang_city",
+      "name": "西昌市市区",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.890058,
+        "lng": 102.258819,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_qionghai",
+      "name": "邛海",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.83706,
+        "lng": 102.270006,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_xichang_marathon",
+      "name": "西昌马拉松",
+      "region": "西昌市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 27.874471,
+        "lng": 102.264062,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_nanchong_city",
+      "name": "南充市市区",
+      "region": "南充市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.798817,
+        "lng": 106.094635,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_xishan",
+      "name": "西山风景区",
+      "region": "南充市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 30.806467,
+        "lng": 106.054611,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_jiangyou_marathon",
+      "name": "江油马拉松",
+      "region": "江油市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-51"
+      },
+      "public_location": {
+        "lat": 31.777344,
+        "lng": 104.749874,
+        "crs": "WGS84",
+        "granularity": "approx"
+      }
+    },
+    {
+      "id": "place_tongren_gucheng",
+      "name": "铜仁古城",
+      "region": "铜仁市",
+      "admin": {
+        "country": "CN",
+        "province": "CN-52"
+      }
+    }
+  ]
+}

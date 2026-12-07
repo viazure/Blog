@@ -12,6 +12,10 @@
 | 音乐周期 | `/data/music/period-{id}.json` | `7day` `1month` `3month` `6month` `12month` `overall` |
 | 书架 meta | `/data/shelf/meta.json` | `emit_shelf`：categories |
 | 书架分类 | `/data/shelf/cat-{id}.json` | `book` `movie` `tv` `game` `podcast`（**不含** `performance`） |
+| 足迹索引 | `/data/footprints/index.json` | `build_footprints.py`：`years` / `default_year` / `places` / **`year_lit`**（逐年 `provinces`+计数）/ `unknown` |
+| 足迹全部记录 | `/data/footprints/all.json` | 浏览主数据：`visits[]` + `places[]` + `lit`（总览浅底） |
+| 足迹年份 | `/data/footprints/year-{YYYY}.json` | 仍生成（兼容）；舞台按路径筛选，主数据仍读 `all.json` |
+| 足迹年份未定 | `/data/footprints/year-unknown.json` | `unknown` 精度的到访；**总生成**，不并进任何年份 |
 
 音乐 Tab id 为 `music`（仅 UI）；数据在 music 分片中，其余分类在 shelf 分片中。
 

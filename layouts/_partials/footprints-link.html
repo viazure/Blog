@@ -1,0 +1,42 @@
+{{/* 文末「相关足迹」：正文之后、目录之前（layouts/single.html）。
+     只给一条轻量回链到足迹地图（按文内地点推出的最近年份），
+     不再罗列全部地点——游记正文 TOC 已有小节导航，文末清单占焦过大。 */}}
+{{- $ref := "" -}}
+{{- with .File -}}
+  {{- $ref = replace .Path "\\" "/" | strings.TrimSuffix ".md" -}}
+{{- end -}}
+{{- $links := slice -}}
+{{- $visitMeta := dict -}}
+{{- with hugo.Data.footprints -}}
+  {{- with index . "article-links" -}}
+    {{- range .links -}}
+      {{- if and $ref (eq .article_ref $ref) }}{{ $links = $links | append . }}{{ end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with .visits -}}
+    {{- range .visits -}}
+      {{- $year := "" -}}
+      {{- if ne .when.precision "unknown" }}{{ $year = substr .when.start 0 4 }}{{ end -}}
+      {{- $visitMeta = merge $visitMeta (dict .id (dict "place" .place_id "year" $year)) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $bestYear := "" -}}
+{{- $hasLink := false -}}
+{{- range $links -}}
+  {{- $hasLink = true -}}
+  {{- $visitIDs := .visit_ids | default (slice) -}}
+  {{- range $visitID := $visitIDs -}}
+    {{- $meta := index $visitMeta $visitID -}}
+    {{- with $meta.year -}}
+      {{- if or (not $bestYear) (gt . $bestYear) }}{{ $bestYear = . }}{{ end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $hasLink -}}
+{{- $href := "/footprints/" -}}
+{{- with $bestYear }}{{ $href = printf "/footprints/%s/" . }}{{ end -}}
+<nav class="fp-related" aria-label="{{ T "footprints.related" }}">
+    <a class="fp-related-cta" href="{{ $href }}">{{ T "footprints.related_cta" }}</a>
+</nav>
+{{- end -}}

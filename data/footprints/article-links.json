@@ -1,0 +1,346 @@
+{
+  "schema": 1,
+  "links": [
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "郧西县十堰市市区",
+      "place_ids": [
+        "place_yunxi_shiyan"
+      ],
+      "visit_ids": [
+        "visit_yunxi_shiyan_2024_03"
+      ],
+      "photo_ids": [
+        "photo_yunxi_shiyan_2024_1",
+        "photo_yunxi_shiyan_2024_2",
+        "photo_yunxi_shiyan_2024_3",
+        "photo_yunxi_shiyan_2024_4",
+        "photo_yunxi_shiyan_2024_5",
+        "photo_yunxi_shiyan_2024_6",
+        "photo_yunxi_shiyan_2024_7",
+        "photo_yunxi_shiyan_2024_8",
+        "photo_yunxi_shiyan_2024_9"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "武当山",
+      "place_ids": [
+        "place_wudangshan"
+      ],
+      "visit_ids": [
+        "visit_wudangshan_2024_03"
+      ],
+      "photo_ids": [
+        "photo_wudangshan_2024_2",
+        "photo_wudangshan_2024_3",
+        "photo_wudangshan_2024_4",
+        "photo_wudangshan_2024_5",
+        "photo_wudangshan_2024_6",
+        "photo_wudangshan_2024_1"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "乾元山金光洞银光洞",
+      "place_ids": [
+        "place_qianyuanshan"
+      ],
+      "visit_ids": [
+        "visit_qianyuanshan_2024_04"
+      ],
+      "photo_ids": [
+        "photo_qianyuanshan_2024_2",
+        "photo_qianyuanshan_2024_1",
+        "photo_qianyuanshan_2024_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "窦圌山",
+      "place_ids": [
+        "place_doumengshan"
+      ],
+      "visit_ids": [
+        "visit_doumengshan_2024_09"
+      ],
+      "photo_ids": [
+        "photo_doumengshan_2024_1",
+        "photo_doumengshan_2024_2",
+        "photo_doumengshan_2024_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "龙泉山",
+      "place_ids": [
+        "place_longquanshan"
+      ],
+      "visit_ids": [
+        "visit_longquanshan_2024_06"
+      ],
+      "photo_ids": [
+        "photo_longquanshan_2024_2",
+        "photo_longquanshan_2024_1"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "成都市区",
+      "place_ids": [
+        "place_chengdu_city"
+      ],
+      "visit_ids": [
+        "visit_chengdu_city_2024_06"
+      ],
+      "photo_ids": [
+        "photo_chengdu_city_2024_1"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "温江",
+      "place_ids": [
+        "place_wenjiang"
+      ],
+      "visit_ids": [
+        "visit_wenjiang_2024_06"
+      ],
+      "photo_ids": [
+        "photo_wenjiang_2024_1",
+        "photo_wenjiang_2024_2"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "剑门关",
+      "place_ids": [
+        "place_jianmenguan"
+      ],
+      "visit_ids": [
+        "visit_jianmenguan_2024_06"
+      ],
+      "photo_ids": [
+        "photo_jianmenguan_2024_1",
+        "photo_jianmenguan_2024_2",
+        "photo_jianmenguan_2024_3",
+        "photo_jianmenguan_2024_4",
+        "photo_jianmenguan_2024_5",
+        "photo_jianmenguan_2024_6"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "广元半程马拉松",
+      "place_ids": [
+        "place_guangyuan_half_marathon"
+      ],
+      "visit_ids": [
+        "visit_guangyuan_half_marathon_2024_08"
+      ],
+      "photo_ids": [
+        "photo_guangyuan_half_marathon_2024_1",
+        "photo_guangyuan_half_marathon_2024_2",
+        "photo_guangyuan_half_marathon_2024_3",
+        "photo_guangyuan_half_marathon_2024_4",
+        "photo_guangyuan_half_marathon_2024_5",
+        "photo_guangyuan_half_marathon_2024_6",
+        "photo_guangyuan_half_marathon_2024_7"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "邵阳市市区",
+      "place_ids": [
+        "place_shaoyang_city"
+      ],
+      "visit_ids": [
+        "visit_shaoyang_city_2024_07"
+      ],
+      "photo_ids": [
+        "photo_shaoyang_city_2024_1",
+        "photo_shaoyang_city_2024_2",
+        "photo_shaoyang_city_2024_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "长沙市市区",
+      "place_ids": [
+        "place_changsha_city"
+      ],
+      "visit_ids": [
+        "visit_changsha_city_2024_07"
+      ],
+      "photo_ids": [
+        "photo_changsha_city_2024_1",
+        "photo_changsha_city_2024_2",
+        "photo_changsha_city_2024_3",
+        "photo_changsha_city_2024_4"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "湖南省博物馆",
+      "place_ids": [
+        "place_hunan_museum"
+      ],
+      "visit_ids": [
+        "visit_hunan_museum_2024_07"
+      ],
+      "photo_ids": [
+        "photo_hunan_museum_2024_1",
+        "photo_hunan_museum_2024_2",
+        "photo_hunan_museum_2024_3",
+        "photo_hunan_museum_2024_4"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "岳麓山",
+      "place_ids": [
+        "place_yuelushan"
+      ],
+      "visit_ids": [
+        "visit_yuelushan_2024_07"
+      ],
+      "photo_ids": [
+        "photo_yuelushan_2024_2",
+        "photo_yuelushan_2024_1",
+        "photo_yuelushan_2024_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "桂林市市区",
+      "place_ids": [
+        "place_guilin_city"
+      ],
+      "visit_ids": [
+        "visit_guilin_city_2024_07"
+      ],
+      "photo_ids": [
+        "photo_guilin_city_2024_2",
+        "photo_guilin_city_2024_3",
+        "photo_guilin_city_2024_4",
+        "photo_guilin_city_2024_5",
+        "photo_guilin_city_2024_1",
+        "photo_guilin_city_2024_6"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "高碑店市市区",
+      "place_ids": [
+        "place_gaobeidian_city"
+      ],
+      "visit_ids": [
+        "visit_gaobeidian_city_2024_10"
+      ],
+      "photo_ids": [
+        "photo_gaobeidian_city_2024_1"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "西昌市市区",
+      "place_ids": [
+        "place_xichang_city"
+      ],
+      "visit_ids": [
+        "visit_xichang_city_2024_11"
+      ],
+      "photo_ids": [
+        "photo_xichang_city_2024_1",
+        "photo_xichang_city_2024_2",
+        "photo_xichang_city_2024_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "邛海",
+      "place_ids": [
+        "place_qionghai"
+      ],
+      "visit_ids": [
+        "visit_qionghai_2024_11"
+      ],
+      "photo_ids": [
+        "photo_qionghai_2024_2",
+        "photo_qionghai_2024_3",
+        "photo_qionghai_2024_1",
+        "photo_qionghai_2024_4",
+        "photo_qionghai_2024_5",
+        "photo_qionghai_2024_6"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2024-journey",
+      "fragment": "西昌马拉松",
+      "place_ids": [
+        "place_xichang_marathon"
+      ],
+      "visit_ids": [
+        "visit_xichang_marathon_2024_11"
+      ],
+      "photo_ids": [
+        "photo_xichang_marathon_2024_1",
+        "photo_xichang_marathon_2024_2"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2025-journey",
+      "fragment": "南充市市区",
+      "place_ids": [
+        "place_nanchong_city"
+      ],
+      "visit_ids": [
+        "visit_nanchong_city_2025_01"
+      ],
+      "photo_ids": [
+        "photo_nanchong_city_2025_1",
+        "photo_nanchong_city_2025_2",
+        "photo_nanchong_city_2025_3",
+        "photo_nanchong_city_2025_4"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2025-journey",
+      "fragment": "西山风景区",
+      "place_ids": [
+        "place_xishan"
+      ],
+      "visit_ids": [
+        "visit_xishan_2025_01"
+      ],
+      "photo_ids": [
+        "photo_xishan_2025_2",
+        "photo_xishan_2025_1"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2025-journey",
+      "fragment": "江油马拉松",
+      "place_ids": [
+        "place_jiangyou_marathon"
+      ],
+      "visit_ids": [
+        "visit_jiangyou_marathon_2025_03"
+      ],
+      "photo_ids": [
+        "photo_jiangyou_marathon_2025_2",
+        "photo_jiangyou_marathon_2025_3"
+      ]
+    },
+    {
+      "article_ref": "posts/life/2025-journey",
+      "fragment": "贵州省铜仁市",
+      "place_ids": [
+        "place_tongren_gucheng"
+      ],
+      "visit_ids": [
+        "visit_tongren_gucheng_2025_05"
+      ]
+    }
+  ]
+}

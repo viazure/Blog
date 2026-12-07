@@ -26,3 +26,7 @@ _tmp/
 
 # local lactate threshold and other private build config
 .env
+
+# local map API keys (never commit)
+map-keys.env
+**/map-keys.env

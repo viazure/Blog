@@ -1,0 +1,39 @@
+{{ define "main" }}
+{{/* C1 小样：只用于本机核对，不进生产导航（menu.main 没有它），且 front matter 里
+     _build.render/list = never，构建产物不会发布。这里复用正式的地图容器与适配层，
+     用同一批公开示例数据验证坐标转换、亮暗两套、手势与失败重试。 */}}
+<div class="wrapper post data-page fp-page" data-fp-state="overview">
+    <main class="page-content" aria-label="Content">
+        <article>
+            <h1 class="visually-hidden">{{ .Title }}</h1>
+            <a class="fp-skip" href="#fp-list">{{ T "footprints.skip_list" }}</a>
+            <div class="fp-stage" data-fp-list-open>
+                {{ partial "footprint-map.html" . }}
+                <nav class="fp-years" data-fp-years aria-label="{{ T "footprints.legend_label" }}">
+                    <a class="fp-year-chip is-active" href="/footprints/" aria-current="page" data-fp-year-link="">{{ T "footprints.legend_all" }}</a>
+                </nav>
+                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-label="{{ T "footprints.panel_show" }}" title="{{ T "footprints.panel_show" }}" aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.panel_show" }}</button>
+                <aside class="fp-panel" id="fp-list" data-fp-panel tabindex="-1" aria-labelledby="fp-panel-title">
+                    {{ partial "footprints-panel-head.html" (dict "title" (T "footprints.panel_all") "sub" "") }}
+                    <p class="fp-status" role="status" data-fp-status hidden></p>
+                    <div class="fp-panel-body" data-fp-panel-body>
+                        <ul class="fp-rows" data-fp-rows></ul>
+                        <div class="fp-panel-extra" data-fp-panel-extra></div>
+                    </div>
+                </aside>
+            </div>
+                {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $fog := resources.Get "js/footprints-fog.js" -}}
+                {{- $plan := resources.Get "js/footprints-map-plan.js" -}}
+                {{- $mapjs := resources.Get "js/footprints-map.js" -}}
+                {{- $bundle := slice $js $fog $plan $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- if hugo.IsProduction -}}
+                  {{- $bundle = $bundle | minify | fingerprint }}
+<script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>
+                {{- else }}
+<script src="{{ $bundle.RelPermalink }}?v={{ $bundle.Content | md5 }}" defer></script>
+                {{- end }}
+        </article>
+    </main>
+</div>
+{{ end }}

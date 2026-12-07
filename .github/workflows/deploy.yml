@@ -48,6 +48,7 @@ jobs:
           python scripts/build_music.py
           python scripts/build_shelf.py
           python scripts/build_workouts.py
+          python scripts/build_footprints.py
 
       - name: Check data artifacts
         run: |
@@ -56,10 +57,18 @@ jobs:
             data/music.json \
             data/shelf.json \
             data/workouts.json \
+            data/footprints/meta.json \
+            data/footprints/places.json \
+            data/footprints/visits.json \
+            data/footprints/photos.json \
+            data/footprints/article-links.json \
+            data/footprints/admin-codes.json \
             static/trails.json \
             static/data/workouts/index.json \
             static/data/music/meta.json \
-            static/data/shelf/meta.json
+            static/data/shelf/meta.json \
+            static/data/footprints/index.json \
+            static/data/footprints/year-unknown.json
           do
             if [ ! -s "$f" ]; then
               echo "missing or empty: $f" >&2
@@ -87,6 +96,11 @@ jobs:
           sass --version
 
       - name: Build Web
+        env:
+          # 足迹地图凭据：先预留 Secrets，缺失时 Hugo 拿到的就是空串，
+          # 页面自动走「地图加载失败，重试」，构建仍然成功。
+          HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY: ${{ secrets.FOOTPRINTS_TENCENT_KEY }}
+          HUGO_PARAMS_FOOTPRINTS_MAP_MAPBOXTOKEN: ${{ secrets.FOOTPRINTS_MAPBOX_TOKEN }}
         run: hugo
 
       - name: Check published data pages
@@ -97,15 +111,26 @@ jobs:
             public/data/workouts/index.json \
             public/data/music/meta.json \
             public/data/shelf/meta.json \
+            public/data/footprints/index.json \
+            public/data/footprints/year-unknown.json \
             public/media/index.html \
             public/music/index.html \
-            public/workouts/index.html
+            public/workouts/index.html \
+            public/footprints/index.html
           do
             if [ ! -s "$f" ]; then
               echo "missing or empty after hugo: $f" >&2
               exit 1
             fi
           done
+
+      # 足迹页与文末轻链的结构断言（只做 SSR 静态检查，不跑浏览器）。
+      - name: Check footprints page
+        run: node scripts/check_footprints_page.js public
+
+      # 手写片段必须在 hugo 产物里真的有对应 id；不在未构建的 lint 里重实现 slug。
+      - name: Check footprints fragments
+        run: python scripts/build_footprints.py --check-fragments public
 
       - name: Deploy Web
         uses: peaceiris/actions-gh-pages@v4

@@ -7,6 +7,18 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
+      - "data/footprints/**"
+      - "docs/footprints.md"
+      - "content/zh/pages/footprints.md"
+      - "layouts/page/footprints.html"
+      - "layouts/_partials/footprints-*.html"
+      - "assets/js/footprints.js"
+      - "assets/js/footprints-map.js"
+      - "assets/js/gcj02.js"
+      - "assets/sass/_footprints*.scss"
+      - "assets/sass/page-footprints.scss"
+      - "i18n/zh-cn.yaml"
+      - "static/_headers"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -18,6 +30,18 @@ on:
       - "assets/sass/_workouts.scss"
       - "layouts/_partials/session-clock-script.html"
       - "scripts/**"
+      - "data/footprints/**"
+      - "docs/footprints.md"
+      - "content/zh/pages/footprints.md"
+      - "layouts/page/footprints.html"
+      - "layouts/_partials/footprints-*.html"
+      - "assets/js/footprints.js"
+      - "assets/js/footprints-map.js"
+      - "assets/js/gcj02.js"
+      - "assets/sass/_footprints*.scss"
+      - "assets/sass/page-footprints.scss"
+      - "i18n/zh-cn.yaml"
+      - "static/_headers"
       - "pyproject.toml"
       - "requirements-dev.txt"
       - ".github/workflows/lint.yml"
@@ -52,6 +76,9 @@ jobs:
       - name: Data source tests
         run: python scripts/test_data_sources.py
 
+      - name: Footprints data tests
+        run: python scripts/test_footprints.py
+
   tip-guard:
     runs-on: ubuntu-latest
     steps:
@@ -69,3 +96,56 @@ jobs:
 
       - name: Heart rate scrub regression
         run: node scripts/check_hr_scrub.js
+
+      - name: WGS84 to GCJ-02 conversion
+        run: node scripts/test_gcj02.js
+
+      - name: Footprints map adapter
+        run: node scripts/test_footprints_map.js
+
+  footprints-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "latest"
+          extended: true
+
+      # 结构断言跑在 hugo 产物上：先出分片，再构建，不在 lint 里重实现 slug。
+      - name: Footprints shards
+        run: python scripts/build_footprints.py
+
+      # Hugo 0.170 dropped LibSass; toCSS needs Dart Sass on PATH.
+      - name: Setup Dart Sass
+        run: |
+          set -euo pipefail
+          version="1.108.2"
+          dest="${RUNNER_TEMP}/dart-sass"
+          curl -fsSL -o "${RUNNER_TEMP}/dart-sass.tgz" \
+            "https://github.com/sass/dart-sass/releases/download/${version}/dart-sass-${version}-linux-x64.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/dart-sass.tgz" -C "${RUNNER_TEMP}"
+          echo "${dest}" >> "${GITHUB_PATH}"
+          export PATH="${dest}:${PATH}"
+          sass --version
+
+      - name: Build site
+        run: hugo
+
+      - name: Footprints page structure
+        run: node scripts/check_footprints_page.js public
+
+      - name: Footprints fragments
+        run: python scripts/build_footprints.py --check-fragments public

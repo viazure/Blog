@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "visits": [
+    {
+      "id": "visit_yunxi_shiyan_2024_03",
+      "place_id": "place_yunxi_shiyan",
+      "when": {
+        "precision": "month",
+        "start": "2024-03",
+        "end": "2024-04"
+      }
+    },
+    {
+      "id": "visit_wudangshan_2024_03",
+      "place_id": "place_wudangshan",
+      "when": {
+        "precision": "month",
+        "start": "2024-03",
+        "end": "2024-04"
+      }
+    },
+    {
+      "id": "visit_qianyuanshan_2024_04",
+      "place_id": "place_qianyuanshan",
+      "when": {
+        "precision": "month",
+        "start": "2024-04"
+      }
+    },
+    {
+      "id": "visit_doumengshan_2024_09",
+      "place_id": "place_doumengshan",
+      "when": {
+        "precision": "month",
+        "start": "2024-09"
+      }
+    },
+    {
+      "id": "visit_longquanshan_2024_06",
+      "place_id": "place_longquanshan",
+      "when": {
+        "precision": "month",
+        "start": "2024-06"
+      }
+    },
+    {
+      "id": "visit_chengdu_city_2024_06",
+      "place_id": "place_chengdu_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-06"
+      }
+    },
+    {
+      "id": "visit_wenjiang_2024_06",
+      "place_id": "place_wenjiang",
+      "when": {
+        "precision": "month",
+        "start": "2024-06"
+      }
+    },
+    {
+      "id": "visit_jianmenguan_2024_06",
+      "place_id": "place_jianmenguan",
+      "when": {
+        "precision": "month",
+        "start": "2024-06"
+      }
+    },
+    {
+      "id": "visit_guangyuan_half_marathon_2024_08",
+      "place_id": "place_guangyuan_half_marathon",
+      "when": {
+        "precision": "day",
+        "start": "2024-08-31",
+        "tz": "+08:00"
+      }
+    },
+    {
+      "id": "visit_shaoyang_city_2024_07",
+      "place_id": "place_shaoyang_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-07"
+      }
+    },
+    {
+      "id": "visit_changsha_city_2024_07",
+      "place_id": "place_changsha_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-07"
+      }
+    },
+    {
+      "id": "visit_hunan_museum_2024_07",
+      "place_id": "place_hunan_museum",
+      "when": {
+        "precision": "month",
+        "start": "2024-07"
+      }
+    },
+    {
+      "id": "visit_yuelushan_2024_07",
+      "place_id": "place_yuelushan",
+      "when": {
+        "precision": "month",
+        "start": "2024-07"
+      }
+    },
+    {
+      "id": "visit_guilin_city_2024_07",
+      "place_id": "place_guilin_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-07",
+        "end": "2024-08"
+      }
+    },
+    {
+      "id": "visit_gaobeidian_city_2024_10",
+      "place_id": "place_gaobeidian_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-10"
+      }
+    },
+    {
+      "id": "visit_xichang_city_2024_11",
+      "place_id": "place_xichang_city",
+      "when": {
+        "precision": "month",
+        "start": "2024-11"
+      }
+    },
+    {
+      "id": "visit_qionghai_2024_11",
+      "place_id": "place_qionghai",
+      "when": {
+        "precision": "month",
+        "start": "2024-11"
+      }
+    },
+    {
+      "id": "visit_xichang_marathon_2024_11",
+      "place_id": "place_xichang_marathon",
+      "when": {
+        "precision": "month",
+        "start": "2024-11"
+      }
+    },
+    {
+      "id": "visit_nanchong_city_2025_01",
+      "place_id": "place_nanchong_city",
+      "when": {
+        "precision": "month",
+        "start": "2025-01"
+      }
+    },
+    {
+      "id": "visit_xishan_2025_01",
+      "place_id": "place_xishan",
+      "when": {
+        "precision": "month",
+        "start": "2025-01"
+      }
+    },
+    {
+      "id": "visit_jiangyou_marathon_2025_03",
+      "place_id": "place_jiangyou_marathon",
+      "when": {
+        "precision": "month",
+        "start": "2025-03"
+      }
+    },
+    {
+      "id": "visit_tongren_gucheng_2025_05",
+      "place_id": "place_tongren_gucheng",
+      "when": {
+        "precision": "month",
+        "start": "2025-05"
+      }
+    }
+  ]
+}

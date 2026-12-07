@@ -1,0 +1,38 @@
+{{/* 足迹页：路径三态 + 面板 + 列表/地图联动。
+     分片路径：/data/footprints/all.json、index.json（含 year_lit）。
+     配置走 #fp-config，逻辑在 assets/js/footprints.js。
+     SSR/JS 对照见 docs/ssr-js-fields.md。 */}}
+{{- $config := dict
+  "base" ("data/footprints/" | relURL)
+  "index" .index
+  "all" .all
+  "articles" .articles
+  "year" .year
+  "place" .place
+  "text" (dict
+    "photo_open" (T "footprints.photo_open")
+    "photos_count" (T "footprints.photos_count")
+    "invalid_place" (T "footprints.invalid_place")
+    "invalid_visit" (T "footprints.invalid_visit")
+    "invalid_path" (T "footprints.invalid_path")
+    "load_failed" (T "footprints.load_failed")
+    "retry" (T "footprints.retry")
+    "list_empty" (T "footprints.list_empty")
+    "legend_all" (T "footprints.legend_all")
+    "year_title" (T "footprints.year_title")
+    "year_meta" (T "footprints.year_meta")
+    "panel_all" (T "footprints.panel_all")
+    "panel_visits" (T "footprints.panel_visits")
+    "panel_close" (T "footprints.panel_close")
+    "panel_show" (T "footprints.panel_show")
+    "place_more_years" (T "footprints.place_more_years")
+  )
+-}}
+<script type="application/json" id="fp-config">{{ $config | jsonify | safeJS }}</script>
+{{- $js := resources.Get "js/footprints.js" -}}
+{{- if hugo.IsProduction -}}
+  {{- $js = $js | minify | fingerprint }}
+<script src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}" defer></script>
+{{- else }}
+<script src="{{ $js.RelPermalink }}?v={{ $js.Content | md5 }}" defer></script>
+{{- end }}

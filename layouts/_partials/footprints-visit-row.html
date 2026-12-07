@@ -1,0 +1,45 @@
+{{/* 足迹页单条到访（SSR）。JS 侧 renderVisit 必须产出同样结构。
+     参数：row（all.json 的 visits[]）、articles（article_ref → 永久链接）、
+     compact（地点态：面板头已有地名/区划，行内不再重复；文章跳转挂在小标题/面板标题上）。 */}}
+{{- $row := .row -}}
+{{- $articles := .articles -}}
+{{- $compact := .compact | default false -}}
+{{- $photos := $row.photos | default (slice) -}}
+{{- $links := $row.articles | default (slice) -}}
+{{- $date := $row.date | default "" -}}
+{{- $placeTitle := $row.region | default $row.name -}}
+{{- $hasSeparateRegion := and $row.region $row.name (ne $row.region $row.name) -}}
+{{- $jumpPreferred := cond $hasSeparateRegion $row.name $placeTitle -}}
+{{- $jumpHref := "" -}}
+{{- range $links -}}
+  {{- $href := index $articles .article_ref -}}
+  {{- if $href -}}
+    {{- $cand := printf "%s#%s" $href .fragment -}}
+    {{- if not $jumpHref -}}{{- $jumpHref = $cand -}}{{- end -}}
+    {{- if eq .fragment $jumpPreferred -}}{{- $jumpHref = $cand -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+<li class="fp-row" id="fp-visit-{{ $row.id }}" data-fp-row data-fp-visit="{{ $row.id }}" data-fp-place="{{ $row.place_id }}" tabindex="0">
+    <div class="fp-item fp-item-flat">
+        {{- if $compact }}
+        {{ with $date }}<span class="fp-when fp-when-solo">{{ . }}</span>{{ end }}
+        {{- else }}
+        <span class="fp-head">
+            <span class="fp-name">{{- if and $jumpHref (not $hasSeparateRegion) -}}<a class="fp-jump" href="{{ $jumpHref }}">{{ $placeTitle }}</a>{{- else -}}{{ $placeTitle }}{{- end -}}</span>
+            {{ with $date }}<span class="fp-when">{{ . }}</span>{{ end }}
+        </span>
+        {{- if $hasSeparateRegion }}
+        <span class="fp-region">{{- if $jumpHref -}}<a class="fp-jump" href="{{ $jumpHref }}">{{ $row.name }}</a>{{- else -}}{{ $row.name }}{{- end -}}</span>
+        {{- end }}
+        {{- end }}
+        {{- if gt (len $photos) 0 }}
+        <div class="fp-shots">
+            {{- range $i, $p := $photos }}
+            <span class="fp-shot-wrap">
+                <img class="fp-shot" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" draggable="false" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ $p.caption | default $row.name }}" data-fp-shot-index="{{ $i }}">
+            </span>
+            {{- end }}
+        </div>
+        {{- end }}
+    </div>
+</li>

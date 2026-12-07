@@ -67,3 +67,202 @@
 
 - id: "errors.404_description"
   translation: "你好像来到了奇怪的地方，看看其他内容吧。"
+
+## FOOTPRINTS ##
+- id: "footprints.photo_open"
+  translation: "打开照片"
+
+- id: "footprints.photos_count"
+  translation: "{n} 张照片"
+
+- id: "footprints.lit_prefix"
+  translation: "本年去过"
+
+- id: "footprints.lit_prefix_all"
+  translation: "去过"
+
+- id: "footprints.unknown_note"
+  translation: "这些地点的到访年份还不清楚。"
+
+- id: "footprints.year_unknown"
+  translation: "年份未定"
+
+- id: "footprints.invalid_year"
+  translation: "没有这一年的记录。"
+
+- id: "footprints.invalid_place"
+  translation: "没有找到这个地点。"
+
+- id: "footprints.place_years"
+  translation: "这个地点出现在："
+
+- id: "footprints.load_failed"
+  translation: "加载失败，请重试。"
+
+- id: "footprints.retry"
+  translation: "重试"
+
+- id: "footprints.related"
+  translation: "相关足迹"
+
+- id: "footprints.related_cta"
+  translation: "在足迹地图查看"
+
+- id: "footprints.more_years"
+  translation: "更多年份"
+
+- id: "footprints.map_label"
+  translation: "地图，可用下方列表替代"
+
+- id: "footprints.map_failed"
+  translation: "地图加载失败"
+
+- id: "footprints.map_loading"
+  translation: "地图加载中…"
+
+- id: "footprints.map_retry"
+  translation: "重试"
+
+- id: "footprints.map_in_list"
+  translation: "在列表中查看"
+
+- id: "footprints.map_drag_on"
+  translation: "启用地图拖动"
+
+- id: "footprints.map_drag_off"
+  translation: "锁定地图"
+
+- id: "footprints.map_close"
+  translation: "关闭地图气泡"
+
+- id: "footprints.map_zoom_in"
+  translation: "放大地图"
+
+- id: "footprints.map_zoom_out"
+  translation: "缩小地图"
+
+- id: "footprints.map_reset"
+  translation: "回到初始位置"
+
+- id: "footprints.map_locate"
+  translation: "定位我的位置"
+
+- id: "footprints.map_locate_denied"
+  translation: "定位失败：没有权限或不可用"
+
+- id: "footprints.map_settings"
+  translation: "地图设置"
+
+- id: "footprints.map_settings_title"
+  translation: "地图设置"
+
+- id: "footprints.map_setting_photos"
+  translation: "地点照片"
+
+- id: "footprints.map_setting_drag"
+  translation: "地图拖动"
+- id: "footprints.map_settings_persist"
+  translation: "保存在此浏览器"
+
+- id: "footprints.map_setting_basemap"
+  translation: "样式"
+- id: "footprints.map_basemap_auto"
+  translation: "默认"
+- id: "footprints.map_basemap_satellite"
+  translation: "卫星"
+
+- id: "footprints.map_setting_lighting"
+  translation: "外观"
+- id: "footprints.map_lighting_auto"
+  translation: "跟随站点"
+- id: "footprints.map_lighting_light"
+  translation: "浅色"
+- id: "footprints.map_lighting_dark"
+  translation: "深色"
+
+- id: "footprints.map_setting_display"
+  translation: "显示"
+- id: "footprints.map_setting_photos_desc"
+  translation: "在地点钉上显示照片"
+- id: "footprints.map_setting_drag_desc"
+  translation: "允许拖动和缩放地图"
+- id: "footprints.map_setting_labels"
+  translation: "道路地名"
+- id: "footprints.map_setting_labels_desc"
+  translation: "路名和行政区名"
+- id: "footprints.map_setting_pois"
+  translation: "兴趣点"
+- id: "footprints.map_setting_pois_desc"
+  translation: "场所与兴趣点"
+
+- id: "footprints.map_setting_fog"
+  translation: "迷雾揭开"
+- id: "footprints.map_setting_fog_desc"
+  translation: "未到过的城市盖住"
+
+- id: "footprints.map_fog_lit"
+  translation: "点亮 {cities} 座城市 {provinces} 个省份"
+
+- id: "footprints.map_fog_loading"
+  translation: "迷雾数据加载中…"
+
+- id: "footprints.map_settings_reset"
+  translation: "恢复默认"
+
+- id: "footprints.list_title"
+  translation: "记录"
+
+- id: "footprints.list_show"
+  translation: "记录"
+
+- id: "footprints.list_close"
+  translation: "关闭列表"
+
+- id: "footprints.list_empty"
+  translation: "还没有记录。"
+
+- id: "footprints.invalid_visit"
+  translation: "没有找到这条记录。"
+
+- id: "footprints.map_empty"
+  translation: "还没有可上图的地点。"
+
+## 足迹 · 地图舞台（三态）
+- id: "footprints.legend_label"
+  translation: "足迹年份"
+
+- id: "footprints.legend_all"
+  translation: "全部"
+
+- id: "footprints.year_title"
+  translation: "{year} 年"
+
+- id: "footprints.year_meta"
+  translation: "{visits} 次到访 · {places} 个地点"
+
+- id: "footprints.panel_all"
+  translation: "全部记录"
+
+- id: "footprints.panel_visits"
+  translation: "{n} 次到访"
+
+- id: "footprints.panel_year_visits"
+  translation: "{year} 年 · {n} 次到访"
+
+- id: "footprints.panel_close"
+  translation: "关闭面板"
+
+- id: "footprints.panel_show"
+  translation: "记录"
+
+- id: "footprints.panel_articles"
+  translation: "游记"
+
+- id: "footprints.place_more_years"
+  translation: "其它年份也有到访"
+
+- id: "footprints.skip_list"
+  translation: "跳到列表"
+
+- id: "footprints.invalid_path"
+  translation: "这个地址对应的年份或地点不在清单里。"

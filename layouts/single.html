@@ -21,6 +21,7 @@
             <div class="page-content">
                 {{ .Content }}
             </div>
+            {{- partial "footprints-link.html" . -}}
         </article>
         {{- partial "toc.html" . -}}
         {{- partial "comments.html" . -}}
