@@ -1409,8 +1409,11 @@ html.dark .fp-year-chip-dot {
 
 .fp-map-settings-head {
   position: relative;
+  z-index: 1;
   flex: 0 0 auto;
+  flex-shrink: 0;
   padding: 0 2.4rem 0.7rem 0;
+  background: inherit;
 }
 
 /* 只滚设置项，标题和关闭按钮留在顶部。 */
@@ -1469,6 +1472,7 @@ html.dark .fp-year-chip-dot {
   margin: 0 0 0.85rem;
 }
 
+.page-content .fp-map .fp-map-set-label,
 .fp-map-set-label {
   margin: 0 0 0.45rem;
   color: $gray;
@@ -3103,10 +3107,15 @@ html.dark {
     transition: bottom 0.2s ease-out;
   }
 
-  .fp-stage[data-fp-list-open] > .fp-years,
-  .fp-stage[data-fp-settings-open] > .fp-years {
+  .fp-stage[data-fp-list-open] > .fp-years {
     bottom: calc(var(--fp-overlay-sheet-h, var(--fp-sheet-max)) + 0.55rem + env(safe-area-inset-bottom, 0px));
     z-index: 10;
+  }
+
+  /* 设置打开时藏年份条：此前 z-index 高于设置面板，回退高度还会压住标题 */
+  .fp-stage[data-fp-settings-open] > .fp-years {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .fp-page[data-fp-place] .fp-stage[data-fp-list-open] > .fp-years {
@@ -3157,6 +3166,12 @@ html.dark {
   /* 下拉关闭时跟手，关掉原过渡以免一顿一顿 */
   .fp-stage > .fp-panel[data-fp-sheet-dragging],
   .fp-stage > .fp-list[data-fp-sheet-dragging] {
+    transition: none !important;
+  }
+
+  /* 跟手时年份条 bottom 的 0.2s 过渡会和 CSS 变量抢，一并关掉 */
+  .fp-stage:has(> .fp-panel[data-fp-sheet-dragging]) > .fp-years,
+  .fp-stage:has(> .fp-list[data-fp-sheet-dragging]) > .fp-years {
     transition: none !important;
   }
 
@@ -3279,16 +3294,27 @@ html.dark {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    z-index: 9;
+    /* 高于年份条（z-index:10），避免 --fp-sheet-max 回退时盖住标题 */
+    z-index: 12;
   }
 
   /* 必须保持 flex：若改回 block，overflow:hidden 会把选项裁掉且无法滚动。 */
   .page-content .fp-map .fp-map-settings:not([hidden]) {
     display: flex;
+    flex-direction: column;
   }
 
   .fp-map-settings-head {
+    flex: 0 0 auto;
+    flex-shrink: 0;
     padding: 1.05rem 2.6rem 0.75rem 0;
+    background: inherit;
+  }
+
+  .fp-map-settings-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
   }
 
   .fp-map-settings-head::before {
