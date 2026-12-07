@@ -3491,6 +3491,16 @@ if (typeof module !== "undefined" && module.exports) {
     locateBtn.addEventListener("click", requestUserLocation);
   }
 
+  // 触摸点击后按钮会保持 :hover / 焦点，看起来一直按着。松手后移走焦点。
+  var mapTools = host.querySelector("[data-fp-map-tools]");
+  if (mapTools) {
+    mapTools.addEventListener("pointerup", function (ev) {
+      if (ev.pointerType === "mouse") return;
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-fp-map-reset], [data-fp-map-locate], [data-fp-map-settings]") : null;
+      if (btn && typeof btn.blur === "function") btn.blur();
+    });
+  }
+
   if (settingsBtn && settingsPanel) {
     var settingsClose = host.querySelector("[data-fp-settings-close]");
     if (settingsClose) {

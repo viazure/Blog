@@ -1352,13 +1352,26 @@ html.dark .fp-year-chip-dot {
   cursor: pointer;
   opacity: 0.78;
 
-  &:hover,
-  &:focus-visible {
+  /* 触摸端 :hover 会粘住，点完仍像按着。悬停只给精确指针；按下用 :active。 */
+  &:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  &:active {
     opacity: 1;
     background: rgba(0, 0, 0, 0.035);
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      opacity: 1;
+      background: rgba(0, 0, 0, 0.035);
+    }
+  }
+
   &:focus-visible {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.035);
     outline: 2px solid currentColor;
     outline-offset: 2px;
   }
@@ -2648,10 +2661,16 @@ html.dark .fp-year-chip-dot {
   .page-content .fp-map .fp-map-tool {
     color: $dark-white;
 
-    &:hover,
+    &:active,
     &:focus-visible,
     &[aria-expanded="true"] {
       background: rgba(255, 255, 255, 0.08);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
     }
   }
 

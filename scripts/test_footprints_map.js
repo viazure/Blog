@@ -749,6 +749,13 @@ function main() {
   if (!/fp-map-zoom[\s\S]{0,120}display:\s*none\s*!important/.test(scss)) {
     fail("窄屏应隐藏底部缩放控件");
   }
+  if (!/@media \(hover:\s*hover\) and \(pointer:\s*fine\)[\s\S]{0,180}\.fp-map-tool[\s\S]{0,80}&:hover/.test(scss)
+      && !/fp-map-tool[\s\S]{0,400}@media \(hover:\s*hover\) and \(pointer:\s*fine\)[\s\S]{0,80}&:hover/.test(scss)) {
+    fail("工具钮悬停应限制在精确指针，避免触摸点击态粘住");
+  }
+  if (!/pointerup/.test(map) || !/pointerType === "mouse"/.test(map)) {
+    fail("触摸松手后应移走工具钮焦点，避免点击态粘住");
+  }
   
   if (!/data-fp-settings-open/.test(map) || !/data-fp-settings-open/.test(scss)) {
     fail("设置打开应打 data-fp-settings-open 并上移图例");
