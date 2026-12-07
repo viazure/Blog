@@ -828,6 +828,68 @@ function main() {
   if (/function markCameraAnimating\(/.test(map) || /cameraAnimTimer/.test(map)) {
     fail("markCameraAnimating / cameraAnimTimer 已无调用点，应删除");
   }
+  if (!/function cancelPendingUserLocate\(/.test(map) || !/createGenerationGate/.test(map)) {
+    fail("应有 cancelPendingUserLocate + createGenerationGate，作废进行中的定位");
+  }
+  if (!/cancelPendingUserLocate\(\)/.test(map) || !/resetCameraFitLock\(\)/.test(map)) {
+    fail("归位点击应作废定位并 resetCameraFitLock");
+  }
+  // 归位按钮路径：先 cancel/reset 再 fit
+  {
+    const resetChunk = map.match(/if \(resetBtn\) \{[\s\S]*?refitCurrent\(\);[\s\S]*?\}\);[\s\S]*?\}/);
+    if (!resetChunk) fail("找不到 resetBtn 点击处理");
+    else {
+      const body = resetChunk[0];
+      if (!/cancelPendingUserLocate\(\)/.test(body)) fail("归位应调用 cancelPendingUserLocate");
+      if (!/resetCameraFitLock\(\)/.test(body)) fail("归位应 resetCameraFitLock 再 fit 总览");
+      if (body.indexOf("cancelPendingUserLocate") > body.indexOf("refitCurrent")) {
+        fail("cancelPendingUserLocate 应在 refitCurrent 之前");
+      }
+    }
+  }
+  if (!/if \(yearChanged\) \{[\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("切年应作废进行中的定位");
+  }
+  if (!/function destroyMap\(\) \{[\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("销毁地图应作废进行中的定位");
+  }
+  if (!/function locatePlace\([\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("选地点飞入前应作废进行中的定位");
+  }
+  if (!/userLocateGate\.isCurrent\(token\)/.test(map) || !/flyToUserLocation/.test(map)) {
+    fail("定位成功回调应校验 token，再决定是否 flyToUserLocation");
+  }
+  // 无 GUI：模拟「定位 pending → 归位 → 迟到成功」不得再 fly
+  {
+    const api = require(MAP_JS);
+    if (!api || typeof api.createGenerationGate !== "function") {
+      fail("模块应导出 createGenerationGate 供定位作废断言");
+    } else {
+      const gate = api.createGenerationGate();
+      const token = gate.begin();
+      let flew = false;
+      function lateSuccess() {
+        if (!gate.isCurrent(token)) return;
+        flew = true;
+      }
+      gate.cancel(); // 归位作废
+      lateSuccess();
+      if (flew) fail("定位 pending 时归位后，迟到成功不得再 fly");
+      if (gate.isCurrent(token)) fail("归位后旧定位 token 应失效");
+      const token2 = gate.begin();
+      lateSuccess(); // 仍用旧 token
+      if (flew) fail("新定位开始后旧回调仍不得 fly");
+      if (!gate.isCurrent(token2)) fail("新定位 token 应有效");
+      // 用新 token 成功应允许
+      (function (t) {
+        if (!gate.isCurrent(t)) return;
+        flew = true;
+      })(token2);
+      if (!flew) fail("当前有效 token 的成功回调应能 fly");
+      pass("定位 pending → 归位 → 迟到成功不会 fly");
+    }
+  }
+
   if (!/if \(state.cameraFitting\) return/.test(map) || !/function paintMarkers\(/.test(map)) {
     fail("fit 期间 paintMarkers/replanPins 应直接返回");
   }

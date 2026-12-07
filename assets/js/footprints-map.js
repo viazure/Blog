@@ -32,10 +32,29 @@ function removeTencentDefaultControls(map, TMap) {
   });
 }
 
+/** 递增令牌：归位/切年可作废进行中的定位回调。 */
+function createGenerationGate() {
+  var gen = 0;
+  return {
+    begin: function () {
+      gen += 1;
+      return gen;
+    },
+    cancel: function () {
+      gen += 1;
+      return gen;
+    },
+    isCurrent: function (token) {
+      return Number(token) === gen;
+    },
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     tencentDefaultControlIdsToRemove: tencentDefaultControlIdsToRemove,
     removeTencentDefaultControls: removeTencentDefaultControls,
+    createGenerationGate: createGenerationGate,
   };
 }
 
@@ -183,6 +202,7 @@ if (typeof module !== "undefined" && module.exports) {
   var zoomOutBtn = host.querySelector("[data-fp-zoom-out]");
   var resetBtn = host.querySelector("[data-fp-map-reset]");
   var locateBtn = host.querySelector("[data-fp-map-locate]");
+  var userLocateGate = createGenerationGate();
   var settingsBtn = host.querySelector("[data-fp-map-settings]");
   var settingsPanel = host.querySelector("[data-fp-map-settings-panel]");
   var settingPhotos = host.querySelector("[data-fp-setting-photos]");
@@ -799,6 +819,7 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   function destroyMap() {
+    cancelPendingUserLocate();
     if (!state.map) return;
     clearMapAnchorDot({ fade: false });
     removeUserLocationDot();
@@ -3330,6 +3351,7 @@ if (typeof module !== "undefined" && module.exports) {
 
   function locatePlace(placeId) {
     if (!placeId || !state.map) return;
+    cancelPendingUserLocate();
     bindCameraDirtyTracking();
     var matches = [];
     for (var i = 0; i < state.points.length; i++) {
@@ -3701,6 +3723,9 @@ if (typeof module !== "undefined" && module.exports) {
 
   if (resetBtn) {
     resetBtn.addEventListener("click", function () {
+      // 作废进行中的定位，避免迟到的 finishOk 再飞走。
+      cancelPendingUserLocate();
+      resetCameraFitLock();
       document.dispatchEvent(new CustomEvent("footprints:reset-view"));
       state.selectedPointId = "";
       state.selectedPlaceId = "";
@@ -3798,24 +3823,35 @@ if (typeof module !== "undefined" && module.exports) {
     easeCameraTo(local.lat, local.lng, zoom, pad.leftBias, cameraAnimDuration(), pad.upBias);
   }
 
+  /** 作废未完成的「定位我的位置」：迟到的成功/失败回调都不再改相机或弹提示。 */
+  function cancelPendingUserLocate() {
+    if (userLocateGate) userLocateGate.cancel();
+    if (locateBtn) locateBtn.disabled = false;
+    hideMapStatus();
+  }
+
   function requestUserLocation() {
     if (!state.map || !navigator.geolocation) {
       flashMapStatus(TEXT.locateDenied);
       return;
     }
+    var token = userLocateGate.begin();
     if (locateBtn) locateBtn.disabled = true;
     flashMapStatus(TEXT.locating, true);
 
     function finishOk(pos) {
+      if (!userLocateGate.isCurrent(token)) return;
       if (locateBtn) locateBtn.disabled = false;
       hideMapStatus();
       try {
         flyToUserLocation(pos.coords.latitude, pos.coords.longitude);
       } catch (e) {
+        if (!userLocateGate.isCurrent(token)) return;
         flashMapStatus(TEXT.locateDenied);
       }
     }
     function finishErr() {
+      if (!userLocateGate.isCurrent(token)) return;
       if (locateBtn) locateBtn.disabled = false;
       flashMapStatus(TEXT.locateDenied);
     }
@@ -3824,6 +3860,7 @@ if (typeof module !== "undefined" && module.exports) {
     // 短超时失败后，浏览器有时会把站点记成「不允许」，之后再点就没反应。
     var opts = { enableHighAccuracy: true, maximumAge: 60000 };
     function run(queryState) {
+      if (!userLocateGate.isCurrent(token)) return;
       var reqOpts = { enableHighAccuracy: opts.enableHighAccuracy, maximumAge: opts.maximumAge };
       if (queryState === "granted") reqOpts.timeout = 15000;
       else if (queryState !== "prompt") reqOpts.timeout = 15000;
@@ -3834,12 +3871,14 @@ if (typeof module !== "undefined" && module.exports) {
         var pending = navigator.permissions.query({ name: "geolocation" });
         if (pending && typeof pending.then === "function") {
           pending.then(function (status) {
+            if (!userLocateGate.isCurrent(token)) return;
             if (status && status.state === "denied") {
               finishErr();
               return;
             }
             run(status && status.state);
           }).catch(function () {
+            if (!userLocateGate.isCurrent(token)) return;
             run("");
           });
           return;
@@ -3958,6 +3997,7 @@ if (typeof module !== "undefined" && module.exports) {
     if (!state.data) return;
     if (yearChanged) {
       clearSavedCamera();
+      cancelPendingUserLocate();
       resetCameraFitLock();
       enqueue(function () {
         // 切年串行：先重画点（不 fit），等 sheet 落稳再 fitBounds，避免与打开动画叠绘。
