@@ -1103,24 +1103,79 @@ if (typeof module !== "undefined" && module.exports) {
     return n;
   }
 
-  function clusterPlaceName(plan) {
-    if (plan && plan.clusterTitle) return String(plan.clusterTitle).trim();
+  function clusterPlaceNames(plan) {
+    if (plan && plan.clusterPlaces && plan.clusterPlaces.length) {
+      return plan.clusterPlaces.map(function (p) {
+        return (p && p.name) || "";
+      });
+    }
+    if (planApi && typeof planApi.uniqueClusterPlaces === "function") {
+      return planApi.uniqueClusterPlaces((plan && plan.members) || []).map(function (p) {
+        return (p && p.name) || "";
+      });
+    }
+    // 回退：按 members 最新优先去重 placeId。
     var members = (plan && plan.members) || [];
-    var last = members[members.length - 1];
-    return (
-      (last && last.row && last.row.name) ||
-      (plan && plan.row && plan.row.name) ||
-      ""
-    );
+    var names = [];
+    var seen = Object.create(null);
+    var i;
+    for (i = members.length - 1; i >= 0; i--) {
+      var m = members[i];
+      var id =
+        (m && m.placeId) ||
+        (m && m.row && m.row.id) ||
+        "";
+      if (!id && m && m.id) {
+        var raw = String(m.id);
+        var at = raw.indexOf("@");
+        id = at >= 0 ? raw.slice(0, at) : raw;
+      }
+      id = String(id || "");
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      names.push((m.row && m.row.name) || "");
+    }
+    if (!names.length && plan && plan.clusterTitle) names.push(String(plan.clusterTitle).trim());
+    if (!names.length && plan && plan.row && plan.row.name) names.push(plan.row.name);
+    return names;
   }
 
-  function clusterPlacesLabel(name, placeCount) {
-    var n = placeCount || 0;
+  function clusterPlaceName(plan) {
+    var names = clusterPlaceNames(plan);
+    if (names.length) return String(names[0] || "").trim();
+    return "";
+  }
+
+  function clusterPlacesLabel(namesOrName, placeCount) {
+    if (planApi && typeof planApi.clusterPlacesLabel === "function") {
+      return planApi.clusterPlacesLabel(namesOrName, placeCount);
+    }
+    var names = Array.isArray(namesOrName) ? namesOrName.slice() : [namesOrName];
+    var cleaned = [];
+    var i;
+    for (i = 0; i < names.length; i++) {
+      var item = names[i];
+      if (item && typeof item === "object") cleaned.push(String(item.name || "").trim());
+      else cleaned.push(String(item || "").trim());
+    }
+    var n = placeCount != null ? Number(placeCount) || 0 : 0;
+    if (!(placeCount != null)) {
+      n = 0;
+      for (i = 0; i < cleaned.length; i++) if (cleaned[i]) n += 1;
+    }
+    if (n <= 0) return cleaned[0] ? cleaned[0] : "0 条记录";
+    if (n === 1) return cleaned[0] || "1 条记录";
+    if (n === 2) {
+      var a = cleaned[0] || "";
+      var b = cleaned[1] || "";
+      if (a && b) return a + "、" + b;
+      if (a || b) return a || b;
+      return "2 条记录";
+    }
+    var base = cleaned[0] || "";
     var others = Math.max(n - 1, 0);
-    var base = String(name || "").trim();
-    if (!base) return String(n) + " 个地点";
-    if (!others) return base;
-    return base + "等 " + others + " 个地点";
+    if (!base) return String(n) + " 条记录";
+    return base + "等 " + others + " 条";
   }
 
   function clusterPhotoCount(plan) {
@@ -1130,8 +1185,31 @@ if (typeof module !== "undefined" && module.exports) {
 
   function clusterPlaceCount(plan) {
     if (plan && plan.placeCount != null) return plan.placeCount;
+    if (plan && plan.clusterPlaces && plan.clusterPlaces.length) return plan.clusterPlaces.length;
+    if (planApi && typeof planApi.uniqueClusterPlaces === "function") {
+      return planApi.uniqueClusterPlaces((plan && plan.members) || []).length;
+    }
     var members = (plan && plan.members) || [];
-    if (members.length) return members.length;
+    var seen = Object.create(null);
+    var n = 0;
+    var i;
+    for (i = 0; i < members.length; i++) {
+      var m = members[i];
+      var id =
+        (m && m.placeId) ||
+        (m && m.row && m.row.id) ||
+        "";
+      if (!id && m && m.id) {
+        var raw = String(m.id);
+        var at = raw.indexOf("@");
+        id = at >= 0 ? raw.slice(0, at) : raw;
+      }
+      id = String(id || "");
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      n += 1;
+    }
+    if (n) return n;
     return (plan && plan.count) || 0;
   }
 
@@ -1177,10 +1255,10 @@ if (typeof module !== "undefined" && module.exports) {
     label.className = "fp-pin-label fp-pin-label--multi";
     var meta = document.createElement("span");
     meta.className = "fp-pin-label-meta";
-    meta.textContent = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 个地点";
+    meta.textContent = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 条记录";
     var title = document.createElement("span");
     title.className = "fp-pin-label-title";
-    title.textContent = clusterPlacesLabel(clusterPlaceName(plan), placeN);
+    title.textContent = clusterPlacesLabel(clusterPlaceNames(plan), placeN);
     label.appendChild(meta);
     label.appendChild(title);
     wrap.appendChild(label);
@@ -1237,11 +1315,11 @@ if (typeof module !== "undefined" && module.exports) {
       el.setAttribute(
         "aria-label",
         plan.type === "cluster"
-          ? clusterPlacesLabel(clusterPlaceName(plan), clusterPlaceCount(plan)) +
+          ? clusterPlacesLabel(clusterPlaceNames(plan), clusterPlaceCount(plan)) +
             "，" +
             (clusterPhotoCount(plan) > 0
               ? photosLabel(clusterPhotoCount(plan))
-              : String(clusterPlaceCount(plan)) + " 个地点")
+              : String(clusterPlaceCount(plan)) + " 条记录")
           : (plan.row && plan.row.name) || ""
       );
       el.innerHTML = lucideCameraSvg();
@@ -1281,8 +1359,8 @@ if (typeof module !== "undefined" && module.exports) {
       el.classList.add("fp-pin--cluster");
       var placeN = clusterPlaceCount(plan);
       var photoN = clusterPhotoCount(plan);
-      var titleText = clusterPlacesLabel(clusterPlaceName(plan), placeN);
-      var metaText = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 个地点";
+      var titleText = clusterPlacesLabel(clusterPlaceNames(plan), placeN);
+      var metaText = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 条记录";
       el.setAttribute("aria-label", titleText + "，" + metaText);
       var inner = document.createElement("span");
       inner.className = "fp-pin-cluster-inner";

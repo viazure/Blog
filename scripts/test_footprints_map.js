@@ -390,15 +390,144 @@ function main() {
     }
     if (clustered[0].covers[0] !== "/p3.jpg") fail("叠放最前封面应为最新地点");
     if (clustered[0].photoCount !== 4) fail("聚合 photoCount 应计全部照片");
-    if (clustered[0].placeCount !== 4) fail("聚合 placeCount 应为地点数");
+    if (clustered[0].placeCount !== 4) fail("聚合 placeCount 应为唯一地点数");
     if (clustered[0].clusterTitle !== "n3") fail("聚合应取最新地点名做标题");
     if (clustered[0].caption) fail("聚合标题不应再用单张照片 caption");
+    if (typeof plan.clusterPlacesLabel !== "function") fail("应导出 clusterPlacesLabel");
+    if (plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4) !== "n3等 3 条") {
+      fail("3+ 地点文案应为「最新名等 N 条」，实际：" + plan.clusterPlacesLabel(["n3", "n2", "n1", "n0"], 4));
+    }
+    if (plan.clusterPlacesLabel(clustered[0].clusterPlaces, clustered[0].placeCount) !== "n3等 3 条") {
+      fail("4 个不同地点的聚合标签应为 n3等 3 条");
+    }
+
+    // 同地多钉只算 1 个地点：4 枚钉同一 placeId。
+    const samePlacePins = [];
+    for (let i = 0; i < 4; i++) {
+      samePlacePins.push({
+        id: "guangyuan@" + i,
+        placeId: "guangyuan",
+        x: i * 2,
+        y: 0,
+        lng: 105.8 + i * 0.0001,
+        lat: 32.4,
+        row: {
+          id: "guangyuan",
+          name: "广元半程马拉松",
+          photos: Array.from({ length: i === 0 ? 4 : 1 }, (_, k) => ({
+            asset: "/gy-" + i + "-" + k + ".jpg",
+          })),
+          visits: [{ when: { start: "2025-03-0" + (i + 1), precision: "day" } }],
+        },
+      });
+    }
+    const onePlace = plan.planMarkers(samePlacePins, { diameter: 42 });
+    if (onePlace.length !== 1 || onePlace[0].type !== "cluster") {
+      fail("同地 4 钉应聚成一簇");
+    }
+    if (onePlace[0].placeCount !== 1) {
+      fail("同地多钉 placeCount 应为 1，实际：" + onePlace[0].placeCount);
+    }
+    if (onePlace[0].photoCount !== 7) {
+      fail("同地多钉 photoCount 应累加照片，实际：" + onePlace[0].photoCount);
+    }
+    const oneLabel = plan.clusterPlacesLabel(onePlace[0].clusterPlaces, onePlace[0].placeCount);
+    if (oneLabel !== "广元半程马拉松") {
+      fail("1 个地点只写名字，实际：" + oneLabel);
+    }
+    if (/等/.test(oneLabel)) fail("1 个地点不应出现「等 N 条」");
+
+    // 2 个地点：3 钉属广元 + 1 钉属剑门关；最新优先顿号并列。
+    const twoPlacePins = [
+      {
+        id: "guangyuan@a",
+        placeId: "guangyuan",
+        x: 0,
+        y: 0,
+        lng: 105.8,
+        lat: 32.4,
+        row: {
+          id: "guangyuan",
+          name: "广元半程马拉松",
+          photos: [
+            { asset: "/gy1.jpg" },
+            { asset: "/gy2.jpg" },
+            { asset: "/gy3.jpg" },
+            { asset: "/gy4.jpg" },
+            { asset: "/gy5.jpg" },
+            { asset: "/gy6.jpg" },
+            { asset: "/gy7.jpg" },
+          ],
+          visits: [{ when: { start: "2025-03-01", precision: "day" } }],
+        },
+      },
+      {
+        id: "guangyuan@b",
+        placeId: "guangyuan",
+        x: 2,
+        y: 0,
+        lng: 105.8001,
+        lat: 32.4,
+        row: {
+          id: "guangyuan",
+          name: "广元半程马拉松",
+          photos: [{ asset: "/gy8.jpg" }, { asset: "/gy9.jpg" }, { asset: "/gy10.jpg" }],
+          visits: [{ when: { start: "2025-03-02", precision: "day" } }],
+        },
+      },
+      {
+        id: "guangyuan@c",
+        placeId: "guangyuan",
+        x: 4,
+        y: 0,
+        lng: 105.8002,
+        lat: 32.4,
+        row: {
+          id: "guangyuan",
+          name: "广元半程马拉松",
+          photos: [{ asset: "/gy11.jpg" }],
+          visits: [{ when: { start: "2025-03-03", precision: "day" } }],
+        },
+      },
+      {
+        id: "jianmen@a",
+        placeId: "jianmen",
+        x: 6,
+        y: 0,
+        lng: 105.8003,
+        lat: 32.4,
+        row: {
+          id: "jianmen",
+          name: "剑门关",
+          photos: [{ asset: "/jm1.jpg" }, { asset: "/jm2.jpg" }],
+          visits: [{ when: { start: "2025-02-01", precision: "day" } }],
+        },
+      },
+    ];
+    const twoPlace = plan.planMarkers(twoPlacePins, { diameter: 42 });
+    if (twoPlace.length !== 1 || twoPlace[0].type !== "cluster") {
+      fail("两地近距多钉应聚成一簇");
+    }
+    if (twoPlace[0].placeCount !== 2) {
+      fail("两地 placeCount 应为 2，实际：" + twoPlace[0].placeCount);
+    }
+    if (twoPlace[0].photoCount !== 13) {
+      fail("截图例 photoCount 应为 13，实际：" + twoPlace[0].photoCount);
+    }
+    const twoLabel = plan.clusterPlacesLabel(twoPlace[0].clusterPlaces, twoPlace[0].placeCount);
+    if (twoLabel !== "广元半程马拉松、剑门关") {
+      fail("2 地点文案应为「广元半程马拉松、剑门关」，实际：" + twoLabel);
+    }
+    if (plan.clusterPlacesLabel(["广元半程马拉松", "剑门关"], 2) !== "广元半程马拉松、剑门关") {
+      fail("clusterPlacesLabel 对 2 名应按顿号连接");
+    }
 
     const trio = packed.slice(0, 3);
     const fanned = plan.planMarkers(trio, { diameter: 42, fanPx: 5 });
     if (fanned.length !== 3) fail("半直径内 2–3 点应扇形错位保留多枚，不得过早 cluster");
     if (!fanned.some((p) => p.offsetX || p.offsetY)) fail("扇形错位应带非零 offset");
     pass("照片钉 / 水滴钉 / 扇形 / 聚合规划与点击分流正确");
+    pass("聚合文案按唯一地点：1 写名 / 2 顿号并列 / 3+「等 N 条」；同地多钉只算 1");
     if (typeof plan.pinDiameter !== "function") fail("应导出 pinDiameter");
     if (plan.pinDiameter(false) !== 42) fail("桌面默认钉外径应为 42");
     if (plan.pinDiameter(true) !== 38) fail("窄屏默认钉外径应为 38");
@@ -488,8 +617,15 @@ function main() {
   if (!/fp-pin-cluster-inner/.test(map) || !/84px/.test(scss)) {
     fail("聚合外壳应大于正面，避免侧脸被裁切");
   }
-  if (!/个地点/.test(map) || !/appendClusterLabel/.test(map)) {
-    fail("聚合文案应是多图/多地点，而不是单张照片说明");
+  if (!/条记录/.test(map) || !/appendClusterLabel/.test(map)) {
+    fail("聚合文案应是多图/多记录，而不是单张照片说明");
+  }
+  if (!/clusterPlaceNames/.test(map)) {
+    fail("聚合第二行应按唯一地点取名列表 clusterPlaceNames");
+  }
+  const planLabelSrc = read(planPath, "footprints-map-plan.js");
+  if (!/、/.test(planLabelSrc) || !/等 /.test(planLabelSrc)) {
+    fail("plan 层 clusterPlacesLabel 应支持顿号并列与「等 N 条」");
   }
   if (!/basemap/.test(map) || !/showLabels/.test(map) || !/showPois/.test(map)) {
     fail("地图设置应含底图样式 / 道路地名 / POI");

@@ -4,5 +4,5 @@ layout: media
 type: page
 url: /media/
 comments: false
-exclude_from_rss: false
+exclude_from_rss: true
 ---

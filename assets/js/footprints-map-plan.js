@@ -20,6 +20,69 @@
     return start;
   }
 
+
+  function memberPlaceId(m) {
+    if (!m) return "";
+    if (m.placeId) return String(m.placeId);
+    if (m.row && m.row.id) return String(m.row.id);
+    var id = String(m.id || "");
+    var at = id.indexOf("@");
+    return at >= 0 ? id.slice(0, at) : id;
+  }
+
+  /** 聚合内唯一地点，最新优先（members 已按到访从旧到新排）。 */
+  function uniqueClusterPlaces(members) {
+    var out = [];
+    var seen = Object.create(null);
+    var i;
+    for (i = (members || []).length - 1; i >= 0; i--) {
+      var id = memberPlaceId(members[i]);
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      var name = (members[i].row && members[i].row.name) || "";
+      out.push({ id: id, name: String(name).trim() });
+    }
+    return out;
+  }
+
+  /**
+   * 聚合泡泡第二行：按唯一地点计。
+   * 1 → 只写名；2 → 「A、B」（最新在前）；3+ → 「A等 N 条」。
+   * @param {Array<string|{name:string}>|string} placesOrNames 最新优先
+   * @param {number=} placeCount 唯一地点数；缺省时用 names 长度
+   */
+  function clusterPlacesLabel(placesOrNames, placeCount) {
+    var names = [];
+    var i;
+    if (Array.isArray(placesOrNames)) {
+      for (i = 0; i < placesOrNames.length; i++) {
+        var item = placesOrNames[i];
+        if (item && typeof item === "object") names.push(String(item.name || "").trim());
+        else names.push(String(item || "").trim());
+      }
+    } else {
+      names.push(String(placesOrNames || "").trim());
+    }
+    var n = placeCount != null ? Number(placeCount) || 0 : 0;
+    if (!(placeCount != null)) {
+      n = 0;
+      for (i = 0; i < names.length; i++) if (names[i]) n += 1;
+    }
+    if (n <= 0) return names[0] ? names[0] : "0 条记录";
+    if (n === 1) return names[0] || "1 条记录";
+    if (n === 2) {
+      var a = names[0] || "";
+      var b = names[1] || "";
+      if (a && b) return a + "、" + b;
+      if (a || b) return a || b;
+      return "2 条记录";
+    }
+    var base = names[0] || "";
+    var others = Math.max(n - 1, 0);
+    if (!base) return String(n) + " 条记录";
+    return base + "等 " + others + " 条";
+  }
+
   /**
    * @param {Array<{id:string,x:number,y:number,row:object}>} points 已投影到屏幕像素
    * @param {{diameter?:number, fanPx?:number}} opts
@@ -120,6 +183,7 @@
             covers.push(asset);
           }
         }
+        var places = uniqueClusterPlaces(members);
         planned.push({
           type: "cluster",
           id: "cluster:" + members.map(function (p) { return p.id; }).join(","),
@@ -133,9 +197,10 @@
           covers: covers,
           count: members.length,
           photoCount: photoCount,
-          placeCount: members.length,
+          placeCount: places.length,
+          clusterPlaces: places,
           caption: "",
-          clusterTitle: (latest.row && latest.row.name) || "",
+          clusterTitle: (places[0] && places[0].name) || (latest.row && latest.row.name) || "",
           row: latest.row,
         });
         return;
@@ -295,6 +360,9 @@
   var api = {
     pinDiameter: pinDiameter,
     visitSortKey: visitSortKey,
+    memberPlaceId: memberPlaceId,
+    uniqueClusterPlaces: uniqueClusterPlaces,
+    clusterPlacesLabel: clusterPlacesLabel,
     planMarkers: planMarkers,
     planPinAction: planPinAction,
     locateTargetZoom: locateTargetZoom,

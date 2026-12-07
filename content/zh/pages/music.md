@@ -7,5 +7,5 @@ type: page
 url: /music/
 tab: music
 comments: false
-exclude_from_rss: false
+exclude_from_rss: true
 ---

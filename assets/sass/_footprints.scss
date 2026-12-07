@@ -1968,7 +1968,7 @@ html.dark .fp-year-chip-dot {
   transition: opacity 0.16s ease-out, visibility 0.16s ease-out;
 }
 
-/* 聚合：两行，上边是张数，下边是「某地等 N 个地点」。 */
+/* 聚合：两行，上边是张数，下边按唯一地点：1 写名、2 顿号并列、3+「某地等 N 条」。 */
 .fp-pin-label--multi {
   display: flex;
   flex-direction: column;

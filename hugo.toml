@@ -15,6 +15,7 @@ theme = "hugo-blog-awesome"
 
 [outputs]
   home = ["HTML", "RSS", "JSON"]
+  section = ["HTML"]
 
 [services]
 
