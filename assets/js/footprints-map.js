@@ -627,36 +627,47 @@ if (typeof module !== "undefined" && module.exports) {
     }
   }
 
-  var listResizeTimer = 0;
   var restoreCameraTimer = 0;
   var SHEET_CLOSE_MS = 260; // 对齐窄屏 sheet 0.24s transform
+  // 面板开合由 footprints.js 管（含路径导航）；切年才 fit，窄屏开合不 resize。
 
-  function setListOpen(on) {
-    if (!stage) return;
-    var wasOpen = stage.hasAttribute("data-fp-list-open");
-    if (!!on === wasOpen) return;
-    if (on) stage.setAttribute("data-fp-list-open", "");
-    else stage.removeAttribute("data-fp-list-open");
-    if (listToggle) {
-      listToggle.hidden = !!on;
-      listToggle.setAttribute("aria-expanded", on ? "true" : "false");
-    }
-    // 面板开合不复位相机（切年才 fit）。窄屏地图尺寸不变：关合动画中不 resize，
-    // 避免腾讯/Mapbox 重算画布与 sheet 缩回、相机归位叠在同一时段。
-    if (listResizeTimer) {
-      window.clearTimeout(listResizeTimer);
-      listResizeTimer = 0;
-    }
-    if (isNarrow()) return;
-    var delay = reducedMotion() ? 0 : 40;
-    if (delay <= 0) {
-      resizeMap();
-      return;
-    }
-    listResizeTimer = window.setTimeout(function () {
-      listResizeTimer = 0;
-      resizeMap();
-    }, delay);
+  function whenSheetSettled() {
+    return new Promise(function (resolve) {
+      if (reducedMotion() || !isNarrow()) {
+        resolve();
+        return;
+      }
+      if (!stage || !stage.hasAttribute("data-fp-list-open")) {
+        resolve();
+        return;
+      }
+      var panelEl = stage.querySelector("[data-fp-panel], .fp-panel, .fp-list");
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        if (panelEl) {
+          try {
+            panelEl.removeEventListener("transitionend", onEnd);
+          } catch (e) {
+            /* ignore */
+          }
+        }
+        resolve();
+      }
+      function onEnd(ev) {
+        if (ev && ev.propertyName && ev.propertyName.indexOf("transform") === -1) return;
+        finish();
+      }
+      if (panelEl) {
+        try {
+          panelEl.addEventListener("transitionend", onEnd);
+        } catch (e2) {
+          /* ignore */
+        }
+      }
+      window.setTimeout(finish, SHEET_CLOSE_MS);
+    });
   }
 
   /**
@@ -772,10 +783,13 @@ if (typeof module !== "undefined" && module.exports) {
     state.DomOverlay = null;
     state.pinSyncBound = false;
     state.mapIdleOnce = false;
-    state.cameraFitting = false;
-    if (cameraFitTimer) {
-      window.clearTimeout(cameraFitTimer);
-      cameraFitTimer = 0;
+    if (typeof resetCameraFitLock === "function") resetCameraFitLock();
+    else {
+      state.cameraFitting = false;
+      if (cameraFitTimer) {
+        window.clearTimeout(cameraFitTimer);
+        cameraFitTimer = 0;
+      }
     }
     blankClickBound = false;
     if (canvas) {
@@ -1584,87 +1598,173 @@ if (typeof module !== "undefined" && module.exports) {
     return out;
   }
 
-  function paintMarkers(planned) {
-    clearMarkers();
-    if (!state.map || !planned || !planned.length) return;
+  function planItemKey(plan) {
+    if (!plan) return "";
+    var ids = (plan.members || [])
+      .map(function (m) {
+        return m.id;
+      })
+      .join(",");
+    return (plan.type || "") + ":" + ids;
+  }
+
+  function removeMarkerEntry(entry) {
+    if (!entry) return;
+    var pool = imgPool();
+    try {
+      if (pool && pool.harvest && entry.el) pool.harvest(entry.el);
+      if (entry.mb && entry.mb.remove) entry.mb.remove();
+      if (entry.overlay && entry.overlay.setMap) entry.overlay.setMap(null);
+    } catch (e) {
+      /* 卸钉失败不阻塞 */
+    }
+  }
+
+  function addMarkerEntry(plan) {
+    if (!state.map || !plan) return null;
     if (state.provider === "tencent") {
       var Overlay = ensureTencentOverlayClass();
-      if (!Overlay) return;
-      planned.forEach(function (plan) {
-        var el = createPinElement(plan);
-        var member = plan.members && plan.members[0];
-        var position = plan.type === "cluster"
-          ? (member && member.position) || plan.position
-          : (plan.members[0] && plan.members[0].position);
-        if (!position && member) {
-          var local = gcj.fromPublicLocation(member.row.public_location);
-          if (local) position = new window.TMap.LatLng(local.lat, local.lng);
-        }
-        if (!position) return;
-        var overlay = new Overlay({
-          map: state.map,
-          position: position,
-          el: el,
-          anchorMode: "center",
-          offsetX: plan.offsetX || 0,
-          offsetY: plan.offsetY || 0,
-        });
-        state.markers.push({
-          el: el,
-          pin: el._pin,
-          plan: plan,
-          overlay: overlay,
-          placeId: (plan.row && plan.row.id) || (plan.members && plan.members[0] && plan.members[0].placeId) || "",
-        });
-      });
-      return;
-    }
-    var mapboxgl = window.mapboxgl;
-    planned.forEach(function (plan) {
+      if (!Overlay) return null;
       var el = createPinElement(plan);
-      var lng = plan.lng;
-      var lat = plan.lat;
-      if (plan.type === "cluster" && plan.members && plan.members[0]) {
-        lng = plan.members[plan.members.length - 1].lng;
-        lat = plan.members[plan.members.length - 1].lat;
-      } else if (plan.members && plan.members[0]) {
-        lng = plan.members[0].lng;
-        lat = plan.members[0].lat;
+      var member = plan.members && plan.members[0];
+      var position = plan.type === "cluster"
+        ? (member && member.position) || plan.position
+        : (plan.members[0] && plan.members[0].position);
+      if (!position && member) {
+        var local = gcj.fromPublicLocation(member.row.public_location);
+        if (local) position = new window.TMap.LatLng(local.lat, local.lng);
       }
-      // Mapbox 点位应直接用 WGS84 的 [lng, lat]
-      var marker = new mapboxgl.Marker({
-        element: el,
-        anchor: "center",
-        offset: [plan.offsetX || 0, plan.offsetY || 0],
-      })
-        .setLngLat([lng, lat])
-        .addTo(state.map);
-      state.markers.push({
+      if (!position) return null;
+      var overlay = new Overlay({
+        map: state.map,
+        position: position,
+        el: el,
+        anchorMode: "center",
+        offsetX: plan.offsetX || 0,
+        offsetY: plan.offsetY || 0,
+      });
+      return {
         el: el,
         pin: el._pin,
         plan: plan,
-        mb: marker,
+        overlay: overlay,
         placeId: (plan.row && plan.row.id) || (plan.members && plan.members[0] && plan.members[0].placeId) || "",
-      });
+      };
+    }
+    var mapboxgl = window.mapboxgl;
+    var elMb = createPinElement(plan);
+    var lng = plan.lng;
+    var lat = plan.lat;
+    if (plan.type === "cluster" && plan.members && plan.members[0]) {
+      lng = plan.members[plan.members.length - 1].lng;
+      lat = plan.members[plan.members.length - 1].lat;
+    } else if (plan.members && plan.members[0]) {
+      lng = plan.members[0].lng;
+      lat = plan.members[0].lat;
+    }
+    // Mapbox 点位应直接用 WGS84 的 [lng, lat]
+    var marker = new mapboxgl.Marker({
+      element: elMb,
+      anchor: "center",
+      offset: [plan.offsetX || 0, plan.offsetY || 0],
+    })
+      .setLngLat([lng, lat])
+      .addTo(state.map);
+    return {
+      el: elMb,
+      pin: elMb._pin,
+      plan: plan,
+      mb: marker,
+      placeId: (plan.row && plan.row.id) || (plan.members && plan.members[0] && plan.members[0].placeId) || "",
+    };
+  }
+
+  function updateMarkerEntry(entry, plan) {
+    if (!entry || !plan) return;
+    entry.plan = plan;
+    entry.placeId =
+      (plan.row && plan.row.id) ||
+      (plan.members && plan.members[0] && plan.members[0].placeId) ||
+      entry.placeId ||
+      "";
+    try {
+      if (entry.overlay) {
+        entry.overlay.offsetX = plan.offsetX || 0;
+        entry.overlay.offsetY = plan.offsetY || 0;
+        if (typeof entry.overlay.updateDOM === "function") entry.overlay.updateDOM();
+      }
+      if (entry.mb && typeof entry.mb.setOffset === "function") {
+        entry.mb.setOffset([plan.offsetX || 0, plan.offsetY || 0]);
+      }
+      if (entry.el) {
+        var z = 1100 + (plan.z || 1);
+        entry.el.style.zIndex = String(z);
+        entry.el.dataset.fpBaseZ = String(z);
+      }
+    } catch (e) {
+      /* 更新失败下次整表重建 */
+    }
+  }
+
+  function paintMarkers(planned) {
+    // 相机动画中禁止整表拆钉；结束后 endCameraFit 会再 replan 一次。
+    if (state.cameraFitting) return;
+    if (!state.map) return;
+    planned = planned || [];
+    if (!planned.length) {
+      clearMarkers();
+      return;
+    }
+
+    var prevByKey = Object.create(null);
+    state.markers.forEach(function (entry) {
+      if (!entry || !entry.plan) return;
+      var key = planItemKey(entry.plan);
+      if (key && !prevByKey[key]) prevByKey[key] = entry;
     });
+
+    var next = [];
+    var kept = Object.create(null);
+    planned.forEach(function (plan) {
+      var key = planItemKey(plan);
+      var existing = key ? prevByKey[key] : null;
+      if (existing && !kept[key]) {
+        kept[key] = true;
+        updateMarkerEntry(existing, plan);
+        next.push(existing);
+        return;
+      }
+      var created = addMarkerEntry(plan);
+      if (created) {
+        if (key) kept[key] = true;
+        next.push(created);
+      }
+    });
+
+    state.markers.forEach(function (entry) {
+      if (!entry || !entry.plan) {
+        removeMarkerEntry(entry);
+        return;
+      }
+      var key = planItemKey(entry.plan);
+      if (key && kept[key]) return;
+      removeMarkerEntry(entry);
+    });
+    state.markers = next;
   }
 
   function planSignature(planned) {
     if (!planned || !planned.length) return "";
     return planned
       .map(function (p) {
-        var ids = (p.members || [])
-          .map(function (m) {
-            return m.id;
-          })
-          .join(",");
-        return (p.type || "") + ":" + ids;
+        return planItemKey(p);
       })
       .join("|");
   }
 
   function replanPins() {
     if (!state.map || !state.points.length || !planApi) return;
+    if (state.cameraFitting) return;
     var projected = projectPoints(state.points);
     var planned = planApi.planMarkers(projected, {
       diameter: planApi.pinDiameter(isNarrow()),
@@ -1707,13 +1807,92 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   var cameraFitTimer = 0;
-  // 与常见 fitBounds 动画大致对齐；动画中不重钉，结束后再算一次聚合。
-  var CAMERA_FIT_MS = 800;
+  var cameraFitGen = 0;
+  var cameraFitUnbind = null;
 
-  function beginCameraFit() {
+  function resetCameraFitLock() {
+    cameraFitGen += 1;
+    if (cameraFitTimer) {
+      window.clearTimeout(cameraFitTimer);
+      cameraFitTimer = 0;
+    }
+    if (cameraFitUnbind) {
+      try {
+        cameraFitUnbind();
+      } catch (e0) {
+        /* ignore */
+      }
+      cameraFitUnbind = null;
+    }
+    state.cameraFitting = false;
+    cameraAnimating = false;
+  }
+
+  /** 所有相机动画共用忙锁：期间 zoomend 不 replan；结束再钉一次。 */
+  function beginCameraFit(duration) {
+    var ms = duration == null ? cameraAnimDuration() : duration;
+    if (reducedMotion()) ms = 0;
+    resetCameraFitLock();
     state.cameraFitting = true;
-    if (cameraFitTimer) window.clearTimeout(cameraFitTimer);
-    cameraFitTimer = window.setTimeout(endCameraFit, reducedMotion() ? 0 : CAMERA_FIT_MS);
+    cameraAnimating = true;
+    var gen = cameraFitGen;
+    function unlock() {
+      if (gen !== cameraFitGen) return;
+      endCameraFit();
+    }
+    if (state.map) {
+      if (state.provider === "mapbox") {
+        var mb = state.map;
+        function onMbEnd() {
+          try {
+            mb.off("moveend", onMbEnd);
+          } catch (e1) {
+            /* ignore */
+          }
+          unlock();
+        }
+        try {
+          mb.once("moveend", onMbEnd);
+        } catch (e2) {
+          try {
+            mb.on("moveend", onMbEnd);
+          } catch (e3) {
+            /* ignore */
+          }
+        }
+        cameraFitUnbind = function () {
+          try {
+            mb.off("moveend", onMbEnd);
+          } catch (e4) {
+            /* ignore */
+          }
+        };
+      } else if (state.provider === "tencent") {
+        var tm = state.map;
+        function onTmEnd() {
+          try {
+            if (tm && typeof tm.off === "function") tm.off("idle", onTmEnd);
+          } catch (e5) {
+            /* ignore */
+          }
+          unlock();
+        }
+        try {
+          if (tm && typeof tm.on === "function") tm.on("idle", onTmEnd);
+        } catch (e6) {
+          /* ignore */
+        }
+        cameraFitUnbind = function () {
+          try {
+            if (tm && typeof tm.off === "function") tm.off("idle", onTmEnd);
+          } catch (e7) {
+            /* ignore */
+          }
+        };
+      }
+    }
+    var fallback = ms <= 0 ? 0 : ms + 120;
+    cameraFitTimer = window.setTimeout(unlock, fallback);
   }
 
   function endCameraFit() {
@@ -1721,13 +1900,23 @@ if (typeof module !== "undefined" && module.exports) {
       window.clearTimeout(cameraFitTimer);
       cameraFitTimer = 0;
     }
+    if (cameraFitUnbind) {
+      try {
+        cameraFitUnbind();
+      } catch (e8) {
+        /* ignore */
+      }
+      cameraFitUnbind = null;
+    }
     if (!state.cameraFitting) return;
     state.cameraFitting = false;
+    cameraAnimating = false;
     replanPins();
   }
 
   function fitToPoints(points) {
     if (!points.length) return Promise.resolve();
+    var duration = cameraAnimDuration();
     if (state.provider === "tencent") {
       var TMap = window.TMap;
       var bounds = new TMap.LatLngBounds();
@@ -1742,8 +1931,8 @@ if (typeof module !== "undefined" && module.exports) {
       return whenMapIdle().then(function () {
         if (!state.map || state.provider !== "tencent") return;
         // 先飞镜头，动画期间不拆钉；图片加载也不堵在这条链上。
-        beginCameraFit();
-        state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+        beginCameraFit(duration);
+        state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12, duration: duration });
       });
     }
     var mapboxgl = window.mapboxgl;
@@ -1753,8 +1942,13 @@ if (typeof module !== "undefined" && module.exports) {
     });
     return whenMapIdle().then(function () {
       if (!state.map || state.provider !== "mapbox") return;
-      beginCameraFit();
-      state.map.fitBounds(mbBounds, { padding: fitPadding(), maxZoom: 12 });
+      beginCameraFit(duration);
+      state.map.fitBounds(mbBounds, {
+        padding: fitPadding(),
+        maxZoom: 12,
+        duration: duration,
+        essential: true,
+      });
     });
   }
 
@@ -1861,7 +2055,7 @@ if (typeof module !== "undefined" && module.exports) {
     var duration = cameraAnimDuration();
     // 至少再推进约两级，否则低缩放大簇 fitBounds 视野几乎不变。
     var minZoom = Math.min(12, beforeZoom + 2.25);
-    markCameraAnimating(duration + 400);
+    beginCameraFit(duration);
 
     if (state.provider === "tencent") {
       var TMap = window.TMap;
@@ -1871,7 +2065,7 @@ if (typeof module !== "undefined" && module.exports) {
         bounds.extend(new TMap.LatLng(local.lat, local.lng));
       });
       try {
-        state.map.fitBounds(bounds, { padding: pad, maxZoom: 12 });
+        state.map.fitBounds(bounds, { padding: pad, maxZoom: 12, duration: duration });
       } catch (e1) {
         /* ignore */
       }
@@ -2075,6 +2269,7 @@ if (typeof module !== "undefined" && module.exports) {
         .setLngLat([point.lng, point.lat])
         .addTo(state.map);
       // Mapbox 会按投影 y 重写 marker z-index；锚点必须压在照片钉之下。
+      // 打开时写一次，moveend 节流回写；不要挂 render 每帧写。
       function pinAnchorZ() {
         try {
           var root = state.anchorDotMb && state.anchorDotMb.getElement
@@ -2088,7 +2283,14 @@ if (typeof module !== "undefined" && module.exports) {
       pinAnchorZ();
       if (!state._anchorZBound && state.map && state.map.on) {
         state._anchorZBound = true;
-        state.map.on("render", pinAnchorZ);
+        var anchorZTimer = 0;
+        state.map.on("moveend", function () {
+          if (anchorZTimer) return;
+          anchorZTimer = window.setTimeout(function () {
+            anchorZTimer = 0;
+            if (state.anchorDotMb) pinAnchorZ();
+          }, 80);
+        });
       }
       return;
     }
@@ -3012,7 +3214,7 @@ if (typeof module !== "undefined" && module.exports) {
 
   function easeCameraTo(lat, lng, zoom, leftBias, duration, upBias) {
     if (!state.map) return;
-    markCameraAnimating(duration);
+    beginCameraFit(duration || 0);
     leftBias = leftBias || 0;
     upBias = upBias || 0;
     try {
@@ -3137,17 +3339,9 @@ if (typeof module !== "undefined" && module.exports) {
     }
 
     function scheduleLocate() {
-      // 等 sheet 布局稳定再量高；高度仍为 0 时再等一帧短延迟（窄屏实测 ~590px）。
-      window.requestAnimationFrame(function () {
+      // 窄屏等 sheet 落稳再量 padding 并 easeTo，避免过渡中途量高导致留白不准、与 CSS 抢绘。
+      whenSheetSettled().then(function () {
         window.requestAnimationFrame(function () {
-          var panelEl = stage
-            ? stage.querySelector("[data-fp-panel], .fp-panel, .fp-list")
-            : null;
-          var sh = panelEl ? panelEl.getBoundingClientRect().height : 0;
-          if (isNarrow() && stage && stage.hasAttribute("data-fp-list-open") && sh < 80) {
-            window.setTimeout(runLocate, 90);
-            return;
-          }
           runLocate();
         });
       });
@@ -3715,8 +3909,16 @@ if (typeof module !== "undefined" && module.exports) {
     if (!state.data) return;
     if (yearChanged) {
       clearSavedCamera();
+      resetCameraFitLock();
       enqueue(function () {
-        return applyData({ fit: true });
+        // 切年串行：先重画点（不 fit），等 sheet 落稳再 fitBounds，避免与打开动画叠绘。
+        return applyData({ fit: false }).then(function () {
+          if (!state.map) return;
+          return whenSheetSettled().then(function () {
+            if (!state.map || !state.points.length) return;
+            return fitToPoints(state.points);
+          });
+        });
       });
       return;
     }

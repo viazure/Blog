@@ -213,23 +213,26 @@ function main() {
   if (!/data-fp-zoom-in/.test(partial) || !/data-fp-zoom-out/.test(partial)) {
     fail("模板缺少放大/缩小按钮");
   }
-  if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
-    fail("适配层应能开关右侧面板");
+  if (!/data-fp-list-open/.test(map)) {
+    fail("适配层应识别右侧面板开合（data-fp-list-open）");
   }
-  if (!/面板开合不复位相机|不复位相机（切年才 fit）/.test(map)) {
-    fail("面板开合不应复位相机（切年才 fit）");
+  if (!/面板开合由 footprints\.js 管|切年才 fit/.test(map)) {
+    fail("面板开合应由 footprints.js 管，适配层切年才 fit");
   }
-  if (!/if \(isNarrow\(\)\) return/.test(map) || !/SHEET_CLOSE_MS/.test(map)) {
-    fail("窄屏面板开合应跳过 resize，并用 SHEET_CLOSE_MS 错开相机归位");
+  if (/function setListOpen\(/.test(map)) {
+    fail("footprints-map.js 不应再保留死的 setListOpen");
+  }
+  if (!/function setListOpen\(/.test(fp) || !/isNarrowSheet\(\)/.test(fp) || !/SHEET_CLOSE_MS/.test(fp)) {
+    fail("footprints.js 窄屏面板开合应跳过 resize，并用 SHEET_CLOSE_MS");
+  }
+  const setListOpenBody = fp.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
+  if (!setListOpenBody) {
+    fail("找不到 footprints.js 的 setListOpen 函数体");
+  } else if (/refitCurrent\s*\(/.test(setListOpenBody[0])) {
+    fail("setListOpen 内不得再调用 refitCurrent");
   }
   if (!/restoreCameraTimer/.test(map) || !/SHEET_CLOSE_MS/.test(map)) {
     fail("关地点归位相机应可延后到 sheet 缩回之后");
-  }
-  const setListOpenBody = map.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
-  if (!setListOpenBody) {
-    fail("找不到 setListOpen 函数体");
-  } else if (/refitCurrent\s*\(/.test(setListOpenBody[0])) {
-    fail("setListOpen 内不得再调用 refitCurrent");
   }
   pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与面板开合");
 
@@ -801,6 +804,33 @@ function main() {
   if (!/state.cameraFitting/.test(map) || !/function beginCameraFit\(/.test(map)) {
     fail("fitBounds 动画期间应忽略 zoomend 重钉");
   }
+  if (!/function resetCameraFitLock\(/.test(map)) {
+    fail("相机忙锁应可在连点切年时重置");
+  }
+  if (!/beginCameraFit\(duration\)/.test(map)) {
+    fail("相机忙锁应按动画 duration 计时，不要写死 800ms");
+  }
+  if (!/once\("moveend"/.test(map) || !/off\("idle"/.test(map)) {
+    fail("忙锁结束应分别绑 Mapbox moveend 与腾讯 idle，不能只信 setTimeout");
+  }
+  if (!/essential:\s*true/.test(map) || !/fitBounds\([\s\S]{0,180}duration:\s*duration/.test(map)) {
+    fail("年/总览 fitBounds 应传入 duration，Mapbox 加 essential: true");
+  }
+  if (!/function whenSheetSettled\(/.test(map) || !/applyData\(\{ fit: false \}\)/.test(map)) {
+    fail("切年应先 applyData({fit:false})，等 sheet 落稳再 fitToPoints");
+  }
+  if (!/whenSheetSettled\(\)\.then\(/.test(map) || !/function scheduleLocate\(/.test(map)) {
+    fail("定位飞入窄屏应等 sheet 落稳再 easeCameraTo");
+  }
+  if (!/if \(state.cameraFitting\) return/.test(map) || !/function paintMarkers\(/.test(map)) {
+    fail("fit 期间 paintMarkers/replanPins 应直接返回");
+  }
+  if (!/function planItemKey\(/.test(map) || !/function updateMarkerEntry\(/.test(map)) {
+    fail("paintMarkers 应按 plan signature 做增量，不要签名一变就 clearMarkers 全拆");
+  }
+  if (/map\.on\("render",\s*pinAnchorZ\)/.test(map)) {
+    fail("Mapbox 选中锚点 z-index 不应每帧 render 写");
+  }
   if (/fitBounds\([\s\S]{0,80}replanPins\(\)/.test(map)) {
     fail("fitBounds 刚启动时不应同步 replanPins，以免动画中拆钉重下图片");
   }
@@ -815,16 +845,80 @@ function main() {
   if (!/\.fp-map-settings-body[\s\S]{0,240}overflow:\s*auto/.test(scss)) {
     fail("设置选项区域应内部滚动，标题栏不要跟着滑走");
   }
-  if (!/flex:\s*0 0 auto/.test(scss) || !/fp-map-settings-head[\s\S]{0,80}flex:\s*0 0 auto/.test(scss)) {
+  if (!/flex:\s*0 0 auto/.test(scss) || !/fp-map-settings-head[\s\S]{0,120}flex:\s*0 0 auto/.test(scss)) {
     fail("设置标题栏应 flex: 0 0 auto，避免被内容挤走");
   }
   if (/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,80}display:\s*block/.test(scss)) {
     fail("窄屏设置面板打开时不能改回 display:block，否则选项无法滚动");
   }
-  if (!/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,80}display:\s*flex/.test(scss)) {
+  if (!/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,120}display:\s*flex/.test(scss)) {
     fail("窄屏设置面板打开时应保持 display:flex，才能滚选项、钉标题");
   }
+  if (!/data-fp-settings-open\] > \.fp-years[\s\S]{0,80}opacity:\s*0/.test(scss)) {
+    fail("设置打开时应藏年份条，避免盖住设置标题");
+  }
+  if (!/z-index:\s*12/.test(scss)) {
+    fail("窄屏设置面板 z-index 应高于年份条");
+  }
+  if (!/fp-sheet-dragging\]\) > \.fp-years[\s\S]{0,80}transition:\s*none/.test(scss)) {
+    fail("下拉跟手时应关掉年份条 bottom 过渡");
+  }
   pass("移动端设置标题栏固定，记录 sheet 下拉跟手关闭");
+
+  // 城市数：总览/按年副标题
+  if (!/panel_visits_cities/.test(fp) || !/function countCities\(/.test(fp)) {
+    fail("面板副标题应支持城市数（countCities + panel_visits_cities）");
+  }
+  if (!/panelVisitsSub\(/.test(fp)) {
+    fail("总览/按年副标题应走 panelVisitsSub");
+  }
+  const allJson = path.join(ROOT, "static", "data", "footprints", "all.json");
+  if (fs.existsSync(allJson)) {
+    const data = JSON.parse(fs.readFileSync(allJson, "utf8"));
+    const visits = data.visits || [];
+    function yearOf(v) {
+      const start = v && v.when && v.when.start ? String(v.when.start) : "";
+      return start ? parseInt(start.slice(0, 4), 10) : 0;
+    }
+    function citiesOf(list) {
+      const seen = new Set();
+      list.forEach((v) => {
+        const r = v && v.region ? String(v.region).trim() : "";
+        if (r) seen.add(r);
+      });
+      return seen.size;
+    }
+    function photoCount(list) {
+      return list.filter((v) => v && v.photos && v.photos.length).length;
+    }
+    const allCities = citiesOf(visits);
+    const allPhotos = photoCount(visits);
+    if (allPhotos !== 21 || allCities !== 11) {
+      fail("现行数据应为 21 次有图到访 · 11 座城市，实际 " + allPhotos + " · " + allCities);
+    }
+    const y2024 = visits.filter((v) => yearOf(v) === 2024);
+    const y2025 = visits.filter((v) => yearOf(v) === 2025);
+    if (photoCount(y2024) !== 18 || citiesOf(y2024) !== 9) {
+      fail("2024 年应为 18 次有图 · 9 座城市");
+    }
+    if (photoCount(y2025) !== 3 || citiesOf(y2025) !== 3) {
+      fail("2025 年应为 3 次有图 · 3 座城市（含铜仁）");
+    }
+    const tongren = visits.filter((v) => (v.region || "") === "铜仁市");
+    if (!tongren.length || (tongren[0].photos || []).length) {
+      fail("铜仁应为无图到访且计入城市数");
+    }
+  }
+  const lazy = fs.readFileSync(path.join(ROOT, "layouts", "_partials", "footprints-lazy.html"), "utf8");
+  const pageTpl = fs.readFileSync(path.join(ROOT, "layouts", "page", "footprints.html"), "utf8");
+  const i18n = fs.readFileSync(path.join(ROOT, "i18n", "zh-cn.yaml"), "utf8");
+  if (!/panel_visits_cities/.test(lazy) || !/panel_visits_cities/.test(i18n)) {
+    fail("i18n 与 footprints-lazy 应注入 panel_visits_cities");
+  }
+  if (!/panel_visits_cities/.test(pageTpl) || !/cityCount/.test(pageTpl)) {
+    fail("SSR footprints.html 应同步城市数副标题");
+  }
+  pass("总览/按年副标题含城市数，SSR 与 JS 计数约定一致");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");
