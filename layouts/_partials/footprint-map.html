@@ -45,6 +45,7 @@
   data-text-lock="{{ T "footprints.map_drag_off" }}"
   data-text-locate-denied="{{ T "footprints.map_locate_denied" }}"
   data-text-locating="{{ T "footprints.map_locating" }}"
+  data-text-my-location="{{ T "footprints.map_my_location" }}"
   {{- if and (not $tencentKey) (not $mapboxToken) }} data-fp-map-state="failed"{{ end }}>
   <div class="fp-map-canvas" data-fp-map-canvas></div>
   <p class="fp-map-loading" data-fp-map-loading hidden>{{ T "footprints.map_loading" }}</p>
@@ -72,6 +73,7 @@
         <button type="button" class="fp-map-settings-close" data-fp-settings-close aria-label="{{ T "footprints.panel_close" }}">×</button>
       </div>
 
+      <div class="fp-map-settings-body">
       <section class="fp-map-set-sec">
         <h3 class="fp-map-set-label">{{ T "footprints.map_setting_basemap" }}</h3>
         <div class="fp-chips" data-fp-setting-basemap role="radiogroup" aria-label="{{ T "footprints.map_setting_basemap" }}">
@@ -140,6 +142,7 @@
 
       <p class="fp-fog-legend" data-fp-fog-legend hidden></p>
       <button type="button" class="fp-map-settings-reset" data-fp-settings-reset>{{ T "footprints.map_settings_reset" }}</button>
+      </div>
     </div>
   <div class="fp-map-zoom" data-fp-map-zoom hidden>
     <button type="button" data-fp-zoom-in aria-label="{{ T "footprints.map_zoom_in" }}">+</button>

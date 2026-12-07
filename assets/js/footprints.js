@@ -1129,36 +1129,132 @@ if (typeof module !== "undefined" && module.exports) {
     }
   });
 
-  /* 窄屏 sheet：从面板头下扫关闭 */
+  /* 窄屏 sheet：从标题栏（短横杠）下拉，面板跟着走，松手再关闭或回弹。 */
   (function bindSheetSwipe() {
     if (!panel || !stage) return;
     var startY = 0;
+    var startX = 0;
+    var startH = 0;
+    var lastY = 0;
+    var lastT = 0;
+    var velocity = 0;
     var tracking = false;
+    var dragging = false;
+    var swallowClick = false;
+
+    function clearDragStyle() {
+      panel.style.transform = "";
+      panel.style.transition = "";
+      panel.style.opacity = "";
+      panel.removeAttribute("data-fp-sheet-dragging");
+    }
+
     function onStart(ev) {
       if (!stage.hasAttribute("data-fp-list-open")) return;
-      if (!window.matchMedia("(max-width: 768px)").matches) return;
+      if (!isNarrowSheet()) return;
       var head = panel.querySelector("[data-fp-panel-head], .fp-panel-head");
       if (!head || !ev.touches || !ev.touches[0]) return;
       if (!head.contains(ev.target)) return;
+      if (ev.target.closest && ev.target.closest("[data-fp-panel-close], .fp-panel-close")) return;
       tracking = true;
+      dragging = false;
+      velocity = 0;
       startY = ev.touches[0].clientY;
+      startX = ev.touches[0].clientX;
+      lastY = startY;
+      lastT = ev.timeStamp || Date.now();
+      startH = panel.offsetHeight || 0;
     }
+
     function onMove(ev) {
       if (!tracking || !ev.touches || !ev.touches[0]) return;
-      var dy = ev.touches[0].clientY - startY;
-      if (dy > 8) ev.preventDefault();
+      var y = ev.touches[0].clientY;
+      var x = ev.touches[0].clientX;
+      var dy = y - startY;
+      var dx = x - startX;
+      if (!dragging) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+          tracking = false;
+          return;
+        }
+        if (dy <= 8) return;
+        dragging = true;
+        swallowClick = true;
+        panel.setAttribute("data-fp-sheet-dragging", "");
+        panel.style.transition = "none";
+      }
+      if (dy < 0) dy = 0;
+      ev.preventDefault();
+      var now = ev.timeStamp || Date.now();
+      var dt = now - lastT;
+      if (dt > 0) velocity = (y - lastY) / dt;
+      lastY = y;
+      lastT = now;
+      panel.style.transform = "translate3d(0, " + dy + "px, 0)";
+      var fade = startH ? Math.min(0.4, dy / startH) : 0;
+      panel.style.opacity = String(1 - fade);
+      if (startH) {
+        stage.style.setProperty("--fp-overlay-sheet-h", Math.round(Math.max(0, startH - dy)) + "px");
+      }
     }
-    function onEnd(ev) {
+
+    function onEnd() {
       if (!tracking) return;
       tracking = false;
-      var touch = (ev.changedTouches && ev.changedTouches[0]) || null;
-      if (!touch) return;
-      var dy = touch.clientY - startY;
-      if (dy > 72) closePanel();
+      if (!dragging) return;
+      dragging = false;
+      var dy = lastY - startY;
+      if (dy < 0) dy = 0;
+      var threshold = startH ? Math.min(Math.max(80, startH * 0.28), 240) : 80;
+      var shouldClose = dy > threshold || velocity > 0.65;
+      if (reduceMotion()) {
+        clearDragStyle();
+        if (shouldClose) closePanel();
+        else if (startH) stage.style.setProperty("--fp-overlay-sheet-h", Math.round(startH) + "px");
+        return;
+      }
+      if (shouldClose) {
+        panel.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+        panel.style.transform = "translate3d(0, 112%, 0)";
+        panel.style.opacity = "0";
+        var closed = false;
+        function finishClose() {
+          if (closed) return;
+          closed = true;
+          panel.removeEventListener("transitionend", finishClose);
+          clearDragStyle();
+          closePanel();
+        }
+        panel.addEventListener("transitionend", finishClose);
+        window.setTimeout(finishClose, 280);
+        return;
+      }
+      panel.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+      panel.style.transform = "translate3d(0, 0, 0)";
+      panel.style.opacity = "1";
+      var snapped = false;
+      function finishSnap() {
+        if (snapped) return;
+        snapped = true;
+        panel.removeEventListener("transitionend", finishSnap);
+        clearDragStyle();
+        var h = panel.getBoundingClientRect().height;
+        if (h > 0) stage.style.setProperty("--fp-overlay-sheet-h", Math.round(h) + "px");
+      }
+      panel.addEventListener("transitionend", finishSnap);
+      window.setTimeout(finishSnap, 280);
     }
+
+    panel.addEventListener("click", function (ev) {
+      if (!swallowClick) return;
+      swallowClick = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }, true);
     panel.addEventListener("touchstart", onStart, { passive: true });
     panel.addEventListener("touchmove", onMove, { passive: false });
     panel.addEventListener("touchend", onEnd, { passive: true });
+    panel.addEventListener("touchcancel", onEnd, { passive: true });
   })();
 
   document.addEventListener("footprints:reset-view", function () {

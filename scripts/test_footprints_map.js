@@ -724,7 +724,19 @@ function main() {
   if (!/function flyToUserLocation\(/.test(map) || !/easeCameraTo\(local\.lat, local\.lng, zoom, pad\.leftBias/.test(map)) {
     fail("定位成功应走 easeCameraTo，并把点抬出底栏");
   }
-  pass("定位我的位置：独立状态、权限等待不短超时、成功走舒适框");
+  if (!/enableHighAccuracy:\s*true/.test(map) || /enableHighAccuracy:\s*false/.test(map)) {
+    fail("定位我的位置应走精确定位 enableHighAccuracy: true");
+  }
+  if (!/function showUserLocation\(/.test(map) || !/fp-map-user-dot/.test(map) || !/fp-map-user-dot/.test(scss)) {
+    fail("定位成功应留下「我的位置」蓝点");
+  }
+  if (!/showUserLocation\(lat, lng\)/.test(map) || !/state\.userLocation/.test(map)) {
+    fail("应把用户位置存成 WGS84，切底图后重钉");
+  }
+  if (!/fp-user-pulse/.test(scss) || !/prefers-reduced-motion: reduce[\s\S]{0,80}\.fp-map-user-dot::after/.test(scss)) {
+    fail("我的位置圆点应有脉冲，并在减弱动效时关掉");
+  }
+  pass("定位我的位置：精确定位、独立状态、权限等待不短超时、成功走舒适框并留下圆点");
 
 
 // 15. 窄屏 sheet / 年份灰点 / Esc·下扫 / 归位 / 工具条不拉高
@@ -739,6 +751,12 @@ function main() {
   }
   if (!/Escape/.test(fp) || !/touchend/.test(fp)) {
     fail("应支持 Esc 关闭与窄屏下扫关 sheet");
+  }
+  if (!/data-fp-sheet-dragging/.test(fp) || !/translate3d\(0, " \+ dy/.test(fp)) {
+    fail("窄屏下拉关记录时应让 sheet 跟随手指下移，不能只在松手后瞬间关掉");
+  }
+  if (!/data-fp-sheet-dragging/.test(scss) || !/transition:\s*none\s*!important/.test(scss)) {
+    fail("跟手拖拽时应关掉 sheet 原有 transform 过渡");
   }
   if (!/\.fp-pin--dim/.test(scss) || !/--fp-sheet-max/.test(scss)) {
     fail("样式应含灰点钉与 sheet 高度变量");
@@ -790,6 +808,17 @@ function main() {
     fail("地图已就绪后切年不应再等 tilesloaded 才飞镜头");
   }
   pass("切年复用已加载图片，并把加载从地图动画里拆开");
+
+  if (!/fp-map-settings-body/.test(partial)) {
+    fail("设置面板应把选项放进可滚动的 body，与标题栏分开");
+  }
+  if (!/\.fp-map-settings-body[\s\S]{0,240}overflow:\s*auto/.test(scss)) {
+    fail("设置选项区域应内部滚动，标题栏不要跟着滑走");
+  }
+  if (!/flex:\s*0 0 auto/.test(scss) || !/fp-map-settings-head[\s\S]{0,80}flex:\s*0 0 auto/.test(scss)) {
+    fail("设置标题栏应 flex: 0 0 auto，避免被内容挤走");
+  }
+  pass("移动端设置标题栏固定，记录 sheet 下拉跟手关闭");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");

@@ -1392,7 +1392,9 @@ html.dark .fp-year-chip-dot {
   width: 21.5rem;
   max-width: calc(100vw - 2rem);
   max-height: 36rem;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 0.85rem 0.95rem 0.9rem;
   border: 1px solid $rule;
   border-radius: 12px;
@@ -1407,7 +1409,17 @@ html.dark .fp-year-chip-dot {
 
 .fp-map-settings-head {
   position: relative;
+  flex: 0 0 auto;
   padding: 0 2.4rem 0.7rem 0;
+}
+
+/* 只滚设置项，标题和关闭按钮留在顶部。 */
+.fp-map-settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .fp-map-settings-persist {
@@ -1969,6 +1981,57 @@ html.dark .fp-year-chip-dot {
 .fp-map .mapboxgl-marker:has(> .fp-map-anchor-dot),
 .fp-map .mapboxgl-marker:has(.fp-map-anchor-dot) {
   z-index: 1080 !important;
+}
+
+/* 「我的位置」：对齐参考站 .trip-map-user-location（蓝点、白圈、脉冲）。 */
+@keyframes fp-user-pulse {
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+.fp-map-user-dot-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1rem;
+  height: 1rem;
+  pointer-events: none;
+  z-index: 1200;
+}
+
+.fp-map-user-dot {
+  position: relative;
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+  background: #2f80ed;
+  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.fp-map-user-dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: rgba(47, 128, 237, 0.4);
+  animation: fp-user-pulse 2s ease-out infinite;
+}
+
+.fp-map .mapboxgl-marker:has(> .fp-map-user-dot),
+.fp-map .mapboxgl-marker:has(.fp-map-user-dot) {
+  z-index: 1200 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-map-user-dot::after {
+    animation: none;
+  }
 }
 
 /* 选中后再悬停照片本身：标题放到抬升后照片上方，避免叠在图上。
@@ -3090,6 +3153,12 @@ html.dark {
     max-height: var(--fp-sheet-max);
   }
 
+  /* 下拉关闭时跟手，关掉原过渡以免一顿一顿 */
+  .fp-stage > .fp-panel[data-fp-sheet-dragging],
+  .fp-stage > .fp-list[data-fp-sheet-dragging] {
+    transition: none !important;
+  }
+
   /* 窄屏：不要用 flex:1 把行列表撑满留白、把文章链粘底 */
   .fp-stage > .fp-panel .fp-panel-body,
   .fp-stage > .fp-list .fp-panel-body {
@@ -3206,8 +3275,9 @@ html.dark {
     padding: 0.2rem 0.95rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.14);
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     z-index: 9;
   }
 

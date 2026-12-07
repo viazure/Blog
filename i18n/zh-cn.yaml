@@ -153,6 +153,9 @@
 - id: "footprints.map_locating"
   translation: "正在定位…"
 
+- id: "footprints.map_my_location"
+  translation: "我的位置"
+
 - id: "footprints.map_settings"
   translation: "地图设置"
 

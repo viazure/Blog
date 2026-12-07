@@ -67,6 +67,7 @@ if (typeof module !== "undefined" && module.exports) {
     dragOff: host.getAttribute("data-text-lock") || "锁定地图",
     locateDenied: host.getAttribute("data-text-locate-denied") || "定位失败：没有权限或不可用",
     locating: host.getAttribute("data-text-locating") || "正在定位…",
+    myLocation: host.getAttribute("data-text-my-location") || "我的位置",
   };
   var SETTINGS_KEY = "fp-map-settings-v1";
   var SETTINGS_REV = 5;
@@ -250,6 +251,11 @@ if (typeof module !== "undefined" && module.exports) {
     anchorDotMb: null,
     anchorDotOverlay: null,
     anchorDotEl: null,
+    // 定位我的位置：公开坐标始终 WGS84，腾讯渲染时再转 GCJ-02。
+    userLocation: null,
+    userDotMb: null,
+    userDotOverlay: null,
+    userDotEl: null,
   };
 
   var booting = false;
@@ -702,6 +708,7 @@ if (typeof module !== "undefined" && module.exports) {
     resizeMap();
     // 地图已可互动后再低优先预取市界；不挡首屏瓦片与钉子。
     scheduleFogPrefetch();
+    if (state.userLocation) showUserLocation(state.userLocation.lat, state.userLocation.lng);
   }
 
   function bootTencent() {
@@ -724,6 +731,7 @@ if (typeof module !== "undefined" && module.exports) {
   function destroyMap() {
     if (!state.map) return;
     clearMapAnchorDot({ fade: false });
+    removeUserLocationDot();
     clearMarkers();
     try {
       if (state.boundaryLayer) state.boundaryLayer.setMap(null);
@@ -3462,6 +3470,67 @@ if (typeof module !== "undefined" && module.exports) {
     });
   }
 
+  function removeUserLocationDot() {
+    if (state.userDotMb && typeof state.userDotMb.remove === "function") {
+      try {
+        state.userDotMb.remove();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    state.userDotMb = null;
+    if (state.userDotOverlay && typeof state.userDotOverlay.setMap === "function") {
+      try {
+        state.userDotOverlay.setMap(null);
+      } catch (e2) {
+        /* ignore */
+      }
+    }
+    state.userDotOverlay = null;
+    state.userDotEl = null;
+  }
+
+  /** 在定位点留下「我的位置」圆点。传入 WGS84；腾讯底图转 GCJ-02 再钉。 */
+  function showUserLocation(lat, lng) {
+    if (!state.map || !isFinite(lat) || !isFinite(lng)) return;
+    state.userLocation = { lat: lat, lng: lng };
+    removeUserLocationDot();
+    var el = document.createElement("div");
+    el.className = "fp-map-user-dot";
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", TEXT.myLocation || "我的位置");
+    state.userDotEl = el;
+
+    if (state.provider === "mapbox") {
+      var mapboxgl = window.mapboxgl;
+      state.userDotMb = new mapboxgl.Marker({
+        element: el,
+        anchor: "center",
+      })
+        .setLngLat([lng, lat])
+        .addTo(state.map);
+      return;
+    }
+
+    if (state.provider === "tencent") {
+      var Overlay = ensureTencentOverlayClass();
+      if (!Overlay) return;
+      var local = gcj.fromPublicLocation({ lat: lat, lng: lng, crs: "WGS84" });
+      if (!local) return;
+      var wrap = document.createElement("div");
+      wrap.className = "fp-map-user-dot-wrap";
+      wrap.appendChild(el);
+      state.userDotOverlay = new Overlay({
+        map: state.map,
+        position: new window.TMap.LatLng(local.lat, local.lng),
+        el: wrap,
+        anchorMode: "center",
+        offsetX: 0,
+        offsetY: 0,
+      });
+    }
+  }
+
   function locateUserPadding() {
     var pad = typeof fitPadding === "function" ? fitPadding() : {};
     var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
@@ -3482,6 +3551,7 @@ if (typeof module !== "undefined" && module.exports) {
     var currentZoom = state.map.getZoom ? state.map.getZoom() : 12;
     var zoom = Math.max(currentZoom || 12, 12);
     var pad = locateUserPadding();
+    showUserLocation(lat, lng);
     easeCameraTo(local.lat, local.lng, zoom, pad.leftBias, cameraAnimDuration(), pad.upBias);
   }
 
@@ -3507,13 +3577,13 @@ if (typeof module !== "undefined" && module.exports) {
       flashMapStatus(TEXT.locateDenied);
     }
 
-    // 权限框还开着时不要用短 timeout：8 秒内没点允许，请求失败后
-    // 浏览器有时会把站点记成「不允许」，之后再点就一直没反应。
-    var opts = { enableHighAccuracy: false, maximumAge: 60000 };
+    // 与参考站一致走精确定位（GPS）。权限框还开着时不要设 timeout：
+    // 短超时失败后，浏览器有时会把站点记成「不允许」，之后再点就没反应。
+    var opts = { enableHighAccuracy: true, maximumAge: 60000 };
     function run(queryState) {
       var reqOpts = { enableHighAccuracy: opts.enableHighAccuracy, maximumAge: opts.maximumAge };
       if (queryState === "granted") reqOpts.timeout = 15000;
-      else if (queryState !== "prompt") reqOpts.timeout = 30000;
+      else if (queryState !== "prompt") reqOpts.timeout = 15000;
       navigator.geolocation.getCurrentPosition(finishOk, finishErr, reqOpts);
     }
     if (navigator.permissions && typeof navigator.permissions.query === "function") {
