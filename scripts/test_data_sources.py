@@ -175,6 +175,119 @@ class MusicAdapterTests(unittest.TestCase):
             self.assertEqual(lf.user, "u2")
 
 
+class RecentListenLinkTests(unittest.TestCase):
+    """最近在听 title-link fallback: same artist+title key as cover history."""
+
+    REC_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    REC_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+
+    def _listen(self, artist, track, album="", recording="", caa=""):
+        mapping = {}
+        if recording:
+            mapping["recording_mbid"] = recording
+        if caa:
+            mapping["caa_release_mbid"] = caa
+        return {
+            "listened_at": 1700000000,
+            "track_metadata": {
+                "artist_name": artist,
+                "track_name": track,
+                "release_name": album,
+                "mbid_mapping": mapping,
+            },
+        }
+
+    def test_row_mapping_still_preferred(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [("Album", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url(
+            "Artist",
+            "Song",
+            "Album",
+            f"https://musicbrainz.org/recording/{self.REC_B}",
+            history,
+        )
+        self.assertEqual(url, f"https://musicbrainz.org/recording/{self.REC_B}")
+
+    def test_unique_history_recording_is_reused(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [("Album", self.REC_A), ("Album", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url("Artist", "Song", "Album", "", history)
+        self.assertEqual(url, f"https://musicbrainz.org/recording/{self.REC_A}")
+
+    def test_album_mismatch_does_not_borrow_recording(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [("Other Album", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url("Artist", "Song", "This Album", "", history)
+        self.assertEqual(url, "")
+        self.assertNotIn(self.REC_A, url)
+        cover = build_music.pick_cover("", "")
+        self.assertEqual(cover, build_music.proxy_cover(build_music.NO_MUSIC_ART))
+
+    def test_ambiguous_history_mbids_leave_title_unlinked(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [
+                ("Album", self.REC_A),
+                ("Album", self.REC_B),
+            ],
+        }
+        url = build_music.resolve_recording_url("Artist", "Song", "Album", "", history)
+        self.assertEqual(url, "")
+        cover = build_music.pick_cover("", "")
+        self.assertEqual(cover, build_music.proxy_cover(build_music.NO_MUSIC_ART))
+
+    def test_title_only_does_not_match_another_artist(self) -> None:
+        history = {
+            build_music.track_key("Other Artist", "Song"): [("Album", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url("Artist", "Song", "Album", "", history)
+        self.assertEqual(url, "")
+        self.assertNotIn(self.REC_A, url)
+
+    def test_does_not_strip_feat_or_parentheses_for_match(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [("Album", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url(
+            "Artist", "Song (feat. Friend)", "Album", "", history
+        )
+        self.assertEqual(url, "")
+        self.assertNotIn(self.REC_A, url)
+
+    def test_empty_albums_still_allow_unique_history(self) -> None:
+        history = {
+            build_music.track_key("Artist", "Song"): [("", self.REC_A)],
+        }
+        url = build_music.resolve_recording_url("Artist", "Song", "", "", history)
+        self.assertEqual(url, f"https://musicbrainz.org/recording/{self.REC_A}")
+
+    def test_no_row_mapping_and_empty_history_leaves_title_unlinked(self) -> None:
+        """无行内 recording_mbid、历史也无可借 mapping：标题不加链接，封面走占位图。"""
+        url = build_music.resolve_recording_url(
+            "Lonely Artist", "Lonely Song", "Some Album", "", {}
+        )
+        self.assertEqual(url, "")
+        cover = build_music.pick_cover("", "")
+        self.assertEqual(cover, build_music.proxy_cover(build_music.NO_MUSIC_ART))
+        self.assertIn("4128a6eb29f94943c9d206c08e625904", cover)
+
+    def test_lb_history_indexes_share_track_key_with_covers(self) -> None:
+        caa = "608ae5d1-9c15-43d1-9af4-476171e2ba3b"
+        listens = [
+            self._listen("Artist", "Song", "Album", recording=self.REC_A, caa=caa),
+            self._listen("Artist", "Other", "Album", recording=self.REC_B),
+        ]
+        tracks, albums, recordings = build_music.lb_history_indexes(listens)
+        key = build_music.track_key("Artist", "Song")
+        self.assertIn(key, tracks)
+        self.assertEqual(recordings[key], [("Album", self.REC_A)])
+        # Cover index stays artist+title; chart album index stays artist+album.
+        self.assertIn(build_music.track_key("Artist", "Album"), albums)
+
+
 class ShelfAdapterTests(unittest.TestCase):
     def test_normalize_neodb_url(self) -> None:
         self.assertEqual(
