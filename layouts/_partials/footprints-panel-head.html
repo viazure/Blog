@@ -1,8 +1,8 @@
 {{/* 足迹右侧面板头（SSR）。JS 重绘面板时必须产出同样结构。
-     参数：title（必填）、sub（可选副标题）。 */}}
+     参数：title（必填）、sub（可选副标题）、titleHref（可选：地点名跳游记小节）。 */}}
 <header class="fp-panel-head" data-fp-panel-head>
     <div class="fp-panel-titles">
-        <h2 class="fp-panel-title" id="fp-panel-title" data-fp-panel-title>{{ .title }}</h2>
+        <h2 class="fp-panel-title" id="fp-panel-title" data-fp-panel-title>{{- if .titleHref -}}<a class="fp-jump" href="{{ .titleHref }}">{{ .title }}</a>{{- else -}}{{ .title }}{{- end -}}</h2>
         {{- with .sub }}
         <p class="fp-panel-sub" data-fp-panel-sub>{{ . }}</p>
         {{- else }}

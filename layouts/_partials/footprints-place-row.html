@@ -27,9 +27,13 @@
     <details class="fp-item" data-fp-detail>
         <summary class="fp-sum" data-fp-sum>
             <span class="fp-head">
-                <span class="fp-name">{{ $row.name }}</span>
+                {{- $placeTitle := $row.region | default $row.name -}}
+                <span class="fp-name">{{ $placeTitle }}</span>
                 {{ with $when }}<span class="fp-when">{{ . }}</span>{{ end }}
             </span>
+            {{- if and $row.region $row.name (ne $row.region $row.name) }}
+            <span class="fp-region">{{ $row.name }}</span>
+            {{- end }}
             <span class="fp-sub">
                 {{- $parts := slice -}}
                 {{- if gt (len $photos) 0 }}{{ $parts = $parts | append (replace (T "footprints.photos_count") "{n}" (printf "%d" (len $photos))) }}{{ end -}}
@@ -72,9 +76,13 @@
 {{- else }}
     <div class="fp-item fp-item-flat">
         <span class="fp-head">
-            <span class="fp-name">{{ $row.name }}</span>
+            {{- $placeTitle := $row.region | default $row.name -}}
+            <span class="fp-name">{{ $placeTitle }}</span>
             {{ with $when }}<span class="fp-when">{{ . }}</span>{{ end }}
         </span>
+        {{- if and $row.region $row.name (ne $row.region $row.name) }}
+        <span class="fp-region">{{ $row.name }}</span>
+        {{- end }}
     </div>
 {{- end }}
 </li>

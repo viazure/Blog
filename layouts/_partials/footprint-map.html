@@ -1,10 +1,11 @@
-{{/* 足迹地图容器（阶段 C3：腾讯主图 + Mapbox 单向降级）。
+{{/* 足迹地图容器（腾讯主图 + Mapbox 单向降级）。
      - 尺寸按 §9.3：铺满视口的整幅地图；标题栏毛玻璃胶囊浮在上面；年份浮在底部，地点列表右侧浮栏。
      - 失败或没有可用 Key 时，画布保持原尺寸，中央给出「地图加载失败，重试」，列表仍可浏览。
-     - 两个 Key 都只用环境变量注入（HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY / MAPBOXTOKEN），
-       仓库不存明文；两者都没有时不请求任何外部脚本、不发送坐标。
+     - Key 与可选的腾讯个性化 styleId 都用环境变量注入（HUGO_PARAMS_FOOTPRINTS_MAP_TENCENTKEY /
+       MAPBOXTOKEN / TENCENTSTYLELIGHT / TENCENTSTYLEDARK），仓库不存明文；
+       两个 Key 都没有时不请求任何外部脚本、不发送坐标。styleId 未配置时回退内置 DEFAULT/DARK。
      - 页面不调用 PlaceSearch / Geocoder，也不加载腾讯 service 库；腾讯路径的坐标只经
-       assets/js/gcj02.js 转一次，Mapbox 路径直接用 WGS84。切年不重选底图。
+       assets/js/gcj02.js 转一次，Mapbox 路径直接用 WGS84。切年不重选底图。有腾讯 Key 时走腾讯；失败再降 Mapbox。
      - 区划浅底的浅底色由 SCSS 下发 CSS 变量，适配层不再另写色值。 */}}
 {{- $map := dict -}}
 {{- $boundary := dict -}}
@@ -16,14 +17,28 @@
 {{- end -}}
 {{- $tencentKey := $map.tencentKey | default "" -}}
 {{- $mapboxToken := $map.mapboxToken | default "" -}}
+{{- $tencentStyleLight := $map.tencentStyleLight | default "" -}}
+{{- $tencentStyleDark := $map.tencentStyleDark | default "" -}}
 {{- $geoVersion := $boundary.version | default "v1" -}}
 {{- $geoAsset := $boundary.asset | default "" -}}
+{{- $fogCities := "footprints/cities.json" | relURL -}}
+{{- $fogWorkerRes := resources.Get "js/footprints-fog-worker.js" -}}
+{{- $fogJsRes := resources.Get "js/footprints-fog.js" -}}
+{{- $gcjRes := resources.Get "js/gcj02.js" -}}
 <section class="fp-map" data-fp-map
   aria-label="{{ T "footprints.map_label" }}"
   data-tencent-key="{{ $tencentKey }}"
   data-mapbox-token="{{ $mapboxToken }}"
+  data-tencent-style-light="{{ $tencentStyleLight }}"
+  data-tencent-style-dark="{{ $tencentStyleDark }}"
   data-geo-base="{{ printf "geo/%s/" $geoVersion | relURL }}"
   data-geo-asset="{{ $geoAsset }}"
+  data-fog-cities="{{ $fogCities }}"
+  data-fog-worker="{{ with $fogWorkerRes }}{{ .RelPermalink }}{{ end }}"
+  data-fog-script-fog="{{ with $fogJsRes }}{{ .RelPermalink }}{{ end }}"
+  data-fog-script-gcj="{{ with $gcjRes }}{{ .RelPermalink }}{{ end }}"
+  data-text-fog-lit="{{ T "footprints.map_fog_lit" }}"
+  data-text-fog-loading="{{ T "footprints.map_fog_loading" }}"
   data-text-failed="{{ T "footprints.map_failed" }}"
   data-text-retry="{{ T "footprints.map_retry" }}"
   data-text-drag="{{ T "footprints.map_drag_on" }}"
@@ -48,37 +63,81 @@
 
   <!-- 设置面板提到 .fp-map 下，避免工具条 backdrop-filter 困住 fixed -->
 
-    <div class="fp-map-settings" id="fp-map-settings" data-fp-map-settings-panel hidden role="dialog" aria-label="{{ T "footprints.map_settings_title" }}">
+    <div class="fp-map-settings" id="fp-map-settings" data-fp-map-settings-panel hidden role="dialog" aria-labelledby="fp-map-settings-title">
       <div class="fp-map-settings-head">
-        <p class="fp-map-settings-title">{{ T "footprints.map_settings_title" }}</p>
+        <p class="fp-map-settings-persist">{{ T "footprints.map_settings_persist" }}</p>
+        <p class="fp-map-settings-title" id="fp-map-settings-title">{{ T "footprints.map_settings_title" }}</p>
         <button type="button" class="fp-map-settings-close" data-fp-settings-close aria-label="{{ T "footprints.panel_close" }}">×</button>
       </div>
-      <label class="fp-map-setting">
-          <span>{{ T "footprints.map_setting_photos" }}</span>
+
+      <section class="fp-map-set-sec">
+        <h3 class="fp-map-set-label">{{ T "footprints.map_setting_basemap" }}</h3>
+        <div class="fp-chips" data-fp-setting-basemap role="radiogroup" aria-label="{{ T "footprints.map_setting_basemap" }}">
+          <input class="fp-radio" type="radio" name="fp-map-basemap" id="fp-bm-auto" value="auto">
+          <label for="fp-bm-auto">{{ T "footprints.map_basemap_auto" }}</label>
+          <input class="fp-radio" type="radio" name="fp-map-basemap" id="fp-bm-satellite" value="satellite">
+          <label for="fp-bm-satellite">{{ T "footprints.map_basemap_satellite" }}</label>
+        </div>
+      </section>
+
+      <section class="fp-map-set-sec">
+        <h3 class="fp-map-set-label">{{ T "footprints.map_setting_lighting" }}</h3>
+        <div class="fp-chips" data-fp-setting-lighting role="radiogroup" aria-label="{{ T "footprints.map_setting_lighting" }}">
+          <input class="fp-radio" type="radio" name="fp-map-lighting" id="fp-lt-auto" value="auto">
+          <label for="fp-lt-auto">{{ T "footprints.map_lighting_auto" }}</label>
+          <input class="fp-radio" type="radio" name="fp-map-lighting" id="fp-lt-light" value="light">
+          <label for="fp-lt-light">{{ T "footprints.map_lighting_light" }}</label>
+          <input class="fp-radio" type="radio" name="fp-map-lighting" id="fp-lt-dark" value="dark">
+          <label for="fp-lt-dark">{{ T "footprints.map_lighting_dark" }}</label>
+        </div>
+      </section>
+
+      <section class="fp-map-set-sec">
+        <h3 class="fp-map-set-label">{{ T "footprints.map_setting_display" }}</h3>
+        <label class="fp-map-switch">
+          <span class="fp-map-switch-text">
+            <span class="fp-map-switch-name">{{ T "footprints.map_setting_photos" }}</span>
+            <span class="fp-map-switch-desc">{{ T "footprints.map_setting_photos_desc" }}</span>
+          </span>
           <input type="checkbox" data-fp-setting-photos checked>
+          <span class="fp-map-switch-ui" aria-hidden="true"></span>
         </label>
-        <label class="fp-map-setting">
-          <span>{{ T "footprints.map_setting_drag" }}</span>
+        <label class="fp-map-switch">
+          <span class="fp-map-switch-text">
+            <span class="fp-map-switch-name">{{ T "footprints.map_setting_drag" }}</span>
+            <span class="fp-map-switch-desc">{{ T "footprints.map_setting_drag_desc" }}</span>
+          </span>
           <input type="checkbox" data-fp-setting-drag checked>
+          <span class="fp-map-switch-ui" aria-hidden="true"></span>
         </label>
-        <label class="fp-map-setting">
-          <span>{{ T "footprints.map_setting_basemap" }}</span>
-          <select data-fp-setting-basemap>
-            <option value="auto">{{ T "footprints.map_basemap_auto" }}</option>
-            <option value="standard">{{ T "footprints.map_basemap_standard" }}</option>
-            <option value="soft">{{ T "footprints.map_basemap_soft" }}</option>
-            <option value="satellite">{{ T "footprints.map_basemap_satellite" }}</option>
-          </select>
+        <label class="fp-map-switch">
+          <span class="fp-map-switch-text">
+            <span class="fp-map-switch-name">{{ T "footprints.map_setting_labels" }}</span>
+            <span class="fp-map-switch-desc">{{ T "footprints.map_setting_labels_desc" }}</span>
+          </span>
+          <input type="checkbox" data-fp-setting-labels>
+          <span class="fp-map-switch-ui" aria-hidden="true"></span>
         </label>
-        <label class="fp-map-setting">
-          <span>{{ T "footprints.map_setting_labels" }}</span>
-          <input type="checkbox" data-fp-setting-labels checked>
+        <label class="fp-map-switch">
+          <span class="fp-map-switch-text">
+            <span class="fp-map-switch-name">{{ T "footprints.map_setting_pois" }}</span>
+            <span class="fp-map-switch-desc">{{ T "footprints.map_setting_pois_desc" }}</span>
+          </span>
+          <input type="checkbox" data-fp-setting-pois checked>
+          <span class="fp-map-switch-ui" aria-hidden="true"></span>
         </label>
-        <label class="fp-map-setting">
-          <span>{{ T "footprints.map_setting_pois" }}</span>
-          <input type="checkbox" data-fp-setting-pois>
+        <label class="fp-map-switch">
+          <span class="fp-map-switch-text">
+            <span class="fp-map-switch-name">{{ T "footprints.map_setting_fog" }}</span>
+            <span class="fp-map-switch-desc">{{ T "footprints.map_setting_fog_desc" }}</span>
+          </span>
+          <input type="checkbox" data-fp-setting-fog>
+          <span class="fp-map-switch-ui" aria-hidden="true"></span>
         </label>
-        <button type="button" class="fp-map-settings-reset" data-fp-settings-reset>{{ T "footprints.map_settings_reset" }}</button>
+      </section>
+
+      <p class="fp-fog-legend" data-fp-fog-legend hidden></p>
+      <button type="button" class="fp-map-settings-reset" data-fp-settings-reset>{{ T "footprints.map_settings_reset" }}</button>
     </div>
   <div class="fp-map-zoom" data-fp-map-zoom hidden>
     <button type="button" data-fp-zoom-in aria-label="{{ T "footprints.map_zoom_in" }}">+</button>

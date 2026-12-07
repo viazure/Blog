@@ -257,8 +257,7 @@
       .menu-link:focus-visible,
       .menu-search:focus-visible,
       a#mode:focus-visible {
-        outline: 3px solid rgba($text-link-blue-active, 0.6);
-        outline-offset: 2px;
+        outline: none;
       }
     }
   }

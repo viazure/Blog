@@ -2,26 +2,17 @@
  * 足迹地图适配层：腾讯位置服务 JavaScript API GL 为主，Mapbox GL JS 单向降级备用。
  *
  * 边界：
- *   - 清单里的坐标一律 WGS84。腾讯底图是 GCJ-02，所以**只在腾讯路径**里用
- *     assets/js/gcj02.js 转一次（点位与边界都是）；Mapbox 路径直接用 WGS84，不转。
- *   - 底图是页面/会话级选择，不是年份级：默认腾讯；腾讯脚本/初始化失败才单向降级
- *     Mapbox，同一会话不再回退腾讯。切年只重画点位/边界，不重选 provider、不重建底图。
- *   - 不因「有境外点」改走 Mapbox；源坐标不改，渲染按当前 provider 转显示坐标。
- *   - 不调用 PlaceSearch / Geocoder，也不加载腾讯的 service 库（额度与隐私都不需要）。
- *   - 页面里不写死 Key；两个 Key 都没有时保持失败态，不请求外部脚本、不发坐标。
- *   - 区划浅底只用自己托管的 GeoJSON，不用厂商边界接口。
+ *   - 清单里的坐标一律 WGS84。腾讯路径用 assets/js/gcj02.js 转 GCJ-02；Mapbox 用 WGS84 [lng,lat]。
+ *   - 底图是页面/会话级：有腾讯 Key 则默认腾讯；脚本/初始化失败才单向降级 Mapbox，
+ *     同一会话不再回退腾讯。切年只重画点位/边界，不重选 provider。
+ *   - 不调用 PlaceSearch / Geocoder；不写死 Key/sk。
+ *   - 市界迷雾（可选，默认关）：idle 低优先预取 cities.json；Worker/分帧铺面，不挡底图。
  *
- * 交互：
- *   - 桌面滚轮缩放开（腾讯 scrollable / Mapbox scrollZoom）；触摸端默认关，靠 pill 开拖动。
- *   - 触摸端默认锁住拖动，地图内右下角一颗 ≥44px 的 pill 切换「启用地图拖动 / 锁定地图」；
- *     桌面不出现这颗按钮（鼠标直接拖），另有放大/缩小按钮。
- *   - 钉悬停显示地名，点击直接进地点态；灯箱只从列表缩略图进。
- *   - 按首访年着色；按年筛选；关面板只 resize 不复位相机；切年才 fit + 重铺 year_lit。
- *   - 深色：腾讯用内置主题 DARK（setMapStyleId），Mapbox 换官方 dark 样式（setStyle）；
- *     html.dark 与系统暗色都切，切主题只改样式不重挂地图。
- *   - 两家的官方 LOGO / 版权标识都保留，不隐藏。
- *   - 加载失败或超时 → 一行「地图加载失败，重试」，不留 260/420 空白框。
- *   - 钉子定位 transform 与悬停 scale 分开，避免 replan 时从远处飞入。
+ * 样式：
+ *   - 腾讯主图：浅色默认与淡雅用 LIGHT；标准用 DEFAULT（或 data-tencent-style-light）；
+ *     深色优先 data-tencent-style-dark，否则内置 DARK。
+ *   - Mapbox 备用：浅色默认/淡雅 light-v11；标准 streets-v12；深色 dark-v11；卫星 satellite-streets-v12。
+ *   - 镜头 zoom≈12、sheet upBias、选中气泡钉+置顶。不做 3D/倾斜。
  */
 
 /** 官方 DEFAULT_CONTROL_ID 只有 SCALE、ZOOM、ROTATION。去掉默认 Zoom 和旋转，保留比例尺。 */
@@ -58,8 +49,17 @@ if (typeof module !== "undefined" && module.exports) {
 
   var TENCENT_KEY = host.getAttribute("data-tencent-key") || "";
   var MAPBOX_TOKEN = host.getAttribute("data-mapbox-token") || "";
+  // 控制台绑定后的个性化槽位（如 style1）；空则用内置 DEFAULT/DARK/LIGHT。
+  var TENCENT_STYLE_LIGHT_CUSTOM = (host.getAttribute("data-tencent-style-light") || "").trim();
+  var TENCENT_STYLE_DARK_CUSTOM = (host.getAttribute("data-tencent-style-dark") || "").trim();
   var GEO_BASE = host.getAttribute("data-geo-base") || "";
   var GEO_ASSET = host.getAttribute("data-geo-asset") || "";
+  var FOG_CITIES_URL = host.getAttribute("data-fog-cities") || "";
+  var FOG_WORKER_URL = host.getAttribute("data-fog-worker") || "";
+  var FOG_SCRIPT_FOG = host.getAttribute("data-fog-script-fog") || "";
+  var FOG_SCRIPT_GCJ = host.getAttribute("data-fog-script-gcj") || "";
+  var FOG_LIT_TEXT = host.getAttribute("data-text-fog-lit") || "点亮 {cities} 座城市 {provinces} 个省份";
+  var FOG_LOADING_TEXT = host.getAttribute("data-text-fog-loading") || "迷雾数据加载中…";
   var FAILED_TEXT = host.getAttribute("data-text-failed") || "地图加载失败";
   var TEXT = {
     retry: host.getAttribute("data-text-retry") || "重试",
@@ -68,17 +68,44 @@ if (typeof module !== "undefined" && module.exports) {
     locateDenied: host.getAttribute("data-text-locate-denied") || "定位失败：没有权限或不可用",
   };
   var SETTINGS_KEY = "fp-map-settings-v1";
+  var SETTINGS_REV = 5;
   function defaultMapSettings() {
-    // 触摸端默认关拖动（靠 grip）；桌面默认开拖动/滚轮缩放。
-    var touch =
-      !!(window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+    // rev2：兴趣点/拖动默认开（城市名在腾讯 point 层；整页已锁滚后触摸也默认可拖）。
+    // showFog 默认关（对齐 hyoban）；旧存盘无此键时按 false，不必升 SETTINGS_REV。
+    // rev3：底图样式与外观拆开。lighting=auto 跟随站点。
+    // rev4：腾讯样式只留默认与卫星；旧的 standard/soft 并入默认（浅色淡雅、深色定制）。
+    // rev5：道路地名默认关闭。
     return {
+      rev: SETTINGS_REV,
       showPhotoPins: true,
-      mapDrag: !touch,
+      mapDrag: true,
       basemap: "auto",
-      showLabels: true,
-      showPois: false,
+      lighting: "auto",
+      showLabels: false,
+      showPois: true,
+      showFog: false,
     };
+  }
+  function normalizeBasemap(value, fallback) {
+    if (value === "satellite") return "satellite";
+    if (value === "auto" || value === "standard" || value === "soft") return "auto";
+    return fallback || "auto";
+  }
+  function normalizeLighting(value, fallback) {
+    if (value === "auto" || value === "light" || value === "dark") {
+      return value;
+    }
+    return fallback || "auto";
+  }
+  function radioValue(root, fallback) {
+    if (!root) return fallback;
+    var on = root.querySelector("input:checked");
+    return on && on.value ? on.value : fallback;
+  }
+  function setRadioValue(root, value) {
+    if (!root) return;
+    var input = root.querySelector('input[value="' + value + '"]');
+    if (input) input.checked = true;
   }
   function readSettings() {
     try {
@@ -86,17 +113,32 @@ if (typeof module !== "undefined" && module.exports) {
       if (!raw) return defaultMapSettings();
       var parsed = JSON.parse(raw) || {};
       var base = defaultMapSettings();
-      var basemap = parsed.basemap;
-      if (basemap !== "auto" && basemap !== "standard" && basemap !== "soft" && basemap !== "satellite") {
-        basemap = base.basemap;
-      }
-      return {
+      var rev = parseInt(parsed.rev, 10);
+      if (!isFinite(rev)) rev = 0;
+      var next = {
+        rev: SETTINGS_REV,
         showPhotoPins: parsed.showPhotoPins !== false,
         mapDrag: parsed.mapDrag !== false,
-        basemap: basemap,
-        showLabels: parsed.showLabels !== false,
-        showPois: !!parsed.showPois,
+        basemap: normalizeBasemap(parsed.basemap, base.basemap),
+        lighting: normalizeLighting(parsed.lighting, base.lighting),
+        showLabels: parsed.showLabels === true,
+        showPois: parsed.showPois !== false,
+        showFog: parsed.showFog === true,
       };
+      // 旧存盘（无 rev 或 rev<2）：一次性打开兴趣点与拖动，其它项保留。
+      // rev<3：补上 lighting=auto。rev<4：standard/soft 由 normalizeBasemap 并入 auto。
+      // rev<5：道路地名改为默认关闭。
+      if (rev < 2) {
+        next.showPois = true;
+        next.mapDrag = true;
+      }
+      if (rev < 5) {
+        next.showLabels = false;
+      }
+      if (rev < SETTINGS_REV) {
+        writeSettings(next);
+      }
+      return next;
     } catch (e) {
       return defaultMapSettings();
     }
@@ -104,6 +146,7 @@ if (typeof module !== "undefined" && module.exports) {
   function writeSettings(next) {
     try {
       if (window.localStorage) {
+        if (next && next.rev == null) next.rev = SETTINGS_REV;
         window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
       }
     } catch (e) {
@@ -112,17 +155,21 @@ if (typeof module !== "undefined" && module.exports) {
   }
   var mapSettings = readSettings();
 
-  // 腾讯内置主题与 key 无关，不必在控制台绑定自定义样式；浅色取更安静的 LIGHT。
-  var TENCENT_DARK_STYLE = "DARK";
-  var TENCENT_LIGHT_STYLE = "LIGHT";
+  // 腾讯内置主题与 key 无关，无需控制台：DEFAULT / LIGHT / DARK / GAME。
+  // 浅色默认（跟随站点 auto）与淡雅 soft 用 LIGHT；标准才用 DEFAULT 或浅色自定义 styleId。
+  // 深色优先控制台绑定的深色 styleId，否则内置 DARK。GAME 不作默认。
+  var TENCENT_STYLE_DEFAULT = "DEFAULT";
+  var TENCENT_STYLE_SOFT = "LIGHT";
+  var TENCENT_STYLE_DARK = "DARK";
   var TENCENT_SRC = "https://map.qq.com/api/gljs?v=1.exp&key=";
   var MAPBOX_VERSION = "v3.35.0";
   var MAPBOX_JS = "https://api.mapbox.com/mapbox-gl-js/" + MAPBOX_VERSION + "/mapbox-gl.js";
   var MAPBOX_CSS = "https://api.mapbox.com/mapbox-gl-js/" + MAPBOX_VERSION + "/mapbox-gl.css";
-  var MAPBOX_LIGHT_STYLE = "mapbox://styles/mapbox/streets-v12";
+  // Mapbox 备用：浅色默认/淡雅 light-v11；标准 streets-v12；深色 dark-v11。
+  var MAPBOX_STREETS_STYLE = "mapbox://styles/mapbox/streets-v12";
   var MAPBOX_SOFT_STYLE = "mapbox://styles/mapbox/light-v11";
   var MAPBOX_SAT_STYLE = "mapbox://styles/mapbox/satellite-streets-v12";
-  var MAPBOX_DARK_STYLE = "mapbox://styles/mapbox/dark-v11";
+  var MAPBOX_DARK_CLASSIC = "mapbox://styles/mapbox/dark-v11";
   // Mapbox GL JS 体积大，本机偶发要十几秒；12s 会把成功请求误判成失败。
   var SCRIPT_TIMEOUT = 45000;
   var canvas = host.querySelector("[data-fp-map-canvas]");
@@ -139,8 +186,11 @@ if (typeof module !== "undefined" && module.exports) {
   var settingPhotos = host.querySelector("[data-fp-setting-photos]");
   var settingDrag = host.querySelector("[data-fp-setting-drag]");
   var settingBasemap = host.querySelector("[data-fp-setting-basemap]");
+  var settingLighting = host.querySelector("[data-fp-setting-lighting]");
   var settingLabels = host.querySelector("[data-fp-setting-labels]");
   var settingPois = host.querySelector("[data-fp-setting-pois]");
+  var settingFog = host.querySelector("[data-fp-setting-fog]");
+  var fogLegend = host.querySelector("[data-fp-fog-legend]");
   var settingsResetBtn = host.querySelector("[data-fp-settings-reset]");
   var emptyHint = host.querySelector("[data-fp-map-empty]");
   var stage = host.closest(".fp-stage");
@@ -165,6 +215,16 @@ if (typeof module !== "undefined" && module.exports) {
     markers: [],
     markerLayer: null,
     boundaryLayer: null,
+    fogLayer: null,
+    fogRegions: null,
+    fogRegionsText: "",
+    fogOfWar: null,
+    fogLoadPromise: null,
+    fogPrefetchScheduled: false,
+    fogWorker: null,
+    fogWorkerReady: null,
+    fogWorkerSeq: 0,
+    fogPaintToken: 0,
     infoWindow: null,
     popup: null,
     DomOverlay: null,
@@ -173,10 +233,18 @@ if (typeof module !== "undefined" && module.exports) {
     selectedPointId: "",
     filterYear: 0,
     index: null,
-    // 腾讯脚本失败过一次就别再试它，免得每次重试都先等超时；同一会话不再回退腾讯。
+    // 主图腾讯失败过一次就别再试，同一会话单向降级 Mapbox 后不再回退腾讯。
+    mapboxBroken: false,
     tencentBroken: false,
     pinSyncBound: false,
     lastPlanSig: "",
+    // hyoban 式镜头：点地点前保存视野，关记录后 restore；连点第二个钉保留首份快照。
+    savedCamera: null,
+    cameraDirty: false,
+    // 选中锚点色点：独立钉在地图层，z 低于照片钉，避免盖住邻近未选中照片。
+    anchorDotMb: null,
+    anchorDotOverlay: null,
+    anchorDotEl: null,
   };
 
   var booting = false;
@@ -318,7 +386,7 @@ if (typeof module !== "undefined" && module.exports) {
       不看点是否境外；切年不得调用此函数重选（见 ensureMap）。 */
   function planProvider() {
     if (TENCENT_KEY && !state.tencentBroken) return "tencent";
-    if (MAPBOX_TOKEN) return "mapbox";
+    if (MAPBOX_TOKEN && !state.mapboxBroken) return "mapbox";
     return "";
   }
 
@@ -335,7 +403,7 @@ if (typeof module !== "undefined" && module.exports) {
 
   function createTencentMap() {
     var TMap = window.TMap;
-    var touch = isTouch();
+    var dragOn = mapSettings.mapDrag !== false;
     if (!canvas.id) canvas.id = "fp-map-canvas";
     state.map = new TMap.Map(canvas.id, {
       center: new TMap.LatLng(35.5, 104.2),
@@ -344,57 +412,63 @@ if (typeof module !== "undefined" && module.exports) {
       viewMode: "2D",
       pitch: 0,
       rotation: 0,
-      // 桌面允许滚轮缩放（指针在地图上时）；触摸端默认锁拖动，靠 pill 显式开。
-      scrollable: !touch,
-      draggable: !touch,
-      touchZoomable: !touch,
-      doubleClickZoom: !touch,
-      mapStyleId: isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE,
+      // 手势跟 mapSettings.mapDrag（默认开）；grip 仍可临时锁/开。
+      scrollable: dragOn,
+      draggable: dragOn,
+      touchZoomable: dragOn,
+      doubleClickZoom: dragOn,
+      mapStyleId: resolveTencentStyleId(),
     });
     // 构造参数偶发不生效时再显式设一次。
     try {
-      state.map.setScrollable(!touch);
+      state.map.setScrollable(dragOn);
     } catch (e) {
       /* 旧 SDK */
     }
     // 只用自定义 +/-，并去掉默认旋转控件；保留 LOGO / 版权 / 比例尺。
     removeTencentDefaultControls(state.map, TMap);
     state.provider = "tencent";
+    cameraDirtyBound = false;
     try {
       applyBasemapFromSettings();
     } catch (eBasemap) {}
+    bindCameraDirtyTracking();
     return whenMapIdle();
   }
 
   function createMapboxMap() {
     var mapboxgl = window.mapboxgl;
     mapboxgl.accessToken = MAPBOX_TOKEN;
-    var touch = isTouch();
+    var dragOn = mapSettings.mapDrag !== false;
     state.map = new mapboxgl.Map({
       container: canvas,
-      style: isDark() ? MAPBOX_DARK_STYLE : MAPBOX_LIGHT_STYLE,
+      style: resolveMapboxStyle(),
       center: [104.2, 35.5],
       zoom: 3.2,
       pitch: 0,
       bearing: 0,
-      // 2D 索引图：不要倾斜、不要旋转；桌面开滚轮缩放。
+      // 2D 索引图：不要倾斜、不要旋转；手势跟 mapSettings.mapDrag。
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
-      scrollZoom: !touch,
-      dragPan: !touch,
-      touchZoomRotate: !touch,
-      doubleClickZoom: !touch,
+      scrollZoom: dragOn,
+      dragPan: dragOn,
+      touchZoomRotate: dragOn,
+      doubleClickZoom: dragOn,
       // 官方 attribution 必须保留（Mapbox 的授权要求）。
       attributionControl: true,
     });
     state.provider = "mapbox";
+    cameraDirtyBound = false;
     try {
       applyBasemapFromSettings();
     } catch (eBasemap) {}
+    bindCameraDirtyTracking();
     // 换样式会丢掉图层：浅底在 style.load 里按当前分片重建；DOM 标注不受影响。
     // 容器尺寸若在 style 就绪前是 0，这里补一次 resize，避免首屏只有图钉没有瓦片。
     state.map.on("style.load", function () {
+      applyMapboxStandardConfig();
+      applyMapboxLabelPois();
       if (state.provider === "mapbox" && state.shard) drawBoundary(state.shard);
       resizeMap();
     });
@@ -490,10 +564,18 @@ if (typeof module !== "undefined" && module.exports) {
       : null;
     if (window.matchMedia("(max-width: 768px)").matches) {
       if (listOpen) {
-        var sh = panelEl
-          ? panelEl.getBoundingClientRect().height
-          : Math.round(window.innerHeight * 0.60);
-        pad.bottom = Math.max(base, Math.round(sh + 36 + pinR));
+        var sh = panelEl ? panelEl.getBoundingClientRect().height : 0;
+        // sheet 刚打开时高度可能仍是 0：先读 CSS 变量，再按窄屏实测比例估（地点约 0.70 vh）。
+        if (sh < 80 && stage) {
+          var cssH = parseFloat(stage.style.getPropertyValue("--fp-overlay-sheet-h") || "0");
+          if (cssH > 80) sh = cssH;
+        }
+        if (sh < 80) {
+          var placeOpen = !!(document.querySelector(".fp-page[data-fp-place]"));
+          sh = Math.round(window.innerHeight * (placeOpen ? 0.7 : 0.58));
+        }
+        // 钉+标题在点上方，底部再多留一点，避免标题贴着 sheet 顶边。
+        pad.bottom = Math.max(base, Math.round(sh + 48 + pinR));
       } else {
         pad.bottom = Math.max(base, 88 + pinR);
       }
@@ -544,7 +626,7 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   /**
-   * 触摸端默认锁拖动：腾讯/Mapbox 画布仍会截获 touch，导致从地图区起滑无法滚页面。
+   * 触摸端可用 grip 临时锁拖动。整页已 overflow:hidden 后默认开拖动更顺手。
    * data-fp-map-drag=off 时由 CSS 让画布 pointer-events:none，钉与 grip/zoom 保持可点。
    */
   function syncMapDragAttr(dragOn) {
@@ -582,12 +664,7 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   function afterMapReady() {
-    if (grip && isTouch()) {
-      grip.hidden = false;
-      grip.textContent = TEXT.dragOn;
-      grip.setAttribute("aria-pressed", "false");
-      syncMapDragAttr(false);
-    }
+    // 不再强制关拖动；触摸默认开，grip 状态由 applyDragFromSettings 同步。
     applyDragFromSettings();
     if (zoomBox) zoomBox.hidden = false;
     hideFail();
@@ -595,6 +672,8 @@ if (typeof module !== "undefined" && module.exports) {
       canvas.classList.add("fp-map-fade");
     }
     resizeMap();
+    // 地图已可互动后再低优先预取市界；不挡首屏瓦片与钉子。
+    scheduleFogPrefetch();
   }
 
   function bootTencent() {
@@ -616,9 +695,11 @@ if (typeof module !== "undefined" && module.exports) {
 
   function destroyMap() {
     if (!state.map) return;
+    clearMapAnchorDot({ fade: false });
     clearMarkers();
     try {
       if (state.boundaryLayer) state.boundaryLayer.setMap(null);
+      if (state.fogLayer) state.fogLayer.setMap(null);
       if (state.infoWindow) state.infoWindow.destroy();
     } catch (e) {
       /* 销毁失败不阻塞重建 */
@@ -640,6 +721,16 @@ if (typeof module !== "undefined" && module.exports) {
     state.points = [];
     state.markerLayer = null;
     state.boundaryLayer = null;
+    state.fogLayer = null;
+    if (state.fogWorker) {
+      try {
+        state.fogWorker.terminate();
+      } catch (e) {
+        /* ignore */
+      }
+      state.fogWorker = null;
+      state.fogWorkerReady = null;
+    }
     state.infoWindow = null;
     state.popup = null;
     state.DomOverlay = null;
@@ -659,21 +750,22 @@ if (typeof module !== "undefined" && module.exports) {
     if (!provider) return Promise.reject(new Error("no map key"));
 
     destroyMap();
-    if (provider === "mapbox") {
-      state.providerReason = state.tencentBroken ? "fallback-error" : "default";
-      return bootMapbox().then(afterMapReady);
+    if (provider === "tencent") {
+      state.providerReason = "default";
+      return bootTencent()
+        .then(afterMapReady)
+        .catch(function (err) {
+          state.tencentBroken = true;
+          state.providerReason = "fallback-error";
+          if (!MAPBOX_TOKEN) throw err;
+          destroyMap();
+          return bootMapbox().then(afterMapReady);
+        });
     }
 
-    state.providerReason = "default";
-    return bootTencent()
-      .then(afterMapReady)
-      .catch(function (err) {
-        state.tencentBroken = true;
-        state.providerReason = "fallback-error";
-        if (!MAPBOX_TOKEN) throw err;
-        destroyMap();
-        return bootMapbox().then(afterMapReady);
-      });
+    // 无腾讯 Key，或本会话腾讯已失败：走 Mapbox 备用。
+    state.providerReason = state.tencentBroken ? "fallback-error" : "default";
+    return bootMapbox().then(afterMapReady);
   }
 
   /* ------------------------------------------------------------- 主题 */
@@ -696,6 +788,7 @@ if (typeof module !== "undefined" && module.exports) {
       applyBasemapFromSettings();
       // 水滴钉颜色跟着主题走；照片钉白边不变。只换样式，不重挂地图。
       refreshMarkerChrome();
+      syncFog();
       return;
     }
     applyBasemapFromSettings();
@@ -961,10 +1054,20 @@ if (typeof module !== "undefined" && module.exports) {
       this.offsetY = options.offsetY || 0;
     };
     FpPinOverlay.prototype.createDOM = function () {
+      if (this.el) {
+        this.el.style.pointerEvents = "none";
+        if (!this.el.style.zIndex) this.el.style.zIndex = "1101";
+      }
       return this.el;
     };
     FpPinOverlay.prototype.updateDOM = function () {
       if (!this.map || !this.dom) return;
+      this.dom.style.pointerEvents = "none";
+      if (this.dom.parentElement) {
+        this.dom.parentElement.style.pointerEvents = "none";
+        this.dom.parentElement.style.overflow = "visible";
+      }
+      this.dom.style.overflow = "visible";
       var pixel = this.map.projectToContainer(this.position);
       var w = this.dom.offsetWidth || 62;
       var h = this.dom.offsetHeight || 62;
@@ -984,6 +1087,104 @@ if (typeof module !== "undefined" && module.exports) {
 
   function photosLabel(n) {
     return String(n) + " 张照片";
+  }
+
+  function countClusterPhotos(members) {
+    var n = 0;
+    var i;
+    var j;
+    var photos;
+    for (i = 0; i < (members || []).length; i++) {
+      photos = (members[i].row && members[i].row.photos) || [];
+      for (j = 0; j < photos.length; j++) {
+        if (photos[j] && photos[j].asset) n += 1;
+      }
+    }
+    return n;
+  }
+
+  function clusterPlaceName(plan) {
+    if (plan && plan.clusterTitle) return String(plan.clusterTitle).trim();
+    var members = (plan && plan.members) || [];
+    var last = members[members.length - 1];
+    return (
+      (last && last.row && last.row.name) ||
+      (plan && plan.row && plan.row.name) ||
+      ""
+    );
+  }
+
+  function clusterPlacesLabel(name, placeCount) {
+    var n = placeCount || 0;
+    var others = Math.max(n - 1, 0);
+    var base = String(name || "").trim();
+    if (!base) return String(n) + " 个地点";
+    if (!others) return base;
+    return base + "等 " + others + " 个地点";
+  }
+
+  function clusterPhotoCount(plan) {
+    if (plan && plan.photoCount != null) return plan.photoCount;
+    return countClusterPhotos((plan && plan.members) || []);
+  }
+
+  function clusterPlaceCount(plan) {
+    if (plan && plan.placeCount != null) return plan.placeCount;
+    var members = (plan && plan.members) || [];
+    if (members.length) return members.length;
+    return (plan && plan.count) || 0;
+  }
+
+  function clusterCovers(plan) {
+    if (plan && plan.covers && plan.covers.length) return plan.covers.slice(0, 3);
+    if (plan && plan.cover) return [plan.cover];
+    return [];
+  }
+
+  /** 最新在上，背后两张向外转开；不足 3 张用年份色空脸补齐，看起来仍是一叠。 */
+  function buildClusterStack(covers) {
+    var stack = document.createElement("span");
+    stack.className = "fp-pin-stack";
+    stack.setAttribute("aria-hidden", "true");
+    var faces = (covers || []).slice(0, 3);
+    while (faces.length < 3) faces.push("");
+    var ordered = faces.slice().reverse();
+    var i;
+    for (i = 0; i < ordered.length; i++) {
+      var face = document.createElement("span");
+      face.className = "fp-pin-face";
+      if (ordered[i]) {
+        var img = document.createElement("img");
+        img.className = "fp-pin-img";
+        img.src = ordered[i];
+        img.alt = "";
+        img.draggable = false;
+        face.appendChild(img);
+      } else {
+        var empty = document.createElement("span");
+        empty.className = "fp-pin-face-empty";
+        face.appendChild(empty);
+      }
+      stack.appendChild(face);
+    }
+    return stack;
+  }
+
+  function appendClusterLabel(wrap, plan) {
+    var photoN = clusterPhotoCount(plan);
+    var placeN = clusterPlaceCount(plan);
+    var label = document.createElement("span");
+    label.className = "fp-pin-label fp-pin-label--multi";
+    var meta = document.createElement("span");
+    meta.className = "fp-pin-label-meta";
+    meta.textContent = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 个地点";
+    var title = document.createElement("span");
+    title.className = "fp-pin-label-title";
+    title.textContent = clusterPlacesLabel(clusterPlaceName(plan), placeN);
+    label.appendChild(meta);
+    label.appendChild(title);
+    wrap.appendChild(label);
+    wrap._label = label;
   }
 
   /** Lucide camera（ISC，https://lucide.dev）内联 SVG，不引入 npm。 */
@@ -1008,8 +1209,13 @@ if (typeof module !== "undefined" && module.exports) {
   function createPinElement(plan) {
     var wrap = document.createElement("div");
     wrap.className = "fp-pin-wrap";
-    wrap.style.zIndex = String(10 + (plan.z || 1));
-    var member = plan.members && plan.members[0];
+    wrap.style.zIndex = String(1100 + (plan.z || 1));
+    // 聚合封面来自最新成员：主色跟最新年份，避免蓝框/橙徽章跨年打架。
+    var members = plan.members || [];
+    var member =
+      plan.type === "cluster" && members.length
+        ? members[members.length - 1]
+        : members[0];
     var yearColor =
       (member && member.yearColor) || yearColorVar(firstYearOf(plan.row));
     wrap.style.setProperty("--fp-year-color", yearColor);
@@ -1031,14 +1237,20 @@ if (typeof module !== "undefined" && module.exports) {
       el.setAttribute(
         "aria-label",
         plan.type === "cluster"
-          ? photosLabel(plan.count || 0)
+          ? clusterPlacesLabel(clusterPlaceName(plan), clusterPlaceCount(plan)) +
+            "，" +
+            (clusterPhotoCount(plan) > 0
+              ? photosLabel(clusterPhotoCount(plan))
+              : String(clusterPlaceCount(plan)) + " 个地点")
           : (plan.row && plan.row.name) || ""
       );
       el.innerHTML = lucideCameraSvg();
       if (plan.type === "cluster") {
         var dotBadge = document.createElement("span");
         dotBadge.className = "fp-pin-count";
-        dotBadge.textContent = String(plan.count || 0);
+        var dotN = clusterPhotoCount(plan) || clusterPlaceCount(plan);
+        dotBadge.textContent = String(dotN);
+        dotBadge.dataset.digits = String(dotN).length;
         el.appendChild(dotBadge);
       }
     } else if (plan.type === "photo") {
@@ -1062,43 +1274,122 @@ if (typeof module !== "undefined" && module.exports) {
         var multi = document.createElement("span");
         multi.className = "fp-pin-count";
         multi.textContent = String(plan.count || 0);
+        multi.dataset.digits = String(plan.count || 0).length;
         el.appendChild(multi);
       }
     } else if (plan.type === "cluster") {
       el.classList.add("fp-pin--cluster");
-      el.setAttribute("aria-label", photosLabel(plan.count || 0));
-      var cimg = document.createElement("img");
-      cimg.className = "fp-pin-img";
-      cimg.src = plan.cover || "";
-      cimg.alt = "";
-      cimg.draggable = false;
-      cimg.setAttribute("aria-hidden", "true");
-      el.appendChild(cimg);
+      var placeN = clusterPlaceCount(plan);
+      var photoN = clusterPhotoCount(plan);
+      var titleText = clusterPlacesLabel(clusterPlaceName(plan), placeN);
+      var metaText = photoN > 0 ? photosLabel(photoN) : String(placeN) + " 个地点";
+      el.setAttribute("aria-label", titleText + "，" + metaText);
+      var inner = document.createElement("span");
+      inner.className = "fp-pin-cluster-inner";
+      inner.appendChild(buildClusterStack(clusterCovers(plan)));
       var yearDot2 = document.createElement("span");
       yearDot2.className = "fp-pin-year";
       yearDot2.setAttribute("aria-hidden", "true");
-      el.appendChild(yearDot2);
+      inner.appendChild(yearDot2);
       var badge = document.createElement("span");
       badge.className = "fp-pin-count";
-      badge.textContent = String(plan.count || 0);
-      el.appendChild(badge);
+      var badgeN = photoN > 0 ? photoN : placeN;
+      badge.textContent = String(badgeN);
+      badge.dataset.digits = String(badgeN).length;
+      inner.appendChild(badge);
+      el.appendChild(inner);
     }
-    var caption = photoCaptionOf(plan);
-    if (caption) {
-      var label = document.createElement("span");
-      label.className = "fp-pin-label";
-      label.textContent = caption;
-      wrap.appendChild(label);
-      wrap._label = label;
+    if (plan.type === "cluster") {
+      appendClusterLabel(wrap, plan);
+    } else {
+      var caption = photoCaptionOf(plan);
+      if (caption) {
+        var label = document.createElement("span");
+        label.className = "fp-pin-label";
+        label.textContent = caption;
+        wrap.appendChild(label);
+        wrap._label = label;
+      }
     }
     wrap.addEventListener("dragstart", function (ev) {
       ev.preventDefault();
     });
-    el.addEventListener("click", function (ev) {
-      ev.preventDefault();
-      ev.stopPropagation();
+    // 触控兜底：父级 pe:none 的 WebView 上轻触可能丢 click。
+    // pointerup 打开后浏览器常再派发 click；短窗口只吃掉那次合成 click，不挡稍后真二次点击。
+    // 真机坑：触摸微抖 / 地图抢势会导致 pointerup 放弃且浏览器也不发 click，只剩 focus → 只冒标题不摊开。
+    var pinArmed = null;
+    var suppressPinClickUntil = 0;
+    var PIN_CLICK_DEDUP_MS = 450;
+    try {
+      wrap.style.touchAction = "manipulation";
+      el.style.touchAction = "manipulation";
+    } catch (eTouch) {
+      /* ignore */
+    }
+    function firePin(ev) {
+      if (ev) {
+        try {
+          ev.preventDefault();
+        } catch (ePrev) {
+          /* ignore */
+        }
+        try {
+          ev.stopPropagation();
+        } catch (eStop) {
+          /* ignore */
+        }
+      }
       onPinClick(plan, el);
+    }
+    el.addEventListener("click", function (ev) {
+      if (Date.now() < suppressPinClickUntil) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      firePin(ev);
     });
+    el.addEventListener(
+      "pointerdown",
+      function (ev) {
+        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+        pinArmed = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+        // 非鼠标：拦住默认与冒泡，避免地图拖势把点击吃成「只 focus 出标题」。
+        if (ev.pointerType && ev.pointerType !== "mouse") {
+          try {
+            ev.preventDefault();
+          } catch (e1) {
+            /* ignore */
+          }
+          try {
+            ev.stopPropagation();
+          } catch (e2) {
+            /* ignore */
+          }
+        }
+      },
+      { passive: false }
+    );
+    el.addEventListener("pointerup", function (ev) {
+      if (!pinArmed) return;
+      var dx = Math.abs(ev.clientX - pinArmed.x);
+      var dy = Math.abs(ev.clientY - pinArmed.y);
+      var dt = Date.now() - pinArmed.t;
+      pinArmed = null;
+      var slop = ev.pointerType === "mouse" ? 14 : 40;
+      if (dx > slop || dy > slop || dt > 1000) return;
+      if (ev.pointerType === "mouse") return;
+      firePin(ev);
+      suppressPinClickUntil = Date.now() + PIN_CLICK_DEDUP_MS;
+    });
+    el.addEventListener("pointercancel", function () {
+      pinArmed = null;
+    });
+    wrap.style.pointerEvents = "none";
+    el.style.pointerEvents = "auto";
+    if (!wrap.style.zIndex || Number(wrap.style.zIndex) < 1100) {
+      wrap.style.zIndex = String(1100 + (plan.z || 1));
+    }
     el.addEventListener("focus", function () {
       el.classList.add("is-raised");
     });
@@ -1383,56 +1674,130 @@ if (typeof module !== "undefined" && module.exports) {
     }
   }
 
-  function handleClusterClick(plan) {
-    var members = plan.members || [];
-    if (!members.length || !state.map) return;
-    var zoom = 0;
-    try {
-      zoom = state.map.getZoom ? state.map.getZoom() : 0;
-    } catch (e) {
-      zoom = 0;
-    }
-    if (zoom >= 12 - 0.05) {
-      // 已到上限仍分不开：滚到组内最近一条，有照片则开该条灯箱。
-      var latest = members[members.length - 1];
-      var withPhoto = null;
-      for (var i = members.length - 1; i >= 0; i--) {
-        var row = members[i].row;
-        if (row && row.photos && row.photos.length && row.cover_visit_id) {
-          withPhoto = row;
-          break;
+  function clusterMemberCoords(members) {
+    var coords = [];
+    (members || []).forEach(function (m) {
+      if (!m) return;
+      var lng = m.lng;
+      var lat = m.lat;
+      if (!isFinite(lng) || !isFinite(lat)) {
+        var loc = m.row && m.row.public_location;
+        if (loc && isFinite(loc.lng) && isFinite(loc.lat)) {
+          lng = Number(loc.lng);
+          lat = Number(loc.lat);
         }
       }
-      var visitId =
-        (withPhoto && withPhoto.cover_visit_id) ||
-        (latest && latest.row && (latest.row.cover_visit_id || latest.row.latest_visit_id)) ||
-        "";
-      if (visitId) {
-        requestFocusVisit({
-          visitId: visitId,
-          placeId: (withPhoto || (latest && latest.row) || {}).id || "",
-          locate: true,
-          openLightbox: !!withPhoto,
-          lightboxStart: 0,
-        });
-      }
-      return;
+      if (isFinite(lng) && isFinite(lat)) coords.push({ lng: Number(lng), lat: Number(lat) });
+    });
+    return coords;
+  }
+
+  /** 总览屏幕像素聚合可跨很大地理范围，裸 fitBounds 几乎不推进 → 体感「点了没反应」。 */
+  function expandClusterView(members) {
+    if (!state.map) return;
+    var coords = clusterMemberCoords(members);
+    if (!coords.length) return;
+    var beforeZoom = 0;
+    try {
+      beforeZoom = state.map.getZoom ? state.map.getZoom() : 0;
+    } catch (e0) {
+      beforeZoom = 0;
     }
+    var pad = fitPadding();
+    var duration = cameraAnimDuration();
+    // 至少再推进约两级，否则低缩放大簇 fitBounds 视野几乎不变。
+    var minZoom = Math.min(12, beforeZoom + 2.25);
+    markCameraAnimating(duration + 400);
+
     if (state.provider === "tencent") {
       var TMap = window.TMap;
       var bounds = new TMap.LatLngBounds();
-      members.forEach(function (m) {
-        if (m.position) bounds.extend(m.position);
+      coords.forEach(function (c) {
+        var local = gcj.fromPublicLocation({ lat: c.lat, lng: c.lng, crs: "WGS84" }) || c;
+        bounds.extend(new TMap.LatLng(local.lat, local.lng));
       });
-      state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12 });
+      try {
+        state.map.fitBounds(bounds, { padding: pad, maxZoom: 12 });
+      } catch (e1) {
+        /* ignore */
+      }
+      window.setTimeout(function () {
+        if (!state.map || state.provider !== "tencent") return;
+        var after = 0;
+        try {
+          after = state.map.getZoom ? state.map.getZoom() : 0;
+        } catch (e2) {
+          after = 0;
+        }
+        if (after >= minZoom - 0.05) return;
+        var c0 = coords[0];
+        var sumLat = 0;
+        var sumLng = 0;
+        coords.forEach(function (c) {
+          sumLat += c.lat;
+          sumLng += c.lng;
+        });
+        var lat = sumLat / coords.length;
+        var lng = sumLng / coords.length;
+        var local = gcj.fromPublicLocation({ lat: lat, lng: lng, crs: "WGS84" }) || { lat: lat, lng: lng };
+        easeCameraTo(local.lat, local.lng, minZoom, 0, duration, 0);
+      }, Math.max(duration, 50) + 40);
       return;
     }
+
     var mapboxgl = window.mapboxgl;
     var b = new mapboxgl.LngLatBounds();
-    members.forEach(function (m) {
-      b.extend([m.lng, m.lat]);
+    coords.forEach(function (c) {
+      b.extend([c.lng, c.lat]);
     });
-    state.map.fitBounds(b, { padding: fitPadding(), maxZoom: 12 });
+    try {
+      state.map.fitBounds(b, {
+        padding: pad,
+        maxZoom: 12,
+        duration: duration,
+        essential: true,
+      });
+    } catch (e3) {
+      /* ignore */
+    }
+    function ensureZoom() {
+      if (!state.map || state.provider !== "mapbox") return;
+      var after = 0;
+      try {
+        after = state.map.getZoom();
+      } catch (e4) {
+        after = 0;
+      }
+      if (after >= minZoom - 0.05) return;
+      var center = b.getCenter();
+      try {
+        state.map.easeTo({
+          center: [center.lng, center.lat],
+          zoom: minZoom,
+          duration: duration,
+          essential: true,
+        });
+      } catch (e5) {
+        /* ignore */
+      }
+    }
+    if (duration <= 0) {
+      ensureZoom();
+    } else {
+      try {
+        state.map.once("moveend", ensureZoom);
+      } catch (e6) {
+        window.setTimeout(ensureZoom, duration + 40);
+      }
+    }
+  }
+
+  function handleClusterClick(plan) {
+    // 产品：只摊开视野，不选中、不打开地点面板/灯箱。
+    // 高缩放若仍聚合：继续尝试 fitBounds/抬 zoom 拆开；实在拆不开也不进地点。
+    var members = plan.members || [];
+    if (!members.length || !state.map) return;
+    expandClusterView(members);
   }
 
   function memberMatchesPlace(member, placeId) {
@@ -1452,17 +1817,188 @@ if (typeof module !== "undefined" && module.exports) {
     return false;
   }
 
+  function applyPinTipOffset(entry, linked) {
+    // 照片选中抬升改由 CSS translateY+scale（hyoban）完成；钉中心始终对准地理坐标。
+    // linked 参数保留给调用方，偏移不再随选中改写。
+    void linked;
+    var ox = (entry.plan && entry.plan.offsetX) || 0;
+    var oy = (entry.plan && entry.plan.offsetY) || 0;
+    if (entry.mb && typeof entry.mb.setOffset === "function") {
+      try {
+        entry.mb.setOffset([ox, oy]);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    if (entry.overlay) {
+      entry.overlay.offsetX = ox;
+      entry.overlay.offsetY = oy;
+      try {
+        if (typeof entry.overlay.updateDOM === "function") entry.overlay.updateDOM();
+      } catch (e2) {
+        /* ignore */
+      }
+    }
+  }
+
+  function removeMapAnchorDotNow() {
+    if (state._anchorLeaveTimer) {
+      clearTimeout(state._anchorLeaveTimer);
+      state._anchorLeaveTimer = 0;
+    }
+    if (state.anchorDotMb && typeof state.anchorDotMb.remove === "function") {
+      try {
+        state.anchorDotMb.remove();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    state.anchorDotMb = null;
+    if (state.anchorDotOverlay && typeof state.anchorDotOverlay.setMap === "function") {
+      try {
+        state.anchorDotOverlay.setMap(null);
+      } catch (e2) {
+        /* ignore */
+      }
+    }
+    state.anchorDotOverlay = null;
+    state.anchorDotEl = null;
+  }
+
+  function clearMapAnchorDot(opts) {
+    var fade = !(opts && opts.fade === false);
+    var el = state.anchorDotEl;
+    if (!el) {
+      removeMapAnchorDotNow();
+      return;
+    }
+    if (!fade || reducedMotion()) {
+      removeMapAnchorDotNow();
+      return;
+    }
+    // 释放时 80ms 先消，对齐 hyoban pin-anchor。
+    try {
+      el.classList.add("is-leaving");
+    } catch (eLeave) {
+      /* ignore */
+    }
+    if (state._anchorLeaveTimer) clearTimeout(state._anchorLeaveTimer);
+    state._anchorLeaveTimer = setTimeout(function () {
+      state._anchorLeaveTimer = 0;
+      removeMapAnchorDotNow();
+    }, 80);
+  }
+
+  function syncMapAnchorDot() {
+    if (!state.map || !state.selectedPointId) {
+      clearMapAnchorDot({ fade: true });
+      return;
+    }
+    // 换钉：旧锚点立刻清掉再挂新的，避免淡出叠在新点上。
+    removeMapAnchorDotNow();
+    var point = null;
+    for (var i = 0; i < (state.points || []).length; i++) {
+      if (state.points[i] && state.points[i].id === state.selectedPointId) {
+        point = state.points[i];
+        break;
+      }
+    }
+    if (!point || !isFinite(point.lat) || !isFinite(point.lng)) return;
+    var el = document.createElement("span");
+    el.className = "fp-map-anchor-dot";
+    el.setAttribute("aria-hidden", "true");
+    if (point.yearColor) el.style.setProperty("--fp-year-color", point.yearColor);
+    el.style.zIndex = "1080";
+    state.anchorDotEl = el;
+
+    if (state.provider === "mapbox") {
+      var mapboxgl = window.mapboxgl;
+      state.anchorDotMb = new mapboxgl.Marker({
+        element: el,
+        anchor: "center",
+        offset: [0, 0],
+      })
+        .setLngLat([point.lng, point.lat])
+        .addTo(state.map);
+      // Mapbox 会按投影 y 重写 marker z-index；锚点必须压在照片钉之下。
+      function pinAnchorZ() {
+        try {
+          var root = state.anchorDotMb && state.anchorDotMb.getElement
+            ? state.anchorDotMb.getElement()
+            : el;
+          if (root) root.style.setProperty("z-index", "1080", "important");
+        } catch (e3) {
+          /* ignore */
+        }
+      }
+      pinAnchorZ();
+      if (!state._anchorZBound && state.map && state.map.on) {
+        state._anchorZBound = true;
+        state.map.on("render", pinAnchorZ);
+      }
+      return;
+    }
+
+    if (state.provider === "tencent") {
+      var Overlay = ensureTencentOverlayClass();
+      if (!Overlay) return;
+      var local = gcj.fromPublicLocation(point.row && point.row.public_location);
+      if (!local) {
+        local = gcj.fromPublicLocation({ lat: point.lat, lng: point.lng, crs: "WGS84" });
+      }
+      if (!local) return;
+      var wrap = document.createElement("div");
+      wrap.className = "fp-map-anchor-dot-wrap";
+      wrap.style.zIndex = "1080";
+      wrap.appendChild(el);
+      state.anchorDotOverlay = new Overlay({
+        map: state.map,
+        position: new window.TMap.LatLng(local.lat, local.lng),
+        el: wrap,
+        anchorMode: "center",
+        offsetX: 0,
+        offsetY: 0,
+      });
+    }
+  }
+
   function syncLinkedPins() {
     // 只放大被选中的那一颗钉（按 pointId）。按 placeId 会把同地散点全部放大。
     var pointId = state.selectedPointId || "";
+    var linkedWrap = null;
     state.markers.forEach(function (entry) {
       var pin = pinButton(entry);
       if (!pin) return;
       var linked = !!pointId && markerMatchesPoint(entry, pointId);
       pin.classList.toggle("is-linked", linked);
       var wrap = entry.el;
-      if (wrap) wrap.classList.toggle("is-open", linked);
+      if (!wrap) return;
+      wrap.classList.toggle("is-open", linked);
+      var baseZ = 1100 + ((entry.plan && entry.plan.z) || 1);
+      if (!wrap.dataset.fpBaseZ) wrap.dataset.fpBaseZ = String(baseZ);
+      if (linked) {
+        wrap.style.zIndex = "6000";
+        linkedWrap = wrap;
+      } else {
+        wrap.style.zIndex = wrap.dataset.fpBaseZ || String(baseZ);
+      }
+      applyPinTipOffset(entry, linked);
     });
+    // 选中钉置顶：提高 z-index 后还要把 DOM 挪到同层最后，避免后绘兄弟盖住。
+    if (linkedWrap && linkedWrap.parentNode) {
+      linkedWrap.parentNode.appendChild(linkedWrap);
+    }
+    syncMapAnchorDot();
+    // 抬升已改走 CSS；仍轻量回写 offset，保证腾讯 overlay / Mapbox 中心锚点不被旧 lift 残留。
+    if (state._tipOffsetTimer) clearTimeout(state._tipOffsetTimer);
+    state._tipOffsetTimer = setTimeout(function () {
+      state.markers.forEach(function (entry) {
+        var pin = pinButton(entry);
+        if (!pin) return;
+        var linked = !!state.selectedPointId && markerMatchesPoint(entry, state.selectedPointId);
+        applyPinTipOffset(entry, linked);
+      });
+    }, 240);
   }
 
   var blankClickBound = false;
@@ -1489,6 +2025,442 @@ if (typeof module !== "undefined" && module.exports) {
     // 旧气泡路径已撤；保留清理入口，避免残留窗体挡点击。
     if (state.provider === "tencent" && state.infoWindow) state.infoWindow.close();
     if (state.popup) state.popup.remove();
+  }
+
+
+  /* --------------------------------------------------------- 市界迷雾 */
+
+  function fogApi() {
+    return window.FootprintsFog || null;
+  }
+
+  function fogInkRgb() {
+    var raw = (cssVar("--fp-fog-ink") || "32, 33, 36").trim();
+    if (!/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(raw)) return "32, 33, 36";
+    return raw.replace(/\s+/g, "");
+  }
+
+  function visitInYear(visit, year) {
+    if (!year) return true;
+    if (!visit || !visit.when || !visit.when.start) return false;
+    return String(visit.when.start).slice(0, 4) === String(year);
+  }
+
+  /** 有公开坐标的地点 → 迷雾权重（按到访次数；筛年时只计该年）。 */
+  function collectFogPlaces(data) {
+    var year = state.filterYear || 0;
+    var out = [];
+    ((data && data.places) || []).forEach(function (row) {
+      if (!row) return;
+      var loc = row.public_location;
+      if (!loc || loc.crs !== "WGS84") return;
+      if (!isFinite(Number(loc.lng)) || !isFinite(Number(loc.lat))) return;
+      var visits = row.visits || [];
+      var weight = 0;
+      if (!visits.length) {
+        if (year && !placeCoversYear(row, year)) return;
+        weight = 1;
+      } else {
+        for (var i = 0; i < visits.length; i++) {
+          if (visitInYear(visits[i], year)) weight += 1;
+        }
+        if (!weight) return;
+      }
+      out.push({ lng: Number(loc.lng), lat: Number(loc.lat), weight: weight });
+    });
+    return out;
+  }
+
+  function whenIdle(fn, timeout) {
+    if (typeof window.requestIdleCallback === "function") {
+      return window.requestIdleCallback(function () {
+        fn();
+      }, { timeout: timeout || 2000 });
+    }
+    return window.setTimeout(fn, 0);
+  }
+
+  function fetchFogCities(priority) {
+    var opts = {};
+    if (priority === "low") {
+      try {
+        opts.priority = "low";
+      } catch (e) {
+        /* 旧浏览器无 fetch priority */
+      }
+    }
+    return fetch(FOG_CITIES_URL, opts).then(function (res) {
+      if (!res.ok) throw new Error("fog cities " + res.status);
+      return res.text();
+    });
+  }
+
+  function parseFogRegionsText(text) {
+    return new Promise(function (resolve, reject) {
+      whenIdle(function () {
+        try {
+          var geojson = JSON.parse(text);
+          state.fogRegionsText = text;
+          state.fogRegions = geojson;
+          resolve(geojson);
+        } catch (err) {
+          reject(err);
+        }
+      }, 1500);
+    });
+  }
+
+  function loadFogRegions(opts) {
+    opts = opts || {};
+    if (state.fogRegions) return Promise.resolve(state.fogRegions);
+    if (state.fogLoadPromise) return state.fogLoadPromise;
+    if (!FOG_CITIES_URL) return Promise.reject(new Error("no fog cities url"));
+    var priority = opts.priority || "auto";
+    state.fogLoadPromise = fetchFogCities(priority)
+      .then(function (text) {
+        return parseFogRegionsText(text);
+      })
+      .catch(function (err) {
+        state.fogLoadPromise = null;
+        throw err;
+      });
+    return state.fogLoadPromise;
+  }
+
+  /** 首屏地图可互动后预取；失败静默，打开开关时再试。 */
+  function scheduleFogPrefetch() {
+    if (state.fogPrefetchScheduled || state.fogRegions || !FOG_CITIES_URL) return;
+    state.fogPrefetchScheduled = true;
+    whenIdle(function () {
+      loadFogRegions({ priority: "low" }).catch(function () {
+        /* 预取失败不打扰；开迷雾时再拉 */
+        state.fogPrefetchScheduled = false;
+      });
+    }, 4000);
+  }
+
+  function ensureFogWorker() {
+    if (!FOG_WORKER_URL || !FOG_SCRIPT_FOG || !FOG_SCRIPT_GCJ) return null;
+    if (state.fogWorker) return state.fogWorkerReady;
+    try {
+      state.fogWorker = new Worker(FOG_WORKER_URL);
+    } catch (e) {
+      return null;
+    }
+    state.fogWorkerReady = new Promise(function (resolve) {
+      var settled = false;
+      var timer = window.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        resolve(false);
+      }, 8000);
+      state.fogWorker.onmessage = function (ev) {
+        var msg = (ev && ev.data) || {};
+        if (msg.type === "ready" && !settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(!!msg.ok);
+        }
+        if (state._fogWorkerWaiters && msg.id != null && state._fogWorkerWaiters[msg.id]) {
+          var w = state._fogWorkerWaiters[msg.id];
+          delete state._fogWorkerWaiters[msg.id];
+          if (msg.type === "error") w.reject(new Error(msg.error || "fog worker error"));
+          else w.resolve(msg);
+        }
+      };
+      state.fogWorker.onerror = function () {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(false);
+      };
+      state._fogWorkerWaiters = Object.create(null);
+      state.fogWorker.postMessage({
+        type: "init",
+        id: "init",
+        gcjUrl: FOG_SCRIPT_GCJ,
+        fogUrl: FOG_SCRIPT_FOG,
+      });
+    });
+    return state.fogWorkerReady;
+  }
+
+  function workerPrepareFog(provider, places) {
+    return ensureFogWorker().then(function (ok) {
+      if (!ok || !state.fogWorker) return null;
+      var id = "p" + String(++state.fogWorkerSeq);
+      return new Promise(function (resolve, reject) {
+        state._fogWorkerWaiters[id] = { resolve: resolve, reject: reject };
+        state.fogWorker.postMessage({
+          type: "prepare",
+          id: id,
+          regionsText: state.fogRegionsText || JSON.stringify(state.fogRegions),
+          places: places,
+          provider: provider,
+          gcjUrl: FOG_SCRIPT_GCJ,
+          fogUrl: FOG_SCRIPT_FOG,
+        });
+      }).then(function (msg) {
+        if (!msg || msg.type !== "prepared") return null;
+        return { fog: msg.fog, features: msg.features };
+      });
+    });
+  }
+
+  function mainThreadPrepareFog(provider, places) {
+    return new Promise(function (resolve, reject) {
+      whenIdle(function () {
+        try {
+          var api = fogApi();
+          if (!api || !state.fogRegions) {
+            resolve(null);
+            return;
+          }
+          var fog = api.buildFogOfWar(state.fogRegions, places);
+          var features = api.featuresWithOpacity(state.fogRegions, fog);
+          if (provider === "tencent") {
+            var local = gcj.convertGeoJson({ type: "FeatureCollection", features: features });
+            resolve({ fog: fog, features: local.features });
+          } else {
+            resolve({ fog: fog, features: features });
+          }
+        } catch (err) {
+          reject(err);
+        }
+      }, 800);
+    });
+  }
+
+  function prepareFogPayload(provider) {
+    var places = collectFogPlaces(state.data);
+    return workerPrepareFog(provider, places).then(function (fromWorker) {
+      if (fromWorker) return fromWorker;
+      return mainThreadPrepareFog(provider, places);
+    });
+  }
+
+  function clearFog() {
+    state.fogPaintToken += 1;
+    if (!state.map) {
+      if (fogLegend && !mapSettings.showFog) fogLegend.hidden = true;
+      return;
+    }
+    if (state.provider === "tencent") {
+      if (state.fogLayer) {
+        try {
+          state.fogLayer.setMap(null);
+        } catch (e) {
+          /* ignore */
+        }
+        state.fogLayer = null;
+      }
+    } else if (state.provider === "mapbox") {
+      ["fp-fog-fill"].forEach(function (id) {
+        try {
+          if (state.map.getLayer(id)) state.map.removeLayer(id);
+        } catch (e) {
+          /* ignore */
+        }
+      });
+      try {
+        if (state.map.getSource("fp-fog")) state.map.removeSource("fp-fog");
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    if (fogLegend && !mapSettings.showFog) {
+      fogLegend.hidden = true;
+    }
+  }
+
+  function updateFogLegend(fog, loading) {
+    if (!fogLegend) return;
+    if (!mapSettings.showFog) {
+      fogLegend.hidden = true;
+      fogLegend.textContent = "";
+      return;
+    }
+    fogLegend.hidden = false;
+    if (loading) {
+      fogLegend.textContent = FOG_LOADING_TEXT;
+      return;
+    }
+    if (!fog) {
+      fogLegend.textContent = FOG_LOADING_TEXT;
+      return;
+    }
+    fogLegend.textContent = FOG_LIT_TEXT.replace("{cities}", String(fog.cities)).replace(
+      "{provinces}",
+      String(fog.provinces)
+    );
+  }
+
+  function buildTencentFogGeometries(features, rgb, token) {
+    return new Promise(function (resolve) {
+      var TMap = window.TMap;
+      var styles = {};
+      var geometries = [];
+      var index = 0;
+      var BATCH = 28;
+
+      function step() {
+        if (token !== state.fogPaintToken || !state.map || state.provider !== "tencent") {
+          resolve(null);
+          return;
+        }
+        var end = Math.min(index + BATCH, features.length);
+        for (; index < end; index++) {
+          var feature = features[index];
+          var geometry = feature && feature.geometry;
+          if (!geometry) continue;
+          var opacity = Number(feature.properties && feature.properties.fogOpacity);
+          if (!isFinite(opacity) || opacity <= 0.001) continue;
+          var bucket = Math.round(opacity * 100) / 100;
+          var styleId = "fp-fog-" + String(bucket).replace(".", "_");
+          if (!styles[styleId]) {
+            styles[styleId] = new TMap.PolygonStyle({
+              color: "rgba(" + rgb + "," + bucket + ")",
+              showBorder: false,
+              borderWidth: 0,
+            });
+          }
+          var polygons =
+            geometry.type === "MultiPolygon"
+              ? geometry.coordinates
+              : geometry.type === "Polygon"
+                ? [geometry.coordinates]
+                : [];
+          polygons.forEach(function (rings) {
+            var paths = rings.map(function (ring) {
+              return ring.map(function (pair) {
+                return new TMap.LatLng(Number(pair[1]), Number(pair[0]));
+              });
+            });
+            geometries.push({
+              id: "fp-fog-" + index + "-" + geometries.length,
+              styleId: styleId,
+              paths: paths,
+            });
+          });
+        }
+        if (index < features.length) {
+          window.requestAnimationFrame(step);
+        } else {
+          resolve({ styles: styles, geometries: geometries });
+        }
+      }
+      window.requestAnimationFrame(step);
+    });
+  }
+
+  function drawTencentFog(features, token) {
+    var rgb = fogInkRgb();
+    return buildTencentFogGeometries(features, rgb, token).then(function (built) {
+      if (!built || token !== state.fogPaintToken || !state.map || state.provider !== "tencent") {
+        return;
+      }
+      if (state.fogLayer) {
+        try {
+          state.fogLayer.setMap(null);
+        } catch (e) {
+          /* ignore */
+        }
+        state.fogLayer = null;
+      }
+      if (!built.geometries.length) return;
+      state.fogLayer = new window.TMap.MultiPolygon({
+        id: "fp-fog",
+        map: state.map,
+        zIndex: 10,
+        styles: built.styles,
+        geometries: built.geometries,
+      });
+    });
+  }
+
+  function drawMapboxFog(features, token) {
+    if (token !== state.fogPaintToken || !state.map || state.provider !== "mapbox") return;
+    if (state.map.getSource("fp-fog")) {
+      try {
+        if (state.map.getLayer("fp-fog-fill")) state.map.removeLayer("fp-fog-fill");
+        state.map.removeSource("fp-fog");
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    var rgb = fogInkRgb();
+    state.map.addSource("fp-fog", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: features },
+    });
+    var beforeId;
+    try {
+      var layers = (state.map.getStyle() && state.map.getStyle().layers) || [];
+      for (var i = 0; i < layers.length; i++) {
+        var id = layers[i].id || "";
+        if (/label|place-|settlement|poi|transit/.test(id)) {
+          beforeId = id;
+          break;
+        }
+      }
+    } catch (e) {
+      beforeId = undefined;
+    }
+    var layer = {
+      id: "fp-fog-fill",
+      type: "fill",
+      source: "fp-fog",
+      paint: {
+        "fill-color": "rgba(" + rgb + ",1)",
+        "fill-opacity": ["coalesce", ["get", "fogOpacity"], 0.22],
+        "fill-opacity-transition": { duration: reducedMotion() ? 0 : 280 },
+      },
+    };
+    if (beforeId) state.map.addLayer(layer, beforeId);
+    else state.map.addLayer(layer);
+  }
+
+  function paintFog() {
+    if (!state.fogRegions || !state.map || !mapSettings.showFog) return Promise.resolve();
+    var provider = state.provider;
+    var token = ++state.fogPaintToken;
+    updateFogLegend(state.fogOfWar, true);
+    return prepareFogPayload(provider)
+      .then(function (payload) {
+        if (!payload || token !== state.fogPaintToken) return;
+        if (!state.map || state.provider !== provider || !mapSettings.showFog) return;
+        state.fogOfWar = payload.fog;
+        if (provider === "tencent") return drawTencentFog(payload.features, token);
+        drawMapboxFog(payload.features, token);
+      })
+      .then(function () {
+        if (token !== state.fogPaintToken) return;
+        updateFogLegend(state.fogOfWar, false);
+      })
+      .catch(function () {
+        if (token === state.fogPaintToken) updateFogLegend(null, true);
+      });
+  }
+
+  function syncFog() {
+    if (!mapSettings.showFog) {
+      clearFog();
+      state.fogOfWar = null;
+      updateFogLegend(null, false);
+      return Promise.resolve();
+    }
+    if (!state.map || !FOG_CITIES_URL || !fogApi()) return Promise.resolve();
+    updateFogLegend(state.fogOfWar, !state.fogRegions);
+    var provider = state.provider;
+    // 开迷雾时用自动优先拉取（预取可能仍在飞）；地图拖拽与设置不因此阻塞。
+    return loadFogRegions({ priority: "auto" })
+      .then(function () {
+        if (!state.map || state.provider !== provider || !mapSettings.showFog) return;
+        return paintFog();
+      })
+      .catch(function () {
+        updateFogLegend(null, true);
+      });
   }
 
   /* --------------------------------------------------------- 区划浅底 */
@@ -1642,6 +2614,7 @@ if (typeof module !== "undefined" && module.exports) {
     var points = collectPoints(data);
     var painted = drawPoints(points, { fit: opts.fit !== false });
     drawBoundary(data);
+    syncFog();
     syncLinkedPins();
     return Promise.resolve(painted);
   }
@@ -1715,11 +2688,11 @@ if (typeof module !== "undefined" && module.exports) {
       });
   }
 
-  /** 当前缩放是否已到「地点级」舒适近景（约 ≥ placeZoom）。 */
+  /** 当前缩放是否已到「地点级」舒适近景（约 ≥ placeZoom=12）。 */
   function zoomIsComfortable(zoom) {
-    var placeZoom = 10;
+    var placeZoom = 12;
     var z = Number(zoom);
-    // 略宽于 placeZoom，避免 9.7↔10 来回抖；仍远严于旧的「≥8 且在 bounds 内」。
+    // 略宽于 placeZoom，避免边界抖。
     return isFinite(z) && z >= placeZoom - 0.35;
   }
 
@@ -1775,67 +2748,123 @@ if (typeof module !== "undefined" && module.exports) {
    * 按**目标缩放**把 center 向东偏 leftBias 像素，使钉出现在容器中心偏左。
    * 不能用当前投影的 project/unproject：overview 时 1px≈很大地理距离，拉近后钉会飞出屏外。
    */
-  function tencentCenterWithLeftBias(target, leftBias, atZoom) {
-    if (!leftBias || !target || !window.TMap) return target;
+  function tencentCenterWithBias(target, leftBias, upBias, atZoom) {
+    if ((!leftBias && !upBias) || !target || !window.TMap) return target;
     try {
       var lat = typeof target.getLat === "function" ? target.getLat() : target.lat;
       var lng = typeof target.getLng === "function" ? target.getLng() : target.lng;
       if (!isFinite(lat) || !isFinite(lng)) return target;
       var dLng =
-        planApi && planApi.lngDeltaForLeftBiasPx
+        leftBias && planApi && planApi.lngDeltaForLeftBiasPx
           ? planApi.lngDeltaForLeftBiasPx(lat, leftBias, atZoom)
           : 0;
-      if (!dLng) return target;
-      return new window.TMap.LatLng(lat, lng + dLng);
+      var dLat =
+        upBias && planApi && planApi.latDeltaForUpBiasPx
+          ? planApi.latDeltaForUpBiasPx(lat, upBias, atZoom)
+          : 0;
+      if (!dLng && !dLat) return target;
+      return new window.TMap.LatLng(lat + (dLat || 0), lng + (dLng || 0));
     } catch (e) {
       return target;
     }
   }
 
-  function locatePlace(placeId) {
-    if (!placeId || !state.map) return;
-    var matches = [];
-    for (var i = 0; i < state.points.length; i++) {
-      var candidate = state.points[i];
-      if (memberMatchesPlace(candidate, placeId)) matches.push(candidate);
-    }
-    if (!matches.length) return; // 无公开坐标：不移动、不报错
-    // 多照片钉：若已有点在舒适区则只高亮；否则飞向首个点（或质心近似用首点）。
-    var point = matches[0];
-    if (point && point.id) state.selectedPointId = point.id;
-    for (var j = 0; j < matches.length; j++) {
-      if (pointInComfortableView(matches[j].lng, matches[j].lat)) {
-        syncLinkedPins();
-        return;
-      }
-    }
-    if (pointInComfortableView(point.lng, point.lat)) {
-      syncLinkedPins();
+  var cameraAnimating = false;
+  var cameraDirtyBound = false;
+  var cameraAnimTimer = 0;
+
+  function markCameraAnimating(duration) {
+    cameraAnimating = true;
+    if (cameraAnimTimer) window.clearTimeout(cameraAnimTimer);
+    cameraAnimTimer = window.setTimeout(function () {
+      cameraAnimating = false;
+      cameraAnimTimer = 0;
+    }, Math.max(50, (duration || 0) + 80));
+  }
+
+  function markCameraDirty() {
+    if (cameraAnimating || !state.savedCamera) return;
+    state.cameraDirty = true;
+  }
+
+  function bindCameraDirtyTracking() {
+    if (!state.map || cameraDirtyBound) return;
+    cameraDirtyBound = true;
+    if (state.provider === "mapbox") {
+      state.map.on("movestart", function (ev) {
+        if (ev && ev.originalEvent) markCameraDirty();
+      });
+      state.map.on("wheel", function () {
+        markCameraDirty();
+      });
       return;
     }
-    var pad = fitPadding();
-    // 点放在可视区中心偏左（给右侧列表留白）。
-    var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
-    var currentZoom = state.map.getZoom ? state.map.getZoom() : 10;
-    var zoom =
-      planApi && planApi.locateTargetZoom
-        ? planApi.locateTargetZoom(currentZoom, { placeZoom: 10, maxZoom: 12 })
-        : currentZoom < 10
-          ? 10
-          : Math.min(currentZoom, 12);
-    var duration =
-      planApi && planApi.locateAnimDuration
-        ? planApi.locateAnimDuration(reducedMotion())
-        : reducedMotion()
-          ? 0
-          : 600;
+    try {
+      state.map.on("dragstart", function () {
+        markCameraDirty();
+      });
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function readCamera() {
+    if (!state.map) return null;
     try {
       if (state.provider === "tencent") {
-        var local = gcj.fromPublicLocation(point.row.public_location);
-        if (!local) return;
-        var target = new window.TMap.LatLng(local.lat, local.lng);
-        var center = tencentCenterWithLeftBias(target, leftBias, zoom);
-        // 腾讯 easeTo(mapStatus, EaseOptions)；mapStatus 只有 center/zoom/…，没有 Mapbox 的 offset。
+        var c = state.map.getCenter();
+        if (!c) return null;
+        return {
+          provider: "tencent",
+          lat: typeof c.getLat === "function" ? c.getLat() : c.lat,
+          lng: typeof c.getLng === "function" ? c.getLng() : c.lng,
+          zoom: state.map.getZoom ? state.map.getZoom() : 0,
+        };
+      }
+      var mb = state.map.getCenter();
+      if (!mb) return null;
+      return {
+        provider: "mapbox",
+        lat: mb.lat,
+        lng: mb.lng,
+        zoom: state.map.getZoom ? state.map.getZoom() : 0,
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveCameraIfNeeded() {
+    // 连点第二个钉：保留进入地点前的那份缩小视野，不覆盖。
+    if (state.savedCamera) return;
+    var cam = readCamera();
+    if (!cam) return;
+    state.savedCamera = cam;
+    state.cameraDirty = false;
+  }
+
+  function clearSavedCamera() {
+    state.savedCamera = null;
+    state.cameraDirty = false;
+  }
+
+  function cameraAnimDuration() {
+    return planApi && planApi.locateAnimDuration
+      ? planApi.locateAnimDuration(reducedMotion())
+      : reducedMotion()
+        ? 0
+        : 600;
+  }
+
+  function easeCameraTo(lat, lng, zoom, leftBias, duration, upBias) {
+    if (!state.map) return;
+    markCameraAnimating(duration);
+    leftBias = leftBias || 0;
+    upBias = upBias || 0;
+    try {
+      if (state.provider === "tencent") {
+        var target = new window.TMap.LatLng(lat, lng);
+        var center = tencentCenterWithBias(target, leftBias, upBias, zoom);
         if (duration <= 0) {
           state.map.setCenter(center);
           state.map.setZoom(zoom);
@@ -1850,16 +2879,111 @@ if (typeof module !== "undefined" && module.exports) {
         }
         return;
       }
+      // Mapbox：负 offsetY 把目标点画在容器中心上方 → 落在 sheet 之上的可视区。
       state.map.easeTo({
-        center: [point.lng, point.lat],
+        center: [lng, lat],
         zoom: zoom,
-        offset: [-leftBias, 0],
+        offset: [-leftBias, -upBias],
         duration: duration,
         essential: true,
       });
     } catch (e) {
       /* 定位失败不打断页面 */
     }
+  }
+
+  function restoreSavedCamera() {
+    // 已 restore 过（或从未保存）则直接返回，避免 closePanel 与 state-change 双触发时误 fitAll。
+    if (!state.savedCamera) return;
+    var cam = state.savedCamera;
+    var dirty = !!state.cameraDirty;
+    clearSavedCamera();
+    if (!state.map) return;
+    var duration = cameraAnimDuration();
+    // hyoban：手势翻过图则 fit 当前点集；否则精确 restore 点开前视野。
+    if (dirty || cam.provider !== state.provider) {
+      if (state.points && state.points.length) fitToPoints(state.points);
+      return;
+    }
+    easeCameraTo(cam.lat, cam.lng, cam.zoom, 0, duration);
+  }
+
+  function locatePlace(placeId) {
+    if (!placeId || !state.map) return;
+    bindCameraDirtyTracking();
+    var matches = [];
+    for (var i = 0; i < state.points.length; i++) {
+      var candidate = state.points[i];
+      if (memberMatchesPlace(candidate, placeId)) matches.push(candidate);
+    }
+    if (!matches.length) return; // 无公开坐标：不移动、不报错
+    // 优先飞向当前选中的照片钉；否则首个点。
+    var point = matches[0];
+    if (state.selectedPointId) {
+      for (var k = 0; k < matches.length; k++) {
+        if (matches[k].id === state.selectedPointId) {
+          point = matches[k];
+          break;
+        }
+      }
+    }
+    if (point && point.id) state.selectedPointId = point.id;
+    for (var j = 0; j < matches.length; j++) {
+      if (pointInComfortableView(matches[j].lng, matches[j].lat)) {
+        syncLinkedPins();
+        return;
+      }
+    }
+    if (pointInComfortableView(point.lng, point.lat)) {
+      syncLinkedPins();
+      return;
+    }
+    saveCameraIfNeeded();
+    syncLinkedPins();
+
+    function runLocate() {
+      if (!state.map || !point) return;
+      var pad = fitPadding();
+      // 水平：宽屏给右侧列表留白；垂直：窄屏 sheet 挡底，把点抬到 (bottom-top)/2 的可视中心。
+      var leftBias = Math.max(0, Math.round(((pad.right || 0) - (pad.left || 0)) / 2));
+      // 垂直：把点抬到 sheet 上方可视区。腾讯原先 verticalSpan+40 过猛（点贴顶），
+      // 与 Mapbox 同用 *0.72，选中点约在可视区居中偏下。
+      var verticalSpan = Math.max(0, ((pad.bottom || 0) - (pad.top || 0)) / 2);
+      var upBias = Math.max(0, Math.round(verticalSpan * 0.72));
+      var currentZoom = state.map.getZoom ? state.map.getZoom() : 12;
+      var zoom =
+        planApi && planApi.locateTargetZoom
+          ? planApi.locateTargetZoom(currentZoom, { placeZoom: 12, maxZoom: 14 })
+          : currentZoom < 12
+            ? 12
+            : Math.min(currentZoom, 14);
+      var duration = cameraAnimDuration();
+      if (state.provider === "tencent") {
+        var local = gcj.fromPublicLocation(point.row.public_location);
+        if (!local) return;
+        easeCameraTo(local.lat, local.lng, zoom, leftBias, duration, upBias);
+        return;
+      }
+      easeCameraTo(point.lat, point.lng, zoom, leftBias, duration, upBias);
+    }
+
+    function scheduleLocate() {
+      // 等 sheet 布局稳定再量高；高度仍为 0 时再等一帧短延迟（窄屏实测 ~590px）。
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(function () {
+          var panelEl = stage
+            ? stage.querySelector("[data-fp-panel], .fp-panel, .fp-list")
+            : null;
+          var sh = panelEl ? panelEl.getBoundingClientRect().height : 0;
+          if (isNarrow() && stage && stage.hasAttribute("data-fp-list-open") && sh < 80) {
+            window.setTimeout(runLocate, 90);
+            return;
+          }
+          runLocate();
+        });
+      });
+    }
+    scheduleLocate();
   }
 
   document.addEventListener("footprints:select-visit", function (ev) {
@@ -1954,18 +3078,55 @@ if (typeof module !== "undefined" && module.exports) {
     }, 2400);
   }
 
+  function isMapDark() {
+    var basemap = mapSettings.basemap || "auto";
+    if (basemap === "satellite") return false;
+    var lighting = mapSettings.lighting || "auto";
+    if (lighting === "light") return false;
+    if (lighting === "dark") return true;
+    return isDark();
+  }
+
   function resolveMapboxStyle() {
     var basemap = mapSettings.basemap || "auto";
     if (basemap === "satellite") return MAPBOX_SAT_STYLE;
-    if (basemap === "soft") return MAPBOX_SOFT_STYLE;
-    if (basemap === "standard") return MAPBOX_LIGHT_STYLE;
-    return isDark() ? MAPBOX_DARK_STYLE : MAPBOX_LIGHT_STYLE;
+    if (isMapDark()) return MAPBOX_DARK_CLASSIC;
+    // 默认浅色与腾讯淡雅对齐，走更淡的 light-v11。
+    return MAPBOX_SOFT_STYLE;
   }
 
   function resolveTencentStyleId() {
-    var basemap = mapSettings.basemap || "auto";
-    if (basemap === "soft" || basemap === "standard") return TENCENT_LIGHT_STYLE;
-    return isDark() ? TENCENT_DARK_STYLE : TENCENT_LIGHT_STYLE;
+    if (isMapDark()) {
+      // 默认深色：绑定的深色自定义槽，否则内置 DARK。
+      return TENCENT_STYLE_DARK_CUSTOM || TENCENT_STYLE_DARK;
+    }
+    // 默认浅色：淡雅（内置 LIGHT，不占自定义槽）。
+    return TENCENT_STYLE_SOFT;
+  }
+
+  function isMapboxStandardStyle(url) {
+    return !!(url && String(url).indexOf("mapbox://styles/mapbox/standard") === 0);
+  }
+
+  function applyMapboxStandardConfig() {
+    if (!state.map || state.provider !== "mapbox") return;
+    if (typeof state.map.setConfigProperty !== "function") return;
+    if (!isMapboxStandardStyle(resolveMapboxStyle())) return;
+    var dark = isMapDark();
+    var showLabels = mapSettings.showLabels === true;
+    var showPois = mapSettings.showPois !== false;
+    try {
+      // 若仍使用 Standard URL：日/夜 lightPreset；不做 3D/地标产品化。
+      state.map.setConfigProperty("basemap", "lightPreset", dark ? "night" : "day");
+      state.map.setConfigProperty("basemap", "theme", "default");
+      state.map.setConfigProperty("basemap", "show3dObjects", false);
+      state.map.setConfigProperty("basemap", "showPointOfInterestLabels", showPois);
+      state.map.setConfigProperty("basemap", "showRoadLabels", showLabels);
+      state.map.setConfigProperty("basemap", "showTransitLabels", false);
+      state.map.setConfigProperty("basemap", "showPedestrianRoads", false);
+    } catch (e) {
+      /* 旧 GL / 非 Standard 会抛 */
+    }
   }
 
   function applyMapboxLabelPois() {
@@ -1977,8 +3138,8 @@ if (typeof module !== "undefined" && module.exports) {
       return;
     }
     if (!style || !style.layers) return;
-    var showLabels = mapSettings.showLabels !== false;
-    var showPois = !!mapSettings.showPois;
+    var showLabels = mapSettings.showLabels === true;
+    var showPois = mapSettings.showPois !== false;
     style.layers.forEach(function (layer) {
       if (!layer || layer.type !== "symbol") return;
       var id = layer.id || "";
@@ -2002,18 +3163,20 @@ if (typeof module !== "undefined" && module.exports) {
         if (basemap === "satellite" && typeof state.map.setBaseMap === "function") {
           state.map.setBaseMap({ type: "satellite" });
         } else {
+          // 先换样式再设 features：setMapStyleId 会冲掉 basemap features，
+          // 「兴趣点」对应官方 vector features 的 point（POI 文字）。
+          if (typeof state.map.setMapStyleId === "function") {
+            state.map.setMapStyleId(resolveTencentStyleId());
+          }
           if (typeof state.map.setBaseMap === "function") {
             var feats = ["base", "building"];
-            if (mapSettings.showLabels !== false) feats.push("label");
-            if (mapSettings.showPois) feats.push("point");
+            if (mapSettings.showLabels === true) feats.push("label");
+            if (mapSettings.showPois !== false) feats.push("point");
             try {
               state.map.setBaseMap({ type: "vector", features: feats });
             } catch (eFeat) {
               state.map.setBaseMap({ type: "vector" });
             }
-          }
-          if (typeof state.map.setMapStyleId === "function") {
-            state.map.setMapStyleId(resolveTencentStyleId());
           }
         }
       } catch (e) {
@@ -2032,8 +3195,10 @@ if (typeof module !== "undefined" && module.exports) {
       try {
         state.map.setStyle(next);
         state.map.once("style.load", function () {
+          applyMapboxStandardConfig();
           applyMapboxLabelPois();
-          if (state.shard) drawBoundary(state.shard);
+          if (state.data) drawBoundary(state.data);
+          syncFog();
           resizeMap();
         });
       } catch (e) {
@@ -2045,9 +3210,11 @@ if (typeof module !== "undefined" && module.exports) {
   function syncSettingsForm() {
     if (settingPhotos) settingPhotos.checked = mapSettings.showPhotoPins !== false;
     if (settingDrag) settingDrag.checked = mapSettings.mapDrag !== false;
-    if (settingBasemap) settingBasemap.value = mapSettings.basemap || "auto";
-    if (settingLabels) settingLabels.checked = mapSettings.showLabels !== false;
-    if (settingPois) settingPois.checked = !!mapSettings.showPois;
+    setRadioValue(settingBasemap, mapSettings.basemap || "auto");
+    setRadioValue(settingLighting, mapSettings.lighting || "auto");
+    if (settingLabels) settingLabels.checked = mapSettings.showLabels === true;
+    if (settingPois) settingPois.checked = mapSettings.showPois !== false;
+    if (settingFog) settingFog.checked = mapSettings.showFog === true;
   }
 
 
@@ -2080,21 +3247,23 @@ if (typeof module !== "undefined" && module.exports) {
 
   function applySettings(next, opts) {
     opts = opts || {};
-    var basemap = next.basemap;
-    if (basemap !== "auto" && basemap !== "standard" && basemap !== "soft" && basemap !== "satellite") {
-      basemap = mapSettings.basemap || "auto";
-    }
+    var basemap = normalizeBasemap(next.basemap, mapSettings.basemap || "auto");
+    var lighting = normalizeLighting(next.lighting, mapSettings.lighting || "auto");
     mapSettings = {
+      rev: SETTINGS_REV,
       showPhotoPins: next.showPhotoPins !== false,
       mapDrag: next.mapDrag !== false,
       basemap: basemap,
-      showLabels: next.showLabels !== false,
-      showPois: !!next.showPois,
+      lighting: lighting,
+      showLabels: next.showLabels === true,
+      showPois: next.showPois !== false,
+      showFog: next.showFog === true,
     };
     writeSettings(mapSettings);
     syncSettingsForm();
     applyDragFromSettings();
     if (opts.basemap !== false) applyBasemapFromSettings();
+    if (opts.fog !== false) syncFog();
     if (opts.repaint !== false) {
       state.lastPlanSig = "";
       replanPins();
@@ -2194,9 +3363,11 @@ if (typeof module !== "undefined" && module.exports) {
     return {
       showPhotoPins: settingPhotos ? !!settingPhotos.checked : mapSettings.showPhotoPins,
       mapDrag: settingDrag ? !!settingDrag.checked : mapSettings.mapDrag,
-      basemap: settingBasemap ? settingBasemap.value : mapSettings.basemap,
+      basemap: radioValue(settingBasemap, mapSettings.basemap),
+      lighting: radioValue(settingLighting, mapSettings.lighting),
       showLabels: settingLabels ? !!settingLabels.checked : mapSettings.showLabels,
       showPois: settingPois ? !!settingPois.checked : mapSettings.showPois,
+      showFog: settingFog ? !!settingFog.checked : mapSettings.showFog,
     };
   }
   if (settingPhotos) {
@@ -2214,6 +3385,11 @@ if (typeof module !== "undefined" && module.exports) {
       applySettings(settingsFromForm(), { repaint: false });
     });
   }
+  if (settingLighting) {
+    settingLighting.addEventListener("change", function () {
+      applySettings(settingsFromForm(), { repaint: false });
+    });
+  }
   if (settingLabels) {
     settingLabels.addEventListener("change", function () {
       applySettings(settingsFromForm(), { repaint: false });
@@ -2222,6 +3398,11 @@ if (typeof module !== "undefined" && module.exports) {
   if (settingPois) {
     settingPois.addEventListener("change", function () {
       applySettings(settingsFromForm(), { repaint: false });
+    });
+  }
+  if (settingFog) {
+    settingFog.addEventListener("change", function () {
+      applySettings(settingsFromForm(), { repaint: false, basemap: false });
     });
   }
   if (settingsResetBtn) {
@@ -2235,9 +3416,13 @@ if (typeof module !== "undefined" && module.exports) {
     var detail = (ev && ev.detail) || {};
     var nextYear = detail.year ? parseInt(String(detail.year), 10) : 0;
     var yearChanged = nextYear !== state.filterYear;
+    var prevPlace = state.selectedPlaceId || "";
+    var nextPlace = detail.placeId || "";
     state.filterYear = nextYear || 0;
     if (detail.placeId) state.selectedPlaceId = detail.placeId;
     else if (!detail.visitId) state.selectedPlaceId = "";
+    // 关地点 sheet：place 清空但 visit 可能仍保留选中钉；仍应恢复缩小视野。
+    else if (!nextPlace && prevPlace) state.selectedPlaceId = "";
     if (detail.pointId) state.selectedPointId = detail.pointId;
     else if (!detail.placeId && !detail.visitId) state.selectedPointId = "";
     else if (detail.placeId && !detail.pointId && !detail.locate) {
@@ -2245,16 +3430,26 @@ if (typeof module !== "undefined" && module.exports) {
     }
     if (!state.data) return;
     if (yearChanged) {
+      clearSavedCamera();
       enqueue(function () {
         return applyData({ fit: true });
       });
       return;
     }
-    if (detail.locate && state.selectedPlaceId) {
-      locatePlace(state.selectedPlaceId);
+    if (detail.locate && nextPlace) {
+      locatePlace(nextPlace);
+      return;
+    }
+    if (prevPlace && !nextPlace && !detail.locate) {
+      restoreSavedCamera();
+      syncLinkedPins();
       return;
     }
     syncLinkedPins();
+  });
+
+  document.addEventListener("footprints:restore-camera", function () {
+    restoreSavedCamera();
   });
 
   if (failBox) {

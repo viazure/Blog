@@ -111,11 +111,12 @@ function main() {
   }
   pass("代码里不调用搜索 / 地理编码 / 厂商边界接口");
 
-  // 4. 手势策略：桌面开滚轮缩放，触摸端默认关
-  if (!/scrollable:\s*!touch/.test(map)) fail("腾讯桌面应允许滚轮缩放（scrollable:!touch）");
-  if (!/scrollZoom:\s*!touch/.test(map)) fail("Mapbox 桌面应允许滚轮缩放（scrollZoom:!touch）");
-  if (!/draggable:\s*!touch/.test(map)) fail("腾讯触摸端应默认不可拖，桌面可拖");
-  if (!/dragPan:\s*!touch/.test(map)) fail("Mapbox 触摸端应默认锁拖动");
+  // 4. 手势策略：跟 mapSettings.mapDrag（默认开）；grip 可临时锁
+  if (!/var dragOn = mapSettings\.mapDrag !== false/.test(map)) fail("创建地图时应读 mapSettings.mapDrag");
+  if (!/scrollable:\s*dragOn/.test(map)) fail("腾讯 scrollable 应跟 dragOn");
+  if (!/scrollZoom:\s*dragOn/.test(map)) fail("Mapbox scrollZoom 应跟 dragOn");
+  if (!/draggable:\s*dragOn/.test(map)) fail("腾讯 draggable 应跟 dragOn");
+  if (!/dragPan:\s*dragOn/.test(map)) fail("Mapbox dragPan 应跟 dragOn");
   if (!/map\.on\("zoomend"/.test(map)) fail("缩放后应重算钉子聚合（zoomend）");
   if (!/只在缩放后重算聚合/.test(map)) fail("应注明平移不整表拆钉");
   if (!/matchMedia\("\(hover: none\) and \(pointer: coarse\)"\)/.test(map)) {
@@ -127,7 +128,6 @@ function main() {
   if (!/setDraggable\(on\)/.test(map) || !/dragPan\.enable\(\)/.test(map)) {
     fail("pill 应能同时切换两家的拖动手势");
   }
-  // 锁拖动时画布 pointer-events:none，否则腾讯仍吞掉纵向滑动，手机端页面像锁死。
   if (!/syncMapDragAttr/.test(map) || !/data-fp-map-drag/.test(map)) {
     fail("触摸端应同步 data-fp-map-drag，供 CSS 放行页面滚动");
   }
@@ -135,8 +135,37 @@ function main() {
       !/\[data-fp-map-drag="off"\][\s\S]*pointer-events:\s*none/.test(scss)) {
     fail("_footprints.scss 应在 drag=off 时让画布 pointer-events:none");
   }
-  if (!/setScrollable\(!touch\)/.test(map)) fail("腾讯应在创建后显式 setScrollable(!touch)");
-  pass("桌面滚轮缩放；触摸端默认锁拖动，靠 pill 切换（两家都覆盖）");
+  if (!/setScrollable\(dragOn\)/.test(map)) fail("腾讯应在创建后显式 setScrollable(dragOn)");
+  if (!/SETTINGS_REV\s*=\s*5/.test(map)) fail("设置迁移应有 SETTINGS_REV=5");
+  if (!/showLabels:\s*false/.test(map)) fail("道路地名默认应为 false");
+  if (!/showPois:\s*true/.test(map)) fail("兴趣点默认应为 true");
+  if (!/showFog:\s*false/.test(map)) fail("迷雾默认应为 false");
+  if (!/parsed\.showFog === true/.test(map)) fail("旧存盘无 showFog 时应视为关");
+  if (!/data-fog-cities=/.test(partial)) fail("模板应注入 data-fog-cities");
+  if (!/data-fp-setting-fog/.test(partial)) fail("设置面板应有迷雾开关");
+  if (!/data-fp-fog-legend/.test(partial)) fail("设置面板应有迷雾图例");
+  if (!/function syncFog\s*\(/.test(map)) fail("应有 syncFog");
+  if (!/FootprintsFog/.test(map)) fail("适配层应使用 FootprintsFog");
+  if (/geo\.datav\.aliyun\.com/.test(map) || /geo\.datav\.aliyun\.com/.test(partial)) {
+    fail("页面运行时不得请求 DataV");
+  }
+  if (!fs.existsSync(path.join(ROOT, "static", "footprints", "cities.json"))) {
+    fail("缺少 static/footprints/cities.json");
+  }
+  if (!fs.existsSync(path.join(ROOT, "assets", "js", "footprints-fog.js"))) {
+    fail("缺少 footprints-fog.js");
+  }
+  if (!/scheduleFogPrefetch/.test(map)) fail("地图就绪后应 scheduleFogPrefetch");
+  if (!/opts\.priority = "low"/.test(map)) fail("预取 fetch 应带 priority low");
+  if (!/requestIdleCallback/.test(map)) fail("应使用 requestIdleCallback 做空闲预取/解析");
+  if (!/data-fog-worker=/.test(partial)) fail("模板应注入 data-fog-worker");
+  if (!/buildTencentFogGeometries/.test(map)) fail("腾讯铺面应分帧构建 geometries");
+  if (!/FOG_LOADING_TEXT/.test(map)) fail("开迷雾未就绪时应有加载文案");
+  pass("迷雾默认关、idle 低优先预取、Worker/分帧铺面已接线");
+
+
+  if (!/mapDrag:\s*true/.test(map)) fail("拖动默认应为 true");
+  pass("手势跟 mapSettings.mapDrag（默认开）；grip 可切换；设置 rev2 迁移");
 
   // 5. 深色路径
   if (!/"DARK"/.test(map)) fail("腾讯深色应使用内置主题 DARK");
@@ -356,6 +385,14 @@ function main() {
     if (plan.planPinAction(clustered[0]).action !== "cluster") {
       fail("聚合钉点击动作应为 cluster");
     }
+    if (!Array.isArray(clustered[0].covers) || clustered[0].covers.length !== 3) {
+      fail("聚合应带最多 3 张去重封面供叠放");
+    }
+    if (clustered[0].covers[0] !== "/p3.jpg") fail("叠放最前封面应为最新地点");
+    if (clustered[0].photoCount !== 4) fail("聚合 photoCount 应计全部照片");
+    if (clustered[0].placeCount !== 4) fail("聚合 placeCount 应为地点数");
+    if (clustered[0].clusterTitle !== "n3") fail("聚合应取最新地点名做标题");
+    if (clustered[0].caption) fail("聚合标题不应再用单张照片 caption");
 
     const trio = packed.slice(0, 3);
     const fanned = plan.planMarkers(trio, { diameter: 42, fanPx: 5 });
@@ -378,16 +415,53 @@ function main() {
   if (!/fp-pin-label/.test(map)) fail("钉应有悬停地名标签");
   // 尺寸三档靠 scale；选中不要靠 is-linked 加描边环；列表选中不加粗。
   if (!/width:\s*42px/.test(scss)) fail("照片钉默认宽度应为 42px");
-  if (!/scale\(1\.18\)/.test(scss)) fail("悬浮应变稍大 scale(1.18)");
-  if (!/scale\(1\.36\)/.test(scss)) fail("选中应再大一点 scale(1.36)");
+  if (!/scale\(1\.12\)/.test(scss)) fail("悬浮应变稍大 scale(1.12)");
+  if (!/scale\(1\.52\)/.test(scss)) fail("无照圆点选中仍应 scale(1.52)");
+  if (!/translateY\(calc\(-50%\s*-\s*1\.125rem\)\)\s*scale\(1\.5\)/.test(scss)) {
+    fail("照片选中应 hyoban 式 translateY(-50% - 1.125rem) scale(1.5)");
+  }
+  if (!/transform-origin:\s*50%\s*100%/.test(scss)) {
+    fail("照片选中 origin 应在底边 50% 100%");
+  }
+  if (!/top:\s*calc\(-50%\s*-\s*1\.125rem\s*-\s*21px\)/.test(scss)) {
+    fail("选中后再悬停，标题应在抬升后照片上方");
+  }
+  if (!/\.fp-pin-wrap:has\(\.fp-pin:hover\) \.fp-pin-label/.test(scss)) {
+    fail("标题应在鼠标悬停照片本身时显示");
+  }
+  if (/\.fp-map \.fp-pin-wrap,\s*\n\.fp-map \.fp-pin-wrap \.fp-pin/.test(scss) &&
+      /fp-pin-wrap,\s*[\s\S]{0,80}pointer-events:\s*auto/.test(scss)) {
+    fail("钉外壳不应再截获原位空白的指针事件");
+  }
+  if (!/fp-pin-wrap \{\s*pointer-events:\s*none/.test(scss)) {
+    fail("钉外壳应变为 pointer-events:none，热区只跟 .fp-pin");
+  }
+  if (/fp-pin-wrap\.is-open \.fp-pin-label[\s\S]{0,120}visibility:\s*visible/.test(scss)) {
+    fail("选中后不应固定展示标题");
+  }
+  if (!/fp-pin-wrap:has\(\.fp-pin:hover\)[\s\S]{0,160}z-index:\s*7000/.test(scss)) {
+    fail("悬停标题应抬高层级，避免被旁边照片挡住");
+  }
+  if (/fp-pin-wrap:focus-within \.fp-pin-label/.test(scss)) {
+    fail("标题不应靠 focus-within 在点击后粘住");
+  }
+  if (!/cubic-bezier\(0\.34,\s*1\.55,\s*0\.64,\s*1\)/.test(scss)) {
+    fail("钉变换弹簧应比 hyoban 略多一点回弹（1.55）");
+  }
+  if (!/is-leaving/.test(scss) || !/80ms/.test(scss)) {
+    fail("锚点释放应有 80ms 先消");
+  }
   if (/fp-pin[\s\S]{0,500}&\.is-linked\s*\{[\s\S]{0,180}0\s+0\s+0\s+[24]px/.test(scss)) {
     fail("选中态不应再用 box-shadow 描边环区分");
   }
   if (/is-selected[\s\S]{0,160}font-weight:\s*600/.test(scss)) {
     fail("列表选中不应再 font-weight:600");
   }
-  if (!/prefers-reduced-motion: reduce[\s\S]*?\.fp-map \.fp-pin[\s\S]*?scale\(1\.36\)/.test(scss)) {
+  if (!/prefers-reduced-motion: reduce[\s\S]*?\.fp-map \.fp-pin[\s\S]*?scale\(1\.52\)/.test(scss)) {
     fail("reduced-motion 下选中仍应落到目标尺寸");
+  }
+  if (!/prefers-reduced-motion: reduce[\s\S]*?translateY\(calc\(-50%\s*-\s*1\.125rem\)\)\s*scale\(1\.5\)/.test(scss)) {
+    fail("reduced-motion 下照片选中仍应落到抬升目标");
   }
 
   if (/border:\s*3px\s+solid\s+var\(--fp-year-color/.test(scss)) {
@@ -405,6 +479,18 @@ function main() {
   if (!/selectedPointId/.test(map)) fail("应维护 selectedPointId，避免同地多钉全放大");
   if (!/markerMatchesPoint/.test(map)) fail("选中放大应按 pointId 匹配单钉");
   if (!/photoCaptionOf/.test(map)) fail("钉标题应取照片 caption");
+  if (!/fp-pin-stack/.test(map) || !/fp-pin-label--multi/.test(map)) {
+    fail("未摊开聚合应叠放多图并使用两行标题");
+  }
+  if (!/fp-pin-stack/.test(scss) || !/rotate\(10deg\)/.test(scss) || !/rotate\(-9deg\)/.test(scss)) {
+    fail("聚合叠放应向外旋转侧脸");
+  }
+  if (!/fp-pin-cluster-inner/.test(map) || !/84px/.test(scss)) {
+    fail("聚合外壳应大于正面，避免侧脸被裁切");
+  }
+  if (!/个地点/.test(map) || !/appendClusterLabel/.test(map)) {
+    fail("聚合文案应是多图/多地点，而不是单张照片说明");
+  }
   if (!/basemap/.test(map) || !/showLabels/.test(map) || !/showPois/.test(map)) {
     fail("地图设置应含底图样式 / 道路地名 / POI");
   }
@@ -423,8 +509,8 @@ function main() {
   // 14. 点记录定位：舒适视野、缩放目标、腾讯真实 easeTo 签名、减少动效
   if (planSrc) {
     const planLocate = require(planPath);
-    if (planLocate.locateTargetZoom(5) !== 10) fail("过远时应拉到 placeZoom 10，不硬推 12");
-    if (planLocate.locateTargetZoom(11) !== 11) fail("已在 ≥10 时应保持当前缩放");
+    if (planLocate.locateTargetZoom(5) !== 12) fail("过远时应拉到默认 placeZoom 12");
+    if (planLocate.locateTargetZoom(13) !== 13) fail("已在 ≥12 时应保持当前缩放");
     if (planLocate.locateTargetZoom(14, { maxZoom: 12 }) !== 12) fail("不得越过 maxZoom 12");
     if (planLocate.locateAnimDuration(true) !== 0) fail("reduced-motion 时长应为 0");
     if (planLocate.locateAnimDuration(false) < 500 || planLocate.locateAnimDuration(false) > 700) {

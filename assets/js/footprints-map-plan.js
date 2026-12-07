@@ -100,7 +100,26 @@
 
       if (members.length > 3) {
         var latest = members[members.length - 1];
-        var photos = (latest.row && latest.row.photos) || [];
+        var covers = [];
+        var seenCover = Object.create(null);
+        var photoCount = 0;
+        var iMem;
+        var pIdx;
+        for (iMem = 0; iMem < members.length; iMem++) {
+          var memPhotos = (members[iMem].row && members[iMem].row.photos) || [];
+          for (pIdx = 0; pIdx < memPhotos.length; pIdx++) {
+            if (memPhotos[pIdx] && memPhotos[pIdx].asset) photoCount += 1;
+          }
+        }
+        // 最新封面优先，最多 3 张去重，供未摊开时叠放。
+        for (iMem = members.length - 1; iMem >= 0 && covers.length < 3; iMem--) {
+          var topPhotos = (members[iMem].row && members[iMem].row.photos) || [];
+          var asset = topPhotos[0] && topPhotos[0].asset;
+          if (asset && !seenCover[asset]) {
+            seenCover[asset] = true;
+            covers.push(asset);
+          }
+        }
         planned.push({
           type: "cluster",
           id: "cluster:" + members.map(function (p) { return p.id; }).join(","),
@@ -110,12 +129,13 @@
           offsetX: 0,
           offsetY: 0,
           z: members.length,
-          cover: photos[0] ? photos[0].asset : "",
+          cover: covers[0] || "",
+          covers: covers,
           count: members.length,
-          caption:
-            photos[0] && photos[0].caption
-              ? String(photos[0].caption).trim()
-              : "",
+          photoCount: photoCount,
+          placeCount: members.length,
+          caption: "",
+          clusterTitle: (latest.row && latest.row.name) || "",
           row: latest.row,
         });
         return;
@@ -176,13 +196,14 @@
   }
 
   /**
-   * 点记录定位的目标缩放：过远时拉到约 placeZoom（默认 10）看周边，
-   * 已在该级别以上则保持，不硬推到 maxZoom（默认 12）。
+   * 点记录定位的目标缩放：过远时拉到约 placeZoom 看街区级周边，
+   * 已在该级别以上则保持，不硬推到 maxZoom。
+   * 默认 12（相对旧 10 再近一档；hyoban 下限 10，真机反馈 10 仍偏远）。
    */
   function locateTargetZoom(currentZoom, opts) {
     opts = opts || {};
-    var placeZoom = opts.placeZoom != null ? opts.placeZoom : 10;
-    var maxZoom = opts.maxZoom != null ? opts.maxZoom : 12;
+    var placeZoom = opts.placeZoom != null ? opts.placeZoom : 12;
+    var maxZoom = opts.maxZoom != null ? opts.maxZoom : 14;
     var z = Number(currentZoom);
     if (!isFinite(z) || z < placeZoom) return placeZoom;
     return Math.min(z, maxZoom);
@@ -228,6 +249,23 @@
     return bias * metersPerPx * degLngPerMeter;
   }
 
+  /**
+   * 目标缩放下，把点偏上 upBias 像素所需的纬度增量（北偏为正）。
+   * 窄屏 sheet 挡底部时：center 南移（返回负值）使钉出现在 sheet 上方可视区。
+   */
+  function latDeltaForUpBiasPx(lat, upBiasPx, atZoom) {
+    var bias = Number(upBiasPx);
+    var z = Number(atZoom);
+    var la = Number(lat);
+    if (!bias || !isFinite(bias) || !isFinite(z) || !isFinite(la)) return 0;
+    var cos = Math.cos((la * Math.PI) / 180);
+    if (Math.abs(cos) < 1e-6) cos = 1e-6;
+    var metersPerPx = (156543.03392 * Math.abs(cos)) / Math.pow(2, z);
+    var degLatPerMeter = 1 / 111320.0;
+    // 正 upBias → 点要在屏上更靠上 → center 向南 → 纬度减小
+    return -(bias * metersPerPx * degLatPerMeter);
+  }
+
   /** 点击规划：单点钉直接进地点详情；聚合钉先尝试拆开。 */
   function planPinAction(marker) {
     if (!marker) return { action: "none" };
@@ -263,6 +301,7 @@
     pointInComfortZone: pointInComfortZone,
     locateAnimDuration: locateAnimDuration,
     lngDeltaForLeftBiasPx: lngDeltaForLeftBiasPx,
+    latDeltaForUpBiasPx: latDeltaForUpBiasPx,
   };
 
   if (root) root.FootprintsMapPlan = api;

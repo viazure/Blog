@@ -153,9 +153,18 @@
   padding: 0;
 }
 
-/* 标题栏在 .fp-page 外，CSS 变量挂在 body，胶囊与舞台共用。 */
+/* 标题栏在 .fp-page 外，CSS 变量挂在 body，胶囊与舞台共用。
+   窄屏也锁 html/body 滚动：100dvh 舞台遇地址栏时文档更高，会滑出芯片下方白底。 */
+html:has(.fp-page),
+body:has(.fp-page) {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body:has(.fp-page) {
   --fp-hud-gap: 0.85rem;
+  --fp-chrome-size: 40px;
   --fp-list-width: #{unquote("clamp(20rem, 25vw, 28rem)")};
   --fp-list-offset: 0px;
   --fp-nav-right-reserve: 5.5rem;
@@ -169,7 +178,6 @@ body:has(.fp-page) {
 /* 桌面足迹页导航右侧始终按面板宽度预留，开合面板时不再挤导航造成整页闪一下。 */
 @media screen and (min-width: $on-tablet) {
   body:has(.fp-page) {
-    overflow: hidden;
     --fp-nav-right-reserve: calc(var(--fp-list-width) + var(--fp-hud-gap));
   }
 }
@@ -207,8 +215,13 @@ body:has(.fp-page) {
   position: relative;
   display: block;
   width: 100%;
-  height: 100dvh;
+  /* svh=小视口，避免地址栏收起前 100dvh 高于可视区导致整页可空滑 */
+  height: 100vh;
+  height: 100svh;
   min-height: calc(28rem + env(safe-area-inset-top, 0px));
+  max-height: 100vh;
+  max-height: 100svh;
+  overflow: hidden;
 }
 
 /* ------------------------------------------------------------ 足迹页标题栏胶囊 */
@@ -220,6 +233,8 @@ body:has(.fp-page) .navbar.fp-nav {
   right: auto;
   z-index: 1200;
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
   width: max-content;
   max-width: calc(
     100vw - (2 * var(--fp-hud-gap, 0.85rem)) - var(--fp-nav-right-reserve, 5.5rem) -
@@ -229,16 +244,16 @@ body:has(.fp-page) .navbar.fp-nav {
   padding: 0.35rem 0.6rem;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
-  /* 半透明毛玻璃：透出底图纹理，不是近实心白胶囊 */
-  background: rgba(255, 255, 255, 0.58);
+  /* 与地图工具按钮同一套毛玻璃：0.7 + blur(14px) saturate(1.15) */
+  background: rgba(255, 255, 255, 0.7);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
   pointer-events: none;
   transition: max-width 0.2s ease, opacity 0.2s ease, padding 0.2s ease;
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background: rgba(255, 255, 255, 0.78);
+    background: rgba(255, 255, 255, 0.94);
   }
 
   .menu {
@@ -246,6 +261,8 @@ body:has(.fp-page) .navbar.fp-nav {
     align-items: center;
     gap: 0.15rem;
     float: none;
+    height: 100%;
+    min-height: 0;
     pointer-events: auto;
   }
 
@@ -289,8 +306,7 @@ body:has(.fp-page) .navbar.fp-nav {
     }
 
     &:focus-visible {
-      outline: 3px solid rgba($text-link-blue-active, 0.6);
-      outline-offset: 2px;
+      outline: none;
     }
   }
 
@@ -319,8 +335,7 @@ body:has(.fp-page) .navbar.fp-nav {
     }
 
     &:focus-visible {
-      outline: 3px solid rgba($text-link-blue-active, 0.6);
-      outline-offset: 2px;
+      outline: none;
     }
   }
 
@@ -342,7 +357,10 @@ body:has(.fp-page) .navbar.fp-nav {
   }
 
   .fp-nav-name {
+    display: inline-flex;
+    align-items: center;
     padding-right: 0.2rem;
+    line-height: 1;
   }
 
   .fp-nav-home[hidden] {
@@ -431,30 +449,50 @@ body:has(.fp-page) .navbar.fp-nav {
 
 @include media-query($on-mobile) {
   body:has(.fp-page) .navbar.fp-nav {
-    /* 窄屏：缩小头像+站名胶囊，点它展开菜单；不要旁挂汉堡 */
+    /* 窄屏收起：头像+站名胶囊作入口；高度与右侧地图工具胶囊对齐 */
+    padding: 0;
+    min-height: var(--fp-chrome-size);
+    height: var(--fp-chrome-size);
+    align-items: center;
+    box-sizing: border-box;
+
     .fp-nav-collapse {
       display: none !important;
     }
 
     .fp-nav-brand {
       display: inline-flex !important;
-      gap: 0.3rem;
-      padding: 0.1rem 0.4rem 0.1rem 0.1rem;
-      min-height: 32px;
+      position: relative;
+      z-index: 2;
+      pointer-events: auto;
+      box-sizing: border-box;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0.35rem;
+      height: 100%;
+      min-height: 0;
+      max-height: 100%;
+      /* 去掉上下 padding，让头像+站名在 40px 胶囊内真正垂直居中 */
+      padding: 0 0.55rem 0 0.15rem;
       font-size: 0.78rem;
+      line-height: 1;
     }
 
     .fp-nav-avatar {
-      width: 24px;
-      height: 24px;
+      flex: 0 0 auto;
+      width: 28px;
+      height: 28px;
     }
 
     .fp-nav-avatar--fallback {
-      font-size: 0.68rem;
+      font-size: 0.7rem;
     }
 
     .fp-nav-name {
-      padding-right: 0.1rem;
+      display: inline-flex;
+      align-items: center;
+      padding-right: 0.15rem;
+      line-height: 1;
     }
 
     .logo,
@@ -468,41 +506,12 @@ body:has(.fp-page) .navbar.fp-nav {
 
     .menu {
       position: static;
-      height: auto;
+      display: flex;
+      align-items: center;
+      height: 100%;
       background: transparent;
       border: 0;
       text-align: left;
-    }
-
-    .fp-nav-brand {
-      position: relative;
-      z-index: 2;
-      pointer-events: auto;
-    }
-
-    /* backdrop-filter 会把 fixed 子孙困在胶囊宽里；展开时放开成全屏层 */
-    &:has(#menu-trigger:checked) {
-      top: 0;
-      left: 0;
-      right: 0;
-      width: 100%;
-      max-width: none;
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      box-shadow: none;
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-
-    &:has(#menu-trigger:checked) .fp-nav-brand {
-      position: fixed;
-      top: calc(var(--fp-hud-gap, 0.85rem) + env(safe-area-inset-top, 0px));
-      left: calc(var(--fp-hud-gap, 0.85rem) + env(safe-area-inset-left, 0px));
-      z-index: 1400;
-      background: rgba(255, 255, 255, 0.72);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
     }
 
     input[type="checkbox"]:not(:checked) ~ .trigger {
@@ -514,44 +523,153 @@ body:has(.fp-page) .navbar.fp-nav {
       overflow: hidden !important;
     }
 
+    /* 展开：对齐站点正常移动端菜单 */
+    &:has(#menu-trigger:checked) {
+      top: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      max-width: none;
+      height: 50px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      pointer-events: none;
+    }
+
+    &:has(#menu-trigger:checked) .menu {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1300;
+      width: 100%;
+      height: 50px;
+      background: transparent;
+      border: 0;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    &:has(#menu-trigger:checked) .fp-nav-brand {
+      display: none !important;
+    }
+
+    &:has(#menu-trigger:checked) .menu-icon-wrap {
+      display: inline-flex !important;
+      position: absolute;
+      top: 0.55rem;
+      right: 0.35rem;
+      z-index: 1400;
+      pointer-events: auto;
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      min-height: 40px;
+      margin: 0;
+      padding: 0;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+    }
+
+    &:has(#menu-trigger:checked) .menu-icon {
+      display: block;
+      position: static;
+      margin: 0;
+    }
+
     input[type="checkbox"]:checked ~ .trigger {
       display: flex !important;
       position: fixed;
       top: 0;
       left: 0;
-      right: 0;
-      bottom: 0;
-      width: 100vw;
+      width: 100%;
       height: 100vh;
       height: 100dvh;
       margin: 0;
-      padding: calc(4.5rem + env(safe-area-inset-top, 0px)) 1.25rem 2rem;
+      padding: 0;
       box-sizing: border-box;
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: 0.35rem;
+      text-align: center;
+      gap: 0;
       z-index: 1300;
       pointer-events: auto;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(16px) saturate(1.1);
-      -webkit-backdrop-filter: blur(16px) saturate(1.1);
+      /* 对齐站点 _navbar.scss 移动端展开菜单毛玻璃 */
+      background: rgba(255, 255, 255, 0.7);
+      -webkit-backdrop-filter: blur(14px) saturate(1.15);
+      backdrop-filter: blur(14px) saturate(1.15);
+      animation: 0.2s ease-in forwards fadein;
+      -webkit-animation: 0.2s ease-in forwards fadein;
       float: none;
       clear: none;
       visibility: visible !important;
+
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        background: rgba(255, 255, 255, 0.94);
+      }
     }
 
     input[type="checkbox"]:checked ~ .trigger .trigger-container {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.2rem;
+      justify-content: center;
+      gap: 0;
     }
 
+    /* 菜单项对齐站点移动端：图标与文字同一行，隐藏竖线分隔，统一行高 */
     input[type="checkbox"]:checked ~ .trigger .menu-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      font-size: 1.1em;
+      opacity: 1;
+      min-height: 40px;
+      padding: 6px 12px;
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger .menu-link:not(:last-child) {
+      margin: 0;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger .menu-search {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: auto;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger .menu-search svg {
       display: block;
-      padding: 0.55rem 0.75rem;
-      font-size: 1.15rem;
+      flex: 0 0 auto;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger .menu-separator {
+      display: none !important;
+    }
+
+    input[type="checkbox"]:checked ~ .trigger a#mode {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: auto;
+      min-height: 40px;
+      padding: 6px 12px;
     }
   }
 }
@@ -565,11 +683,13 @@ body:has(.fp-page) .navbar.fp-nav {
 @mixin fp-nav-on-dark {
   body:has(.fp-page) .navbar.fp-nav {
     border-color: rgba(255, 255, 255, 0.1);
-    background: rgba($surface-dark, 0.52);
+    background: rgba($surface-dark, 0.7);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
 
     @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-      background: rgba($surface-dark, 0.72);
+      background: rgba($surface-dark, 0.94);
     }
 
     .menu-icon-wrap,
@@ -589,13 +709,22 @@ body:has(.fp-page) .navbar.fp-nav {
       background: rgba(255, 255, 255, 0.04);
     }
 
-    &:has(#menu-trigger:checked) .fp-nav-brand {
-      background: rgba($surface-dark, 0.72);
+    &:has(#menu-trigger:checked) .menu-icon-wrap {
+      border-color: rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.06);
+      color: $dark-white;
     }
 
     input[type="checkbox"]:checked ~ .trigger {
-      background: rgba($surface-dark, 0.92);
+      /* 对齐站点 _dark.scss 移动端展开菜单毛玻璃 */
+      background: rgba(19, 20, 24, 0.7);
       color: $dark-white;
+      -webkit-backdrop-filter: blur(14px) saturate(1.15);
+      backdrop-filter: blur(14px) saturate(1.15);
+
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        background: rgba(19, 20, 24, 0.94);
+      }
     }
   }
 }
@@ -625,6 +754,7 @@ body:has(.fp-page) .navbar.fp-nav {
   /* 区划浅底的填充/描边由这里下发（含透明度），脚本不另写色值；深色见下方 mixin。 */
   --fp-map-fill: #{rgba($text-link-blue, 0.11)};
   --fp-map-stroke: #{rgba($text-link-blue, 0.31)};
+  --fp-fog-ink: 32, 33, 36;
   /* 点位图钉的主色与描边，脚本用它们拼 SVG（腾讯）与给 Mapbox 标注上色。 */
   --fp-map-pin: #{$text-link-blue};
   --fp-map-pin-ring: #{$white};
@@ -650,16 +780,28 @@ body:has(.fp-page) .navbar.fp-nav {
 
 /* 触摸端锁定拖动（data-fp-map-drag=off）：底图不截获指针，纵向滑动才能滚到下方列表。
    钉若挂在画布子树内需单独恢复；grip / zoom 是 .fp-map 下画布外的兄弟，不受影响。 */
+/* 锁拖时关掉画布手势层，钉始终可点（触控）。
+   外壳 pointer-events:none：选中照片抬升后，原位置空白不再截获悬停/点击。
+   热区只跟内部 .fp-pin（transform 会带走命中区）。 */
 .fp-map[data-fp-map-drag="off"] .fp-map-canvas,
 .fp-map[data-fp-map-drag="off"] .fp-map-canvas * {
   pointer-events: none;
 }
 
-.fp-map[data-fp-map-drag="off"] .fp-pin-wrap,
-.fp-map[data-fp-map-drag="off"] .fp-pin-wrap *,
-.fp-map[data-fp-map-drag="off"] .fp-pin,
-.fp-map[data-fp-map-drag="off"] .fp-pin * {
-  pointer-events: auto;
+.fp-map .fp-pin-wrap {
+  pointer-events: none !important;
+  touch-action: manipulation;
+}
+
+.fp-map .fp-pin-wrap .fp-pin,
+.fp-map .fp-pin-wrap .fp-pin * {
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+
+.fp-map[data-fp-map-drag="off"] .fp-pin-wrap .fp-pin,
+.fp-map[data-fp-map-drag="off"] .fp-pin-wrap .fp-pin * {
+  pointer-events: auto !important;
 }
 
 /* 淡入走 prefers-reduced-motion 降级：reduce 时 JS 不加这个类。 */
@@ -888,6 +1030,7 @@ body:has(.fp-page) .navbar.fp-nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
   min-height: 32px;
   padding: 0 0.85rem;
   border-radius: 999px;
@@ -904,9 +1047,10 @@ body:has(.fp-page) .navbar.fp-nav {
     background: rgba(0, 0, 0, 0.035);
   }
 
+  /* 主题 a:focus 会留下 3px 蓝色描边（深色为 rgba(44,118,246,.6)），点选手年份后仍挂在选中项上。 */
+  &:focus,
   &:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
+    outline: none;
   }
 
   &.is-active {
@@ -914,6 +1058,24 @@ body:has(.fp-page) .navbar.fp-nav {
     font-weight: $bold-weight;
     background: rgba(0, 0, 0, 0.06);
   }
+}
+
+/* 年份图例色点：与地图角点同一套 --fp-year-color-N（「全部」无色点）。 */
+.fp-year-chip-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fp-chip-dot, #9aa3af);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+
+.fp-year-chip[data-fp-year-link=""] .fp-year-chip-dot {
+  display: none;
+}
+
+html.dark .fp-year-chip-dot {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 /* 选中具体年份时，其它年份 chip 淡化；「全部」激活时不淡。 */
@@ -1064,17 +1226,46 @@ body:has(.fp-page) .navbar.fp-nav {
 .page-content .fp-list-toggle {
   position: absolute;
   top: var(--fp-hud-gap);
-  right: var(--fp-hud-gap);
+  /* 贴在右上工具簇左侧，与 .fp-map-tool 同形毛玻璃方圆角钮 */
+  right: calc(var(--fp-hud-gap) + 8.25rem);
   z-index: 4;
-  min-height: 36px;
-  padding: 0 0.95rem;
-  border: 1px solid $rule;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fp-chrome-size, 40px);
+  height: var(--fp-chrome-size, 40px);
+  min-height: var(--fp-chrome-size, 40px);
+  max-height: var(--fp-chrome-size, 40px);
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.7);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(14px);
-  font-size: 0.82rem;
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  /* 视觉隐藏文案，保留可访问名；图标走 ::before */
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  overflow: hidden;
   transition: background-color 0.16s ease-out;
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background: rgba(255, 255, 255, 0.94);
+  }
+
+  &::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: auto;
+    color: $text-base-color;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='8' y1='6' x2='21' y2='6'/%3E%3Cline x1='8' y1='12' x2='21' y2='12'/%3E%3Cline x1='8' y1='18' x2='21' y2='18'/%3E%3Cline x1='3' y1='6' x2='3.01' y2='6'/%3E%3Cline x1='3' y1='12' x2='3.01' y2='12'/%3E%3Cline x1='3' y1='18' x2='3.01' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='8' y1='6' x2='21' y2='6'/%3E%3Cline x1='8' y1='12' x2='21' y2='12'/%3E%3Cline x1='8' y1='18' x2='21' y2='18'/%3E%3Cline x1='3' y1='6' x2='3.01' y2='6'/%3E%3Cline x1='3' y1='12' x2='3.01' y2='12'/%3E%3Cline x1='3' y1='18' x2='3.01' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
 
   &[hidden] {
     display: none;
@@ -1082,11 +1273,11 @@ body:has(.fp-page) .navbar.fp-nav {
 
   &:hover,
   &:focus-visible {
-    background: $white;
+    background: rgba(255, 255, 255, 0.82);
   }
 
   &:focus-visible {
-    outline: 2px solid currentColor;
+    outline: 2px solid $text-base-color;
     outline-offset: 2px;
   }
 }
@@ -1097,19 +1288,23 @@ body:has(.fp-page) .navbar.fp-nav {
   top: var(--fp-hud-gap);
   right: calc(var(--fp-hud-gap) + var(--fp-list-offset));
   z-index: 4;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 0.15rem;
-  padding: 0.2rem;
+  height: var(--fp-chrome-size, 40px);
+  min-height: var(--fp-chrome-size, 40px);
+  max-height: var(--fp-chrome-size, 40px);
+  padding: 0 0.15rem;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.7);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background: rgba(255, 255, 255, 0.78);
+    background: rgba(255, 255, 255, 0.94);
   }
 }
 
@@ -1153,13 +1348,15 @@ body:has(.fp-page) .navbar.fp-nav {
   right: calc(var(--fp-hud-gap) + var(--fp-list-offset));
   z-index: 5;
   box-sizing: border-box;
-  width: 18.5rem;
+  width: 21.5rem;
   max-width: calc(100vw - 2rem);
-  padding: 0.75rem 0.85rem;
+  max-height: 36rem;
+  overflow: auto;
+  padding: 0.85rem 0.95rem 0.9rem;
   border: 1px solid $rule;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
+  background: rgba($white, 0.96);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
   color: $text-base-color;
 
   &[hidden] {
@@ -1167,47 +1364,156 @@ body:has(.fp-page) .navbar.fp-nav {
   }
 }
 
+.fp-map-settings-head {
+  position: relative;
+  padding: 0 2.4rem 0.7rem 0;
+}
+
+.fp-map-settings-persist {
+  margin: 0 0 0.15rem;
+  color: $gray;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+}
+
 .fp-map-settings-title {
-  margin: 0 0 0.55rem;
-  font-size: 0.82rem;
-  font-weight: 650;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: $bold-weight;
+  line-height: 1.3;
   color: $black;
 }
 
-.fp-map-setting select {
-  max-width: 9.5rem;
-  margin-left: 0.5rem;
-  border: 1px solid $rule;
-  border-radius: 6px;
-  background: $chrome-bg;
-  color: $chrome-ink;
+.page-content .fp-map .fp-map-settings-close {
+  appearance: none;
+  position: absolute;
+  top: 0;
+  right: -0.15rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.04);
+  color: $text-base-color;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.07);
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }
 
-.fp-map-setting {
+.fp-map-set-sec {
+  margin: 0 0 0.85rem;
+}
+
+.fp-map-set-label {
+  margin: 0 0 0.45rem;
+  color: $gray;
+  font-size: 0.75rem;
+  font-weight: $normal-weight;
+  letter-spacing: 0.09em;
+}
+
+.fp-map-set-sec .fp-chips {
+  margin: 0;
+}
+
+.fp-map-switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin: 0.35rem 0;
-  font-size: 0.82rem;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0;
   cursor: pointer;
 
   input {
-    width: 1rem;
-    height: 1rem;
-    accent-color: $text-link-blue;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
   }
+}
+
+.fp-map-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.fp-map-switch-name {
+  font-size: 0.88rem;
+  line-height: 1.3;
+}
+
+.fp-map-switch-desc {
+  color: $gray;
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.fp-map-switch-ui {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: $light;
+  transition: background-color 0.16s ease-out;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: $white;
+    transition: transform 0.16s ease-out;
+  }
+}
+
+.fp-map-switch input:checked + .fp-map-switch-ui {
+  background: $text-base-color;
+
+  &::after {
+    transform: translateX(1rem);
+  }
+}
+
+.fp-map-switch input:focus-visible + .fp-map-switch-ui {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.fp-fog-legend {
+  margin: 0.15rem 0 0.35rem;
+  padding: 0 0.15rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: $gray;
 }
 
 .page-content .fp-map .fp-map-settings-reset {
   appearance: none;
   display: inline-flex;
-  margin: 0.65rem 0 0;
-  padding: 0.35rem 0.55rem;
-  border: 1px solid $rule;
-  border-radius: 6px;
+  margin: 0.15rem 0 0;
+  padding: 0.35rem 0;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: $gray;
   font: inherit;
@@ -1217,12 +1523,18 @@ body:has(.fp-page) .navbar.fp-nav {
   &:hover,
   &:focus-visible {
     color: $text-base-color;
-    border-color: $gray;
   }
 
   &:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-map-switch-ui,
+  .fp-map-switch-ui::after {
+    transition: none;
   }
 }
 
@@ -1257,12 +1569,35 @@ body:has(.fp-page) .navbar.fp-nav {
   top: 0;
   width: fit-content;
   height: fit-content;
+  overflow: visible !important;
   will-change: auto;
+  touch-action: manipulation;
+}
+
+.fp-map .mapboxgl-marker {
+  overflow: visible !important;
+}
+
+.fp-map .fp-pin {
+  touch-action: manipulation;
+}
+
+/* 选中钉外壳置顶；JS 仍写 inline zIndex=6000。
+   悬停/键盘焦点把整颗钉抬到更上，避免地名被旁边照片挡住。
+   只用 .fp-pin:hover，不用外壳 :hover：外壳热区仍在原地，抬升后下方空白不应算悬停。 */
+.fp-map .fp-pin-wrap.is-open {
+  z-index: 6000;
+}
+
+.fp-map .fp-pin-wrap:has(.fp-pin:hover),
+.fp-map .fp-pin-wrap:has(.fp-pin:focus-visible) {
+  z-index: 7000 !important;
 }
 
 /* 两家底图共用 DOM 钉：圆点 / 圆角方块照片钉 / 聚合钉。
    交互靠尺寸三档（默认 < 悬浮 < 选中），不用加粗描边表示选中。
-   桌面默认外径 42（含 3px 年份色边）；悬浮 ×1.18 ≈50；选中 ×1.36 ≈57。 */
+   桌面默认外径 42；悬浮 ×1.12 ≈47；照片选中见下方 translateY+scale（约 63px，对齐 hyoban ~61）。
+   无照圆点选中仍 ×1.52。变换用弹簧（220ms cubic-bezier(0.34, 1.55, 0.64, 1)，比 hyoban 的 1.4 多弹一点）。 */
 .fp-map .fp-pin {
   position: relative;
   display: block;
@@ -1272,7 +1607,9 @@ body:has(.fp-page) .navbar.fp-nav {
   appearance: none;
   -webkit-appearance: none;
   background-color: transparent;
-  transition: transform 0.16s ease-out;
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.55, 0.64, 1),
+    box-shadow 160ms ease-in-out;
   transform: scale(1);
 
   &:hover,
@@ -1284,19 +1621,25 @@ body:has(.fp-page) .navbar.fp-nav {
 
   &:hover,
   &:focus-visible {
-    transform: scale(1.18);
+    transform: scale(1.12);
   }
 
   /* 选中大于悬浮；选中后再悬停保持选中档。 */
   &.is-linked,
   &.is-linked:hover,
   &.is-linked:focus-visible {
-    transform: scale(1.36);
+    transform: scale(1.52);
   }
 
   &:focus-visible {
     outline: 2px solid var(--fp-map-pin);
     outline-offset: 2px;
+  }
+
+  /* 照片/聚合：焦点环跟年份主色，避免蓝描边 + 橙徽章打架 */
+  &.fp-pin--photo:focus-visible,
+  &.fp-pin--cluster:focus-visible {
+    outline-color: var(--fp-year-color, var(--fp-map-pin));
   }
 }
 
@@ -1366,9 +1709,8 @@ body:has(.fp-page) .navbar.fp-nav {
   }
 }
 
-/* 有照片 / 聚合：白框圆角方块（不对整张图上年份色环）；年份色在右下角小圆点。 */
-.fp-map .fp-pin--photo,
-.fp-map .fp-pin--cluster {
+/* 有照片：白框圆角方块（不对整张图上年份色环）；年份色在右下角小圆点。 */
+.fp-map .fp-pin--photo {
   width: 42px;
   height: 42px;
   border: 2px solid #fff;
@@ -1388,19 +1730,218 @@ body:has(.fp-page) .navbar.fp-nav {
   }
 }
 
-/* Hyoban 式年份角点：右下，约 10px，白边。 */
+/* 未摊开聚合：正面 42px，左右两张明显转开（对齐示例的层次，不只露一丝边）。
+   外壳比正面大，避免腾讯 overlay / 窄框把侧脸裁掉。 */
+.fp-map .fp-pin--cluster {
+  width: 84px;
+  height: 62px;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fp-map .fp-pin-cluster-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  overflow: visible;
+}
+
+.fp-map .fp-pin-stack {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.fp-map .fp-pin-stack > .fp-pin-face {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 1px 6px rgba(0, 0, 0, 0.3),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+.fp-map .fp-pin-stack > .fp-pin-face:nth-child(1) {
+  z-index: 1;
+  transform: translate(9px, -3px) rotate(10deg) scale(0.86);
+}
+
+.fp-map .fp-pin-stack > .fp-pin-face:nth-child(2) {
+  z-index: 2;
+  transform: translate(-8px, -2px) rotate(-9deg) scale(0.9);
+}
+
+.fp-map .fp-pin-stack > .fp-pin-face .fp-pin-img,
+.fp-map .fp-pin-stack > .fp-pin-face .fp-pin-face-empty {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+.fp-map .fp-pin-stack > .fp-pin-face .fp-pin-face-empty {
+  background: var(--fp-year-color, $text-link-blue);
+}
+
+.fp-map .fp-pin--cluster .fp-pin-count {
+  top: -8px;
+  right: -10px;
+  z-index: 4;
+}
+
+.fp-map .fp-pin--cluster .fp-pin-year {
+  z-index: 4;
+}
+
+/* 年份角点：未选中约 6px；选中时淡出，坐标改由地图层锚点色点承接（对齐 hyoban）。 */
 .fp-map .fp-pin-year {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  right: -3px;
+  bottom: -3px;
   z-index: 2;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid #fff;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #fff;
   border-radius: 999px;
   background: var(--fp-year-color, $text-link-blue);
-  box-shadow: 0 0 2px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.28);
   pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+
+/* 选中态：圆角矩形照片 + 底部 ▽（hyoban 地图气泡）。未选中仍是方钉。
+   对齐 hyoban：origin 在照片底边，translateY(calc(-50% - 1.125rem)) scale(…) 一体弹簧抬离坐标。
+   钉中心仍锚在地理坐标；三角随变换抬起，尖指向锚点色点。
+   三角常驻、靠 opacity 淡入（hyoban .trip-map-pin-photo::after）。 */
+.fp-map .fp-pin--photo::after,
+.fp-map .fp-pin--cluster::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  z-index: 3;
+  width: 14px;
+  height: 8px;
+  transform: translateX(-50%);
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.18));
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.fp-map .fp-pin--photo.is-linked,
+.fp-map .fp-pin--photo.is-linked:hover,
+.fp-map .fp-pin--photo.is-linked:focus-visible,
+.fp-map .fp-pin--cluster.is-linked,
+.fp-map .fp-pin--cluster.is-linked:hover,
+.fp-map .fp-pin--cluster.is-linked:focus-visible {
+  overflow: visible;
+  border-radius: 11px;
+  /* hyoban L422–427：底边为原点，上抬 + 放大；42×1.5≈63 贴近原版 ~61，避免 42×1.8 过大 */
+  transform: translateY(calc(-50% - 1.125rem)) scale(1.5);
+  transform-origin: 50% 100%;
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12);
+
+  &::after {
+    opacity: 1;
+  }
+}
+
+.fp-map .fp-pin--photo.is-linked .fp-pin-img,
+.fp-map .fp-pin--cluster.is-linked .fp-pin-img {
+  border-radius: 9px;
+}
+
+/* 选中：气泡内色点淡出；改由地图层 .fp-map-anchor-dot 钉在坐标上（z 低于照片钉）。 */
+.fp-map .fp-pin--photo.is-linked .fp-pin-year,
+.fp-map .fp-pin--cluster.is-linked .fp-pin-year {
+  opacity: 0;
+}
+
+/* 地图层锚点色点：紧贴地理坐标，不压邻近未选中照片 */
+.fp-map-anchor-dot-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  height: 3px;
+  pointer-events: none;
+  z-index: 1080;
+}
+
+/* 选中后出现：略延迟弹入，对齐 hyoban .trip-map-pin-anchor（220ms / 60ms delay）。 */
+@keyframes fp-anchor-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.fp-map-anchor-dot {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fp-year-color, #003fff);
+  box-shadow:
+    0 0 0 1px #fff,
+    0 0 2px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: fp-anchor-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1) 60ms both;
+}
+
+/* 释放：80ms 先消（hyoban .trip-map-pin-anchor transition-duration: 80ms）。 */
+.fp-map-anchor-dot.is-leaving {
+  animation: none;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 80ms ease-out,
+    transform 80ms ease-out;
+}
+
+/* Mapbox 会按纬度重写 marker z-index；锚点色点必须低于普通照片钉（≥1100） */
+.fp-map .mapboxgl-marker:has(> .fp-map-anchor-dot),
+.fp-map .mapboxgl-marker:has(.fp-map-anchor-dot) {
+  z-index: 1080 !important;
+}
+
+/* 选中后再悬停照片本身：标题放到抬升后照片上方，避免叠在图上。
+   视觉顶相对 wrap ≈ -50% - 1.125rem - h*(1.5-1)；桌面 h=42 → -21px。 */
+.fp-map .fp-pin-wrap.is-open:has(.fp-pin:hover) .fp-pin-label,
+.fp-map .fp-pin-wrap.is-open:has(.fp-pin:focus-visible) .fp-pin-label {
+  left: 50%;
+  right: auto;
+  top: calc(-50% - 1.125rem - 21px);
+  bottom: auto;
+  transform: translate(-50%, calc(-100% - 6px));
+}
+
+.fp-map .fp-pin-wrap:has(.fp-pin--cluster) .fp-pin-label {
+  bottom: calc(50% + 21px + 6px);
 }
 
 .fp-pin-label {
@@ -1427,10 +1968,38 @@ body:has(.fp-page) .navbar.fp-nav {
   transition: opacity 0.16s ease-out, visibility 0.16s ease-out;
 }
 
-/* 悬停 / 键盘焦点 / 当前地点：显示地名，不再弹「在列表中查看」。 */
-.fp-map .fp-pin-wrap:hover .fp-pin-label,
-.fp-map .fp-pin-wrap:focus-within .fp-pin-label,
-.fp-map .fp-pin-wrap.is-open .fp-pin-label {
+/* 聚合：两行，上边是张数，下边是「某地等 N 个地点」。 */
+.fp-pin-label--multi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  max-width: 14rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 14px;
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.fp-pin-label-meta {
+  color: $gray;
+  font-size: 0.68rem;
+  font-weight: $normal-weight;
+}
+
+.fp-pin-label-title {
+  color: $chrome-ink;
+  font-size: 0.82rem;
+  font-weight: $bold-weight;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 标题只在指针落在照片/钉子上（或键盘焦点）时出现；不认外壳原位空白。 */
+.fp-map .fp-pin-wrap:has(.fp-pin:hover) .fp-pin-label,
+.fp-map .fp-pin-wrap:has(.fp-pin:focus-visible) .fp-pin-label {
   opacity: 1;
   visibility: visible;
 }
@@ -1450,26 +2019,36 @@ body:has(.fp-page) .navbar.fp-nav {
   pointer-events: none;
 }
 
-/* 聚合/多图计数：右上角年份色数字徽章（对齐 Hyoban .trip-map-pin-count）。 */
+/* 聚合/多图计数：略放大字号；单位数收成正圆，双位数横向收紧仍可读。 */
 .fp-map .fp-pin-count {
   position: absolute;
   top: -6px;
   right: -6px;
   z-index: 2;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  padding: 0 0.3rem;
-  border: 1.5px solid #fff;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid #fff;
   border-radius: 999px;
   background: var(--fp-year-color, $text-link-blue);
   color: #fff;
-  font-size: 0.65rem;
-  font-weight: 600;
+  font-size: 0.64rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: calc(1.15rem - 3px);
+  line-height: 1;
   text-align: center;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   pointer-events: none;
+}
+
+.fp-map .fp-pin-count[data-digits="1"] {
+  width: 16px;
+  min-width: 16px;
+  padding: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1479,14 +2058,34 @@ body:has(.fp-page) .navbar.fp-nav {
     /* 无动画，但仍落到悬浮 / 选中目标尺寸。 */
     &:hover,
     &:focus-visible {
-      transform: scale(1.18);
+      transform: scale(1.12);
     }
 
     &.is-linked,
     &.is-linked:hover,
     &.is-linked:focus-visible {
-      transform: scale(1.36);
+      transform: scale(1.52);
     }
+  }
+
+  .fp-map .fp-pin--photo.is-linked,
+  .fp-map .fp-pin--photo.is-linked:hover,
+  .fp-map .fp-pin--photo.is-linked:focus-visible,
+  .fp-map .fp-pin--cluster.is-linked,
+  .fp-map .fp-pin--cluster.is-linked:hover,
+  .fp-map .fp-pin--cluster.is-linked:focus-visible {
+    transform: translateY(calc(-50% - 1.125rem)) scale(1.5);
+  }
+
+  .fp-map .fp-pin--photo::after,
+  .fp-map .fp-pin--cluster::after,
+  .fp-map .fp-pin-year {
+    transition: none;
+  }
+
+  .fp-map-anchor-dot {
+    animation: none;
+    transition: none;
   }
 
   .fp-year-chip,
@@ -1567,6 +2166,45 @@ body:has(.fp-page) .navbar.fp-nav {
   color: $gray;
   font-size: 0.78rem;
 }
+
+/* 标题链（blog-ui-style）：默认继承正文色，悬停/聚焦才变链接蓝；无常显箭头/下划线。
+   选择器要比主题 `.page-content a` 更具体，避免有链变蓝、无链不变。 */
+.page-content a.fp-jump,
+.fp-panel a.fp-jump,
+.fp-list a.fp-jump {
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  transition: color 0.16s ease-out;
+
+  &:link,
+  &:visited {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: $text-link-blue;
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-content a.fp-jump,
+  .fp-panel a.fp-jump,
+  .fp-list a.fp-jump {
+    transition: none;
+  }
+}
+
+
 
 .fp-note {
   display: -webkit-box;
@@ -1688,9 +2326,8 @@ body:has(.fp-page) .navbar.fp-nav {
   color: $gray;
 }
 
-/* 缩略网格：手机 2 列、桌面最多 3 列，格子 96–128px。
-   下限必须 >48px，否则现有灯箱的 isContentImage 会跳过这张图；
-   上限压住 1fr，免得只有一张照片时被拉成大图、1–3 张也不必撑满空列。 */
+/* 缩略网格：默认 2 列；桌面地点面板在 min-width:$on-tablet 下改为撑满两列。
+   下限必须 >48px，否则现有灯箱的 isContentImage 会跳过这张图。 */
 .fp-shots {
   display: grid;
   grid-template-columns: repeat(2, minmax(96px, 128px));
@@ -1868,13 +2505,14 @@ body:has(.fp-page) .navbar.fp-nav {
     /* 深色下浅底略提亮，透明度按 docs §9.5 的暗色区间。 */
     --fp-map-fill: #{rgba($dark-text-link-blue, 0.19)};
     --fp-map-stroke: #{rgba($dark-text-link-blue, 0.42)};
+    --fp-fog-ink: 232, 234, 237;
     --fp-map-pin: #{$dark-text-link-blue};
     --fp-map-pin-ring: #{$surface-dark};
   }
 
   /* 照片钉描边仍跟年份色；深色底靠阴影识读。选中只靠尺寸，不加描边环。 */
   .fp-map .fp-pin--photo,
-  .fp-map .fp-pin--cluster {
+  .fp-map .fp-pin-stack > .fp-pin-face {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
   }
 
@@ -1887,6 +2525,32 @@ body:has(.fp-page) .navbar.fp-nav {
     border-color: $rule-dark;
     background: rgba($surface-dark, 0.96);
     color: $dark-text;
+  }
+
+  .fp-pin-label-meta {
+    color: $dark-gray;
+  }
+
+  .fp-pin-label-title {
+    color: $dark-white;
+  }
+
+  /* 深色标题链：悬停用深色链接蓝，覆盖主题 `.page-content a` */
+  .page-content a.fp-jump,
+  .fp-panel a.fp-jump,
+  .fp-list a.fp-jump {
+    color: inherit;
+    text-decoration: none;
+
+    &:link,
+    &:visited {
+      color: inherit;
+    }
+
+    &:hover,
+    &:focus-visible {
+      color: $dark-text-link-blue;
+    }
   }
 
   .fp-map .fp-pin-count {
@@ -1941,8 +2605,14 @@ body:has(.fp-page) .navbar.fp-nav {
   .page-content .fp-map .fp-map-tools,
   .page-content .fp-list-toggle {
     border-color: rgba(255, 255, 255, 0.1);
-    background: rgba($surface-dark, 0.88);
+    background: rgba($surface-dark, 0.7);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: rgba($surface-dark, 0.94);
+    }
   }
 
   .page-content .fp-map .fp-map-tool {
@@ -1959,14 +2629,43 @@ body:has(.fp-page) .navbar.fp-nav {
     border-color: rgba(255, 255, 255, 0.12);
     background: rgba($surface-dark, 0.96);
     color: $dark-text;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  }
+
+  .fp-map-settings-persist,
+  .fp-map-set-label,
+  .fp-map-switch-desc,
+  .fp-fog-legend {
+    color: $dark-gray;
   }
 
   .fp-map-settings-title {
     color: $dark-white;
   }
 
+  .page-content .fp-map .fp-map-settings-close {
+    background: rgba(255, 255, 255, 0.06);
+    color: $dark-white;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .fp-map-switch-ui {
+    background: $dark-smoke;
+  }
+
+  .fp-map-switch input:checked + .fp-map-switch-ui {
+    background: $dark-white;
+
+    &::after {
+      background: $surface-dark;
+    }
+  }
+
   .page-content .fp-map .fp-map-settings-reset {
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: transparent;
     color: $dark-gray;
 
     &:hover,
@@ -1996,9 +2695,20 @@ body:has(.fp-page) .navbar.fp-nav {
   }
 
   .page-content .fp-panel-close,
-  .page-content .fp-list-close,
-  .page-content .fp-list-toggle {
+  .page-content .fp-list-close {
     color: $dark-text;
+  }
+
+  .page-content .fp-list-toggle {
+    color: transparent;
+
+    &::before {
+      color: $dark-white;
+    }
+
+    &:focus-visible {
+      outline-color: $dark-white;
+    }
   }
 
   .fp-panel-head::before,
@@ -2042,6 +2752,10 @@ body:has(.fp-page) .navbar.fp-nav {
     }
   }
 
+  .fp-map-settings-head::before {
+    background: rgba(255, 255, 255, 0.22);
+  }
+
   @include fp-nav-on-dark;
 }
 
@@ -2067,11 +2781,46 @@ html.dark {
   }
 }
 
+
+/* ≥769：桌面「记录」与窄屏同形图标钮，贴在右上工具簇左侧 */
+@media screen and (min-width: #{$on-tablet}) {
+  .page-content .fp-list-toggle {
+    top: var(--fp-hud-gap);
+    /* 工具约 3×40 + 条 padding = 8.1rem，再留 0.75rem 与记录钮的间隙 */
+    right: calc(var(--fp-hud-gap) + var(--fp-list-offset) + 8.1rem + 0.75rem);
+  }
+
+  .page-content .fp-map .fp-map-tools {
+    height: var(--fp-chrome-size, 40px);
+    min-height: var(--fp-chrome-size, 40px);
+    max-height: var(--fp-chrome-size, 40px);
+    align-items: center;
+  }
+
+  .page-content .fp-map .fp-map-tool {
+    width: var(--fp-chrome-size, 40px);
+    height: 100%;
+  }
+
+  body:has(.fp-page) .navbar.fp-nav {
+    min-height: var(--fp-chrome-size, 40px);
+    height: var(--fp-chrome-size, 40px);
+    padding: 0 0.55rem 0 0.2rem;
+    align-items: center;
+    box-sizing: border-box;
+  }
+}
+
 /* ------------------------------------------------------------ 响应式 */
 
 /* ≤768px ≈ Hyoban 手机：全屏地图 + 浮层控件 + 底栏 sheet。
    根因修复：切勿在已有 top 的 .fp-map-tools 上再设 bottom（会拉成竖条白块）。 */
 @include media-query($on-mobile) {
+  /* 导航在 .fp-page 外，间距必须挂在 body，才能和右侧工具条共用同一 top */
+  body:has(.fp-page) {
+    --fp-hud-gap: 1rem;
+  }
+
   .fp-page {
     --fp-list-width: 0px;
     --fp-list-offset: 0px;
@@ -2093,9 +2842,21 @@ html.dark {
   .fp-stage {
     display: block;
     position: relative;
-    height: 100dvh;
-    min-height: 100dvh;
+    height: 100vh;
+    height: 100svh;
+    min-height: 100vh;
+    min-height: 100svh;
+    max-height: 100vh;
+    max-height: 100svh;
     margin-top: 0;
+    overflow: hidden;
+  }
+
+  .wrapper.fp-page,
+  .wrapper.fp-page > .page-content,
+  .fp-page {
+    height: 100%;
+    max-height: 100%;
     overflow: hidden;
   }
 
@@ -2108,11 +2869,39 @@ html.dark {
     margin: 0;
   }
 
-  .fp-map .fp-pin--photo,
-  .fp-map .fp-pin--cluster {
+  .fp-map .fp-pin--photo {
     width: 38px;
     height: 38px;
     border-radius: 11px;
+  }
+
+  .fp-map .fp-pin--cluster {
+    width: 76px;
+    height: 56px;
+  }
+
+  .fp-map .fp-pin-cluster-inner,
+  .fp-map .fp-pin-stack {
+    width: 38px;
+    height: 38px;
+  }
+
+  .fp-map .fp-pin-cluster-inner {
+    margin: -19px 0 0 -19px;
+  }
+
+  .fp-map .fp-pin-stack > .fp-pin-face {
+    border-radius: 11px;
+  }
+
+  .fp-map .fp-pin-wrap:has(.fp-pin--cluster) .fp-pin-label {
+    bottom: calc(50% + 19px + 6px);
+  }
+
+  .fp-map .fp-pin-wrap.is-open:has(.fp-pin:hover) .fp-pin-label,
+  .fp-map .fp-pin-wrap.is-open:has(.fp-pin:focus-visible) .fp-pin-label {
+    /* 窄屏 h=38：-50% - 1.125rem - 38px*(1.5-1) */
+    top: calc(-50% - 1.125rem - 19px);
   }
 
   .fp-map .fp-pin-img {
@@ -2124,12 +2913,14 @@ html.dark {
     top: calc(var(--fp-hud-gap) + env(safe-area-inset-top, 0px));
     right: calc(var(--fp-hud-gap) + env(safe-area-inset-right, 0px));
     bottom: auto !important;
-    height: auto !important;
-    max-height: none;
+    box-sizing: border-box;
+    height: var(--fp-chrome-size, 40px);
+    min-height: var(--fp-chrome-size, 40px);
+    max-height: var(--fp-chrome-size, 40px);
     align-items: center;
     flex-direction: row;
-    gap: 0.1rem;
-    padding: 0.15rem;
+    gap: 0;
+    padding: 0;
     z-index: 8;
   }
 
@@ -2138,13 +2929,26 @@ html.dark {
     top: calc(var(--fp-hud-gap) + env(safe-area-inset-top, 0px));
     right: calc(var(--fp-hud-gap) + env(safe-area-inset-right, 0px));
     bottom: auto !important;
-    height: auto !important;
+    box-sizing: border-box;
+    height: var(--fp-chrome-size, 40px);
+    min-height: var(--fp-chrome-size, 40px);
+    max-height: var(--fp-chrome-size, 40px);
+    padding: 0;
   }
 
   .page-content .fp-map .fp-map-tool {
-    width: 40px;
-    height: 40px;
-    flex: 0 0 40px;
+    box-sizing: border-box;
+    width: var(--fp-chrome-size, 40px);
+    height: 100%;
+    max-height: 100%;
+    flex: 0 0 auto;
+    aspect-ratio: 1;
+  }
+
+  .page-content .fp-map .fp-map-tool svg {
+    width: 18px;
+    height: 18px;
+    display: block;
   }
 
   /* 窄屏不要底部 +/- 缩放（hyoban 手机也没有） */
@@ -2153,35 +2957,12 @@ html.dark {
     display: none !important;
   }
 
-  /* 「记录」收成右上工具簇左侧的小圆钮，避免挤 logo */
+  /* 「记录」图标钮：基样式已是 40px 毛玻璃；窄屏只补 safe-area 与 z-index */
   .page-content .fp-list-toggle {
-    display: inline-flex;
     top: calc(var(--fp-hud-gap) + env(safe-area-inset-top, 0px));
     right: calc(var(--fp-hud-gap) + env(safe-area-inset-right, 0px) + 8.35rem);
     bottom: auto !important;
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
-    padding: 0;
-    border-radius: 999px;
-    font-size: 0;
-    line-height: 0;
-    color: transparent;
-    overflow: hidden;
     z-index: 8;
-  }
-
-  .page-content .fp-list-toggle::before {
-    content: "";
-    display: block;
-    width: 18px;
-    height: 18px;
-    margin: auto;
-    background-color: currentColor;
-    color: #1a1a1a;
-    /* 简易列表图标 */
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='8' y1='6' x2='21' y2='6'/%3E%3Cline x1='8' y1='12' x2='21' y2='12'/%3E%3Cline x1='8' y1='18' x2='21' y2='18'/%3E%3Cline x1='3' y1='6' x2='3.01' y2='6'/%3E%3Cline x1='3' y1='12' x2='3.01' y2='12'/%3E%3Cline x1='3' y1='18' x2='3.01' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='8' y1='6' x2='21' y2='6'/%3E%3Cline x1='8' y1='12' x2='21' y2='12'/%3E%3Cline x1='8' y1='18' x2='21' y2='18'/%3E%3Cline x1='3' y1='6' x2='3.01' y2='6'/%3E%3Cline x1='3' y1='12' x2='3.01' y2='12'/%3E%3Cline x1='3' y1='18' x2='3.01' y2='18'/%3E%3C/svg%3E") center / contain no-repeat;
   }
 
   .fp-stage[data-fp-list-open] > .fp-list-toggle,
@@ -2366,11 +3147,10 @@ html.dark {
     bottom: 0;
     width: auto;
     max-width: none;
-    max-height: 60dvh;
+    max-height: 70dvh;
     margin: 0;
-    padding: 0.2rem 0.9rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
+    padding: 0.2rem 0.95rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
     border-radius: 18px 18px 0 0;
-    background: #fff;
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.14);
     overflow: auto;
     -webkit-overflow-scrolling: touch;
@@ -2382,11 +3162,7 @@ html.dark {
   }
 
   .fp-map-settings-head {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.35rem;
-    padding: 0.85rem 0 0.35rem;
+    padding: 1.05rem 2.6rem 0.75rem 0;
   }
 
   .fp-map-settings-head::before {
@@ -2401,29 +3177,18 @@ html.dark {
     transform: translateX(-50%);
   }
 
+  .fp-map-settings-persist {
+    margin-top: 0.45rem;
+  }
+
   .fp-map-settings-title {
-    flex: 1 1 auto;
-    margin: 0.55rem 0 0;
-    padding: 0;
     font-size: 1.15rem;
-    font-weight: $bold-weight;
   }
 
   .page-content .fp-map .fp-map-settings-close {
-    appearance: none;
-    flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    margin: 0.45rem -0.15rem 0 0;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.04);
-    color: $text-base-color;
-    font: inherit;
-    font-size: 1.15rem;
-    line-height: 1;
-    cursor: pointer;
+    top: 0.85rem;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   /* sheet / 设置打开：藏住腾讯/Mapbox 底栏署名与比例尺，避免侧缝/透底 */
@@ -2468,9 +3233,19 @@ html.dark {
   }
 }
 
-/* 桌面：3 列缩略图，宽度压在 128px 以内。 */
+/* 桌面地点面板：两列撑满面板宽，少留空窗；窄屏仍用下方/内层 2 列 1fr 规则。 */
 @media screen and (min-width: $on-tablet) {
-  .fp-shots {
-    grid-template-columns: repeat(3, minmax(96px, 128px));
+  .fp-stage > .fp-panel .fp-shots,
+  .fp-stage > .fp-list .fp-shots {
+    max-width: none;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .fp-stage > .fp-panel .fp-shot,
+  .fp-stage > .fp-list .fp-shot {
+    width: 100%;
+    border-radius: 8px;
   }
 }

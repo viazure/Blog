@@ -12,7 +12,7 @@
                 <nav class="fp-years" data-fp-years aria-label="{{ T "footprints.legend_label" }}">
                     <a class="fp-year-chip is-active" href="/footprints/" aria-current="page" data-fp-year-link="">{{ T "footprints.legend_all" }}</a>
                 </nav>
-                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.panel_show" }}</button>
+                <button class="fp-list-toggle" type="button" data-fp-list-toggle aria-label="{{ T "footprints.panel_show" }}" title="{{ T "footprints.panel_show" }}" aria-expanded="true" aria-controls="fp-list" hidden>{{ T "footprints.panel_show" }}</button>
                 <aside class="fp-panel" id="fp-list" data-fp-panel tabindex="-1" aria-labelledby="fp-panel-title">
                     {{ partial "footprints-panel-head.html" (dict "title" (T "footprints.panel_all") "sub" "") }}
                     <p class="fp-status" role="status" data-fp-status hidden></p>
@@ -23,9 +23,10 @@
                 </aside>
             </div>
                 {{- $js := resources.Get "js/gcj02.js" -}}
+                {{- $fog := resources.Get "js/footprints-fog.js" -}}
                 {{- $plan := resources.Get "js/footprints-map-plan.js" -}}
                 {{- $mapjs := resources.Get "js/footprints-map.js" -}}
-                {{- $bundle := slice $js $plan $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
+                {{- $bundle := slice $js $fog $plan $mapjs | resources.Concat "js/footprints-map.bundle.js" -}}
                 {{- if hugo.IsProduction -}}
                   {{- $bundle = $bundle | minify | fingerprint }}
 <script src="{{ $bundle.RelPermalink }}" integrity="{{ $bundle.Data.Integrity }}" defer></script>

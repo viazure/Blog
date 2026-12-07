@@ -86,6 +86,29 @@
   }
 
   /**
+   * GCJ-02 → WGS84（迭代反解，国内边界约米级）。
+   * 生成市界迷雾资产时用：DataV 是 GCJ-02，站点公开坐标与 Mapbox 要 WGS84。
+   * 境外原样返回（与 wgs84ToGcj02 对称）。
+   */
+  function gcj02ToWgs84(lng, lat) {
+    var x = Number(lng);
+    var y = Number(lat);
+    if (!isFinite(x) || !isFinite(y)) return { lng: x, lat: y };
+    if (outOfChina(x, y)) return { lng: x, lat: y };
+    var guessLng = x;
+    var guessLat = y;
+    for (var step = 0; step < 10; step++) {
+      var shifted = wgs84ToGcj02(guessLng, guessLat);
+      var dLng = shifted.lng - x;
+      var dLat = shifted.lat - y;
+      guessLng -= dLng;
+      guessLat -= dLat;
+      if (Math.abs(dLng) < 1e-9 && Math.abs(dLat) < 1e-9) break;
+    }
+    return { lng: guessLng, lat: guessLat };
+  }
+
+    /**
    * 按对象形状转换 `{lat, lng, crs}`；缺坐标或 crs 不是 WGS84 时返回 null。
    * 地图适配层只调用这一个入口，避免出现「某处直接用了原始 lat/lng」。
    */
@@ -128,6 +151,7 @@
   return {
     outOfChina: outOfChina,
     wgs84ToGcj02: wgs84ToGcj02,
+    gcj02ToWgs84: gcj02ToWgs84,
     fromPublicLocation: fromPublicLocation,
     convertGeoJson: convertGeoJson,
   };

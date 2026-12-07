@@ -12,6 +12,12 @@ body {
   -moz-osx-font-smoothing: auto;
 }
 
+/* 全局取消选中/聚焦后的蓝色描边（覆盖主题 a:focus 与各处 :focus-visible）。 */
+:focus,
+:focus-visible {
+  outline: none !important;
+}
+
 code,
 kbd,
 pre,

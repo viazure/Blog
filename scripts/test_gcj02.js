@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WGS84 → GCJ-02 转换回归测试（纯函数，不需要浏览器）。
+ * WGS84 ↔ GCJ-02 转换回归测试（纯函数，不需要浏览器）。
  *
  * 断言的是「量级与方向正确」而不是某个魔数：加偏在国内应是百米级、
  * 境外原样返回、边界数据整体按同一套公式平移。
@@ -140,6 +140,20 @@ function main() {
   const bad = gcj.wgs84ToGcj02("x", "y");
   if (!Number.isNaN(bad.lng)) fail("非法输入应原样返回 NaN 而不是抛错");
   pass("非法输入不抛异常");
+
+
+  // 反变换：GCJ → WGS 再加偏应回到附近（米级）。
+  if (typeof gcj.gcj02ToWgs84 !== "function") {
+    fail("缺少 gcj02ToWgs84");
+  } else {
+    const back = gcj.gcj02ToWgs84(beijing.lng, beijing.lat);
+    const err = meters(tiananmen.lng, tiananmen.lat, back.lng, back.lat);
+    if (!(err < 2)) fail("反变换误差过大：" + err.toFixed(3) + "m");
+    else pass("GCJ→WGS 反变换误差 " + err.toFixed(3) + "m");
+    const tokyoBack = gcj.gcj02ToWgs84(139.767, 35.681);
+    if (tokyoBack.lng !== 139.767 || tokyoBack.lat !== 35.681) fail("境外反变换应原样返回");
+    else pass("境外反变换原样返回");
+  }
 
   if (failed) {
     console.error("gcj02 tests FAILED (" + failed + ")");

@@ -5,7 +5,7 @@
 `python scripts/build_footprints.py` 校验后切出 `static/data/footprints/*.json` 分片。
 
 当前已落地阶段 A（数据与校验）、阶段 B（页面与列表）与阶段 C2/C3（腾讯主图 + Mapbox 备用）。
-区划浅底填色仍缺合规资产（见 §9.5）。
+市界迷雾已落地（见 §9.6）；省级区划浅底仍另论（见 §9.5）。
 
 ## 1. 文件与实体
 
@@ -266,13 +266,17 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 
 ### 9.4 交互
 
-- 桌面滚轮缩放：腾讯 `scrollable: !touch`，Mapbox `scrollZoom: !touch`；
-  触摸端默认关滚轮/拖动，靠 pill 显式开。桌面也可拖动，并用 +/- 按钮变焦。
-  钉子只在 `zoomend` 重算聚合；平移由 overlay 跟相机，避免记录层闪烁。
-- 触摸端（`hover: none` + `pointer: coarse`）默认锁住拖动（腾讯 `draggable: false`、
-  Mapbox `dragPan: false`），地图内右下角一颗 44px 的 pill 切换「启用地图拖动 / 锁定地图」；
-  桌面不出现这颗按钮（样式必须尊重 `hidden`，不能用 `display: inline-flex` 盖掉）。
+- 桌面滚轮缩放与拖动默认开启；触摸端平移和捏合缩放同样默认开启（整页已锁滚动，
+  地图即视口，不再默认锁拖）。创建时的 `scrollable` / `draggable` / `touchZoomable` /
+  `dragPan` 等跟随设置项 `mapDrag`（默认 `true`），不要写死 `!touch`。桌面与触摸都可用
+  +/- 变焦。钉子只在 `zoomend` 重算聚合；平移由 overlay 跟相机，避免记录层闪烁。
+- 触摸端仍保留地图内右下角一颗 44px 的 pill，用于临时「锁定地图 / 启用地图拖动」，
+  默认是已开启拖动（文案为「锁定地图」）。桌面不出现这颗按钮（样式必须尊重 `hidden`，
+  不能用 `display: inline-flex` 盖掉）。设置里也可开关「地图拖动」。
   pill 与缩放按钮在列表打开时让到浮层左侧，避开署名区。
+- 地图设置默认：地点照片开、地图拖动开、底图「跟随站点」、道路地名开、兴趣点开
+  （腾讯 `features` 的 `point` 含城市名，默认关会把城市名一起隐掉）。旧存盘会迁到
+  这一组默认一次（`rev: 2`）；之后用户再手动关掉，刷新时保持关闭。
 - 标记（两家同一套 DOM + CSS）：
   - **有照片**：圆形照片钉（桌面 62px / 窄屏 54px；年份色描边；锚点在圆心）。
   - **无照片**：年份色圆点（`.fp-pin--dot`，热区 ≥44px）。
@@ -292,22 +296,36 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 索引图保持 2D：俯仰 0、不可旋转（腾讯 `viewMode: "2D"`，Mapbox `dragRotate: false`）。
 - 容器 `aria-label` 声明「地图，可用下方列表替代」。
 
-### 9.5 区划浅底（**未落地，仍缺资产**）
+### 9.5 区划浅底（省级 tint，**未单独落地**）
 
-计划要求自己托管、来源清晰、允许静态站再分发的粗粒度边界（国家 + 中国省界），
-放在 `static/geo/v1/` 并配 `LICENSES.md`。本轮**仍然没有**落地，原因：
+省级「去过省」浅底与 §9.6 的市界迷雾不是同一层。浅底仍计划用自己托管、来源清晰的粗粒度
+省界（`static/geo/v1/` + `LICENSES.md`）。Natural Earth 与国内审图边界冲突，仍不可用。
+市界迷雾已改用 DataV GeoAtlas（见下节）；省级浅底若要用同一来源可再生成省面，但本轮
+`data-geo-asset` 仍为空，只上点位与可选迷雾。补省级浅底时：单色 tint、色值走
+`--fp-map-fill` / `--fp-map-stroke`，腾讯铺 GCJ-02、Mapbox 铺 WGS84。
 
-- 国内底图（腾讯与高德一样）使用官方审图边界；Natural Earth（公有领域）把台湾列为独立的
-  「中华民国 / Sovereign country」要素，藏南等处的画法与官方不一致。叠加到国内底图上
-  既会明显错位，也会踩边界政策红线，属于「用可疑数据凑合」。
-- DataV / 阿里云地理边界等国内常见来源的再分发许可不明确，按计划不得使用。
+### 9.6 市界迷雾（对齐 hyoban，默认关）
 
-因此浅底本轮仍未落地；`footprint-map.html` 的 `data-geo-asset` 为空时地图只上点位、不铺浅底
-（代码路径已就绪，填上合规资产即可启用）。「本年去过」名单行随年份条一并撤下。
-补资产时还要：单色 tint（不按省换色）、浅底色由 `_footprints.scss` 的
-`--fp-map-fill` / `--fp-map-stroke` 下发（脚本不另写色值）、亮色 `fillOpacity 0.10–0.12` /
-`strokeOpacity 0.28–0.35`、暗色 `0.18–0.20` / `0.40–0.45`、`/geo/v1/*` 单独长期缓存、
-`LICENSES.md` 记来源/版本/争议边界政策。腾讯路径铺 GCJ-02 后的边界，Mapbox 路径铺 WGS84 原值。
+观感对齐 [hyoban.cc/map](https://hyoban.cc/map/)：浅灰半透明罩层，底图道路/地名仍可见；
+去过的地级市整块揭开，相邻连成一片，去得多更清晰。不搬日历、旅程回放、日记账本。
+
+- **数据**：构建机运行 `node scripts/generate_city_boundaries.mjs`，从阿里云 DataV GeoAtlas
+ （`geo.datav.aliyun.com/areas_v3/bound`，文档写数据来源于高德、「供学习交流使用」；
+  川川 2026-12-06 确认与 hyoban 用同一来源）拉取地级市与省级（直辖市/港澳台整块），
+  mapshaper 简化 **8%** keep-shapes（本站不做扫光，可比 hyoban 的 30% 更粗），
+  GCJ-02→WGS84（台湾保持 WGS84）。世界掩膜用「整幅世界 − 中国外轮廓」**合并为 1 个**
+  `fogged` 面（不用 hyoban 的 10° 瓦片），不写 `cx`/`cy`，`precision=0.001`。
+  产出 `static/footprints/cities.json`（约 **0.7MB** 原始；CDN/宿主 gzip 后约 **0.19MB**），
+  `/footprints/cities.json` 短缓存 + SWR。**页面运行时不调 DataV / 高德 / PlaceSearch /
+  Geocoder，也不加载腾讯 `libraries=service`。**
+- **坐标**：清单与 `cities.json` 均为 WGS84；腾讯底图渲染前转 GCJ-02；Mapbox 原值。
+- **判定**：`assets/js/footprints-fog.js` 点在面 + 海边约 10km 吸附（`REACH=0.1°`）；
+  权重按地点到访次数；筛年时只计该年。透明度常量 `FOG = { clear: Math.log(21), first: 0.6, opacity: 0.22 }`。
+- **加载**：迷雾默认关。地图 `afterMapReady` 后用 `requestIdleCallback` + `fetch(..., { priority: "low" })`
+  后台预取；JSON 解析也放空闲时段。打开开关时若数据未到齐，图例显示「迷雾数据加载中…」，
+  **不冻结**拖拽/设置/钉子。点在面与 GCJ 转换优先走 `footprints-fog-worker.js`；腾讯铺面按帧分批
+  建 `LatLng`。海面再盖一层清水（hyoban water overlay）腾讯侧未做。
+- **生成反变换**：`gcj02.js` 提供 `gcj02ToWgs84`（迭代反解），仅供生成脚本与单测。
 
 ## 10. C1 小样页
 

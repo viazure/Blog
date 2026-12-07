@@ -253,8 +253,15 @@ if (typeof module !== "undefined" && module.exports) {
     });
   }
 
-  function setPanelHead(title, sub) {
-    if (titleEl) titleEl.textContent = title || "";
+  function setPanelHead(title, sub, titleHref) {
+    if (titleEl) {
+      if (titleHref) {
+        titleEl.innerHTML =
+          '<a class="fp-jump" href="' + esc(titleHref) + '">' + esc(title || "") + "</a>";
+      } else {
+        titleEl.textContent = title || "";
+      }
+    }
     if (subEl) {
       if (sub) {
         subEl.textContent = sub;
@@ -290,6 +297,25 @@ if (typeof module !== "undefined" && module.exports) {
 
   /* ------------------------------------------------------------- 渲染 */
 
+
+  /** 到访/地点小标题跳游记小节：优先 fragment===地点名，否则首条有效 href。 */
+  function pickArticleJump(links, preferredFragment) {
+    var first = "";
+    var i;
+    for (i = 0; i < (links || []).length; i++) {
+      var a = links[i];
+      if (!a) continue;
+      var base = ARTICLES[a.article_ref];
+      if (!base) continue;
+      var href = base + "#" + String(a.fragment || "");
+      if (!first) first = href;
+      if (preferredFragment && String(a.fragment || "") === String(preferredFragment)) {
+        return href;
+      }
+    }
+    return first;
+  }
+
   function renderVisit(row, opts) {
     opts = opts || {};
     var compact = !!opts.compact;
@@ -309,13 +335,29 @@ if (typeof module !== "undefined" && module.exports) {
     if (compact) {
       if (date) html += '<span class="fp-when fp-when-solo">' + esc(date) + "</span>";
     } else {
+      var placeTitle = row.region || row.name || "";
+      var hasSeparateRegion = !!(row.region && row.name && row.region !== row.name);
+      var jumpPreferred = hasSeparateRegion ? row.name : placeTitle;
+      var jumpHref = pickArticleJump(links, jumpPreferred);
+      function jumpText(label) {
+        if (!jumpHref) return esc(label);
+        return (
+          '<a class="fp-jump" href="' +
+          esc(jumpHref) +
+          '">' +
+          esc(label) +
+          "</a>"
+        );
+      }
       html +=
         '<span class="fp-head"><span class="fp-name">' +
-        esc(row.name) +
+        (hasSeparateRegion ? esc(placeTitle) : jumpText(placeTitle)) +
         "</span>" +
         (date ? '<span class="fp-when">' + esc(date) + "</span>" : "") +
         "</span>";
-      if (row.region) html += '<span class="fp-region">' + esc(row.region) + "</span>";
+      if (hasSeparateRegion) {
+        html += '<span class="fp-region">' + jumpText(row.name) + "</span>";
+      }
     }
     // 同一次到访（游记子标题）下的照片全部展示，不截成第一张 / 前三张。
     if (photos.length) {
@@ -338,23 +380,7 @@ if (typeof module !== "undefined" && module.exports) {
       });
       html += "</div>";
     }
-    // 地点态文章链改由 panel-extra 去重展示，行内不再重复。
-    if (!compact && links.length) {
-      html += '<ul class="fp-articles">';
-      links.forEach(function (a) {
-        var href = ARTICLES[a.article_ref];
-        if (!href) return;
-        html +=
-          '<li><a class="fp-article" href="' +
-          esc(href) +
-          "#" +
-          esc(a.fragment) +
-          '">' +
-          esc(a.title || a.article_ref) +
-          "</a></li>";
-      });
-      html += "</ul>";
-    }
+    // 文章跳转改挂在小标题 / 地点名上，行内不再列「游记标题」链。
     html += "</div></li>";
     return html;
   }
@@ -403,37 +429,8 @@ if (typeof module !== "undefined" && module.exports) {
       panelExtra.innerHTML = "";
       return;
     }
-    var seen = {};
-    var articles = [];
-    (visits || []).forEach(function (row) {
-      (row.articles || []).forEach(function (a) {
-        var href = ARTICLES[a.article_ref];
-        if (!href) return;
-        var key = a.article_ref + "#" + a.fragment;
-        if (seen[key]) return;
-        seen[key] = true;
-        articles.push({
-          href: href,
-          fragment: a.fragment,
-          title: a.title || a.article_ref,
-        });
-      });
-    });
+    // 文章链已挂到面板标题，这里只保留「其它年份也有到访」。
     var html = "";
-    if (articles.length) {
-      html += '<ul class="fp-articles">';
-      articles.forEach(function (a) {
-        html +=
-          '<li><a class="fp-article" href="' +
-          esc(a.href) +
-          "#" +
-          esc(a.fragment) +
-          '">' +
-          esc(a.title) +
-          "</a></li>";
-      });
-      html += "</ul>";
-    }
     var years = placeMeta.years || [];
     if (year && years.length > 1) {
       html +=
@@ -515,13 +512,25 @@ if (typeof module !== "undefined" && module.exports) {
     }
 
     var copy = panelCopy(activeYear, activePlace, visits.length);
-    setPanelHead(copy.title, copy.sub);
+    var titleHref = "";
+    if (place) {
+      var allLinks = [];
+      visits.forEach(function (v) {
+        (v.articles || []).forEach(function (a) {
+          allLinks.push(a);
+        });
+      });
+      titleHref = pickArticleJump(allLinks, place.name || copy.title);
+    }
+    setPanelHead(copy.title, copy.sub, titleHref);
     renderRows(visits, { compact: !!activePlace });
     renderPanelExtra(visits, place, activeYear);
     syncYearChips(activeYear);
     setStatus("");
 
     var openPanel = stateName !== "overview" || !hasMappablePoints(ALL);
+    if (opts.listOpen === false) openPanel = false;
+    else if (opts.listOpen === true) openPanel = true;
     setListOpen(openPanel);
 
     if (opts.visitId) {
@@ -720,19 +729,28 @@ if (typeof module !== "undefined" && module.exports) {
       /* file:// 等 */
     }
     navigating = false;
+    var clearSelection =
+      opts.clearSelection != null ? !!opts.clearSelection : !opts.visitId;
     applyView(state.year || 0, state.place || "", {
       visitId: opts.visitId || "",
       locate: !!opts.locate,
-      clearSelection: !opts.visitId,
+      clearSelection: clearSelection,
+      listOpen: opts.listOpen,
     });
   }
 
   function closePanel() {
-    // 地点态：回到年/总览；年态或总览：只收起面板（否则叉按了像没反应）。
+    // 地点态：回到年/总览地图选点，不要再弹年份时间流；保留钉选中；地图恢复点开前视野。
+    // 年态或总览：只收起面板（否则叉按了像没反应）。
     if (current.place) {
       var y = current.year || 0;
-      navigateTo({ year: y, place: "" }, { clearSelection: true });
-      if (!y && hasMappablePoints(ALL)) setListOpen(false);
+      navigateTo(
+        { year: y, place: "" },
+        { clearSelection: false, listOpen: false, locate: false }
+      );
+      setListOpen(false);
+      // state-change 会 restore；再发一次兜底，避免 visit 仍在时 place 状态未清干净。
+      document.dispatchEvent(new CustomEvent("footprints:restore-camera"));
       return;
     }
     setListOpen(false);
@@ -784,7 +802,7 @@ if (typeof module !== "undefined" && module.exports) {
   rowsHost.addEventListener("click", function (ev) {
     var target = ev.target;
     if (!target || !target.closest) return;
-    if (target.closest("a.fp-article")) return;
+    if (target.closest("a.fp-article, a.fp-jump")) return;
     var shot = target.closest(".fp-shot, .fp-shot-wrap, .fp-shot-badge");
     var row = target.closest("[data-fp-row]");
     if (!row) return;
