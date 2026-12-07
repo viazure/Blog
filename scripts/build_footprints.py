@@ -341,9 +341,7 @@ def _check_asset(value, ctx: str, errors: list[str]) -> None:
             errors.append(f"{ctx}：相对路径不得以 // 开头或含 ..，实际 {url!r}")
             return
         if not url.startswith(IMAGE_LOCAL_PREFIX):
-            errors.append(
-                f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}"
-            )
+            errors.append(f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}")
             return
         suffix = Path(url.split("?")[0]).suffix.lower()
         if suffix in IMAGE_EXTS_REJECTED:

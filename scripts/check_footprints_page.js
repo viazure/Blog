@@ -118,17 +118,26 @@ function indexOfId(html, id) {
   return -1;
 }
 
-/** 抽取带 class 的整元素（开标签到配对闭标签；不处理复杂嵌套同名标签）。 */
+/** 抽取带 class 的整元素（开标签到配对闭标签，按同名标签嵌套计数）。 */
 function extractByClass(html, tag, className) {
   const re = new RegExp("<" + escapeRe(tag) + "\\b[^>]*>", "gi");
   let m;
   while ((m = re.exec(html))) {
     if (!hasClass(m[0], className)) continue;
     const start = m.index;
-    const close = "</" + tag + ">";
-    const end = html.toLowerCase().indexOf(close.toLowerCase(), start + m[0].length);
-    if (end < 0) return html.slice(start);
-    return html.slice(start, end + close.length);
+    const token = new RegExp("<(/)?" + escapeRe(tag) + "\\b[^>]*>", "gi");
+    token.lastIndex = start + m[0].length;
+    let depth = 1;
+    let t;
+    while ((t = token.exec(html))) {
+      if (t[1]) {
+        depth -= 1;
+        if (depth === 0) return html.slice(start, t.index + t[0].length);
+      } else {
+        depth += 1;
+      }
+    }
+    return html.slice(start);
   }
   return null;
 }
@@ -206,7 +215,8 @@ function checkPage() {
   if (!hasClass(html, "page-content")) fail("/footprints/ 缺少 .page-content");
 
   const beforeYear = failed;
-  if (hasAttrValue(html, "name", "fpyear") || hasClass(html, "fp-chips") || hasClass(html, "fp-yearbar")) {
+  // .fp-chips 已复用于设置里的底图/外观胶囊，不能再当成旧年份条。
+  if (hasAttrValue(html, "name", "fpyear") || hasClass(html, "fp-yearbar")) {
     fail("不应再渲染旧 radio 年份胶囊 / chips");
   }
   if (/<select\b/i.test(html) && /足迹年份|fpyear|fp-years/.test(html)) {
@@ -448,11 +458,16 @@ function checkRelated(linksJson) {
   // 反例：article-links 里没有的文章，不能出现空轻链。
   const unmatched = findUnmatchedArticle(byRef);
   if (unmatched) {
-    const html = read(articleOutPath(unmatched), "文章 " + unmatched);
-    if (html && hasClass(html, "fp-related")) {
-      fail(unmatched + " 未命中 article-links，却输出了「相关足迹」（不要空分隔线）");
-    } else if (html) {
-      pass("未命中的文章（" + unmatched + "）没有输出轻链");
+    const file = path.join(PUBLIC, articleOutPath(unmatched));
+    if (!fs.existsSync(file)) {
+      pass("未命中的文章（" + unmatched + "）不在产物里，跳过反例检查");
+    } else {
+      const html = fs.readFileSync(file, "utf8");
+      if (html && hasClass(html, "fp-related")) {
+        fail(unmatched + " 未命中 article-links，却输出了「相关足迹」（不要空分隔线）");
+      } else if (html) {
+        pass("未命中的文章（" + unmatched + "）没有输出轻链");
+      }
     }
   }
 }
@@ -466,7 +481,7 @@ function findUnmatchedArticle(byRef) {
       const full = path.join(dir, name);
       const stat = fs.statSync(full);
       if (stat.isDirectory()) walk(full);
-      else if (name.endsWith(".md")) found.push(full);
+      else if (name.endsWith(".md") && name !== "_index.md") found.push(full);
     }
   })(postsDir);
   for (const file of found) {

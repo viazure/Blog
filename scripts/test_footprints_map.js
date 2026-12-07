@@ -504,6 +504,13 @@ function main() {
   if (/fp-bubble-action/.test(map)) fail("不应再保留「在列表中查看」气泡入口");
   // 列表缩略图仍可开灯箱；地图钉不再直开。
   if (/action === "lightbox"/.test(map)) fail("地图钉不应再走 lightbox 动作");
+  if (!/function handleClusterClick/.test(map) || !/expandClusterView\(members\)/.test(map)) {
+    fail("聚合点击应只摊开视野");
+  }
+  const clusterFn = map.match(/function handleClusterClick[\s\S]*?\n  function /);
+  if (clusterFn && /openVisitLightbox|lightbox/.test(clusterFn[0])) {
+    fail("聚合点击不应打开灯箱");
+  }
   pass("适配层接上年色钉、悬停地名、点击进详情、year_lit 与状态广播");
 
   // 14. 点记录定位：舒适视野、缩放目标、腾讯真实 easeTo 签名、减少动效

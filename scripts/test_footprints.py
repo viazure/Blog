@@ -363,7 +363,6 @@ class FootprintsTest(unittest.TestCase):
         edit_json(self.repo, "article-links.json", twice)
         self.assert_rejected("已")
 
-
     def test_link_without_photo_ids_does_not_flag_visit_as_photo(self):
         """缺或空的 photo_ids 不得把上一个 visit id 误报成照片不存在。"""
 
@@ -381,7 +380,6 @@ class FootprintsTest(unittest.TestCase):
         edit_json(self.repo, "article-links.json", empty_photo_ids)
         ds = self.load()
         self.assertEqual(ds.links[0]["photo_ids"], [])
-
 
     # ------------------------------------------------------------ 坐标与泄露扫描
 
@@ -601,9 +599,7 @@ class FootprintsTest(unittest.TestCase):
         (out / "year-1999.json").write_text("{}", encoding="utf-8")
         run(self.repo, out)
         names = sorted(p.name for p in out.glob("*.json"))
-        self.assertEqual(
-            names, ["all.json", "index.json", "year-2024.json", "year-unknown.json"]
-        )
+        self.assertEqual(names, ["all.json", "index.json", "year-2024.json", "year-unknown.json"])
 
     def test_failed_validation_writes_nothing(self):
         out = self.base / "static" / "data" / "footprints"
@@ -686,6 +682,7 @@ class FootprintsTest(unittest.TestCase):
         ids = [r["id"] for r in all_shard["visits"]]
         self.assertEqual(ids[0], "visit_demo_day")
         self.assertEqual(ids[-1], "visit_demo_unknown")
+
         # 同一地点两次到访在 all 里是两行；地图 places 仍是一地一钉。
         def second(obj):
             obj["visits"].append(

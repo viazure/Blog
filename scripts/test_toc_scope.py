@@ -132,9 +132,7 @@ class TestTocAnchorValidation(unittest.TestCase):
 
     def test_extra_dangling_link_is_rejected_despite_correct_counts(self) -> None:
         # The valid H2 count stays 1; an extra broken link must still fail.
-        html = self.HTML.replace(
-            '</ul>', '<li><a href="#missing">Missing</a></li></ul>'
-        )
+        html = self.HTML.replace("</ul>", '<li><a href="#missing">Missing</a></li></ul>')
         with self.assertRaisesRegex(ValueError, "#missing"):
             parse_toc_level_counts(html)
 
