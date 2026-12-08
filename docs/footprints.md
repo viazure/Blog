@@ -208,7 +208,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - 前端状态机（`assets/js/footprints.js`）：`parseFootprintsPath` / `buildFootprintsPath`；
   图例与关面板 `pushState`；`popstate` 重放；旧 `?year=&place=` `replaceState` 到新路径；
   非法年/地点只写 `.fp-status`，不跳转；`?visit=` 仅地点态滚动。`sessionStorage` 记选中与滚动。
-  广播 `footprints:state-change`；面板开合只 `resize`，**不**重 fit。
+  广播 `footprints:state-change`；面板开合**不**重 fit。窄屏 sheet 是叠层、地图尺寸不变，开合跳过 `resize`；桌面等面板落稳再 `resize`。关地点时窄屏先等 sheet 缩回再 `restore` 相机，避免与 CSS 动画抢绘。多条记录行之间不加通栏分割线，靠行内间距区分。选中照片钉底部指示角对齐 hyoban：旋转方块 + 一角圆角，不用尖角 clip-path。
 - 文末轻链：`layouts/_partials/footprints-link.html`（正文页命中才输出；单条「在足迹地图查看」CTA，不罗列地点）。
 - 样式：`assets/sass/_footprints.scss`（含 `$fp-year-colors`）与 `_footprints-link.scss`。
 
@@ -288,7 +288,19 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   - 允许轻叠；半直径内 2–3 点扇形错位；超过 3 点收成聚合钉。
   - 规划纯函数在 `footprints-map-plan.js`；`fitBounds` 留白按面板开合计。
   - **相机**：选地点飞入；关面板/取消选中**不**复位；**只有切年**才 `fitToPoints`。
+    切年时列表缩略图与地图钉收回已解码的 `<img>` 再挂回去，不要拆掉重下；所有相机动画
+    （`fitBounds` / `easeCameraTo` / 拆聚合）共用忙锁，期间忽略 `zoomend` 重钉，结束事件
+    （Mapbox / 腾讯均为 `moveend`）或与动画同长的超时后再 `replanPins` 一次。图片用
+    `decoding="async"`，加载不得卡住镜头。地图已就绪后切年不必再等 `tilesloaded`；切年先
+    重画点、等 sheet 落稳再 `fitBounds`，fit 期间不整表拆钉。
+    窄屏记录 sheet 从标题栏（短横杠）下拉时，面板跟随手指下移并逐渐收起；超过阈值或
+    快速下滑则滑出关闭，否则回弹；跟手时年份条 bottom 过渡一并关掉。设置面板标题和关闭
+    按钮留在顶部，只滚下面的选项；窄屏打开时保持 flex、z-index 高于年份条，并暂时藏年份
+    条，避免回退高度把标题盖住。
+    总览/按年面板副标题为「{n} 次到访 · {cities} 座城市」：`n` 为有图到访（与列表一致），
+    `cities` 为当前范围内全部到访的 `region` 去重（含无图）；地点态仍只显示区划。
     定位：过远缓动到约 zoom 10；已在舒适框内则只高亮。`prefers-reduced-motion` 时瞬间跳。
+    工具条「定位我的位置」走精确定位（`enableHighAccuracy: true`，与参考站一致）。权限询问中不设 timeout，避免浏览器把站点记成拒绝；已授权后再取点，超时约 15 秒。过程在工具条下方显示「正在定位…」，成功在点上留下「我的位置」蓝点（腾讯转 GCJ-02，Mapbox 用 WGS84），并走同一套 `easeCameraTo` 舒适框（镜头会为底栏让位，不以屏幕中心当定位点）；失败提示不再占用空地图文案。切底图重建时保留坐标并重钉。
 - 深色：腾讯用**官方内置主题** `mapStyleId: "DARK"`，切主题 `setMapStyleId("DARK"/"LIGHT")`；
   Mapbox 用 `streets-v12` ↔ `dark-v11`，切主题 `setStyle`。`html.dark` 与系统暗色都切；
   切主题只改样式，不重挂地图（避免闪白）。淡入走 `prefers-reduced-motion`，降级时无淡入。

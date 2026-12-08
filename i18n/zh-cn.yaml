@@ -150,6 +150,12 @@
 - id: "footprints.map_locate_denied"
   translation: "定位失败：没有权限或不可用"
 
+- id: "footprints.map_locating"
+  translation: "正在定位…"
+
+- id: "footprints.map_my_location"
+  translation: "我的位置"
+
 - id: "footprints.map_settings"
   translation: "地图设置"
 
@@ -245,6 +251,9 @@
 
 - id: "footprints.panel_visits"
   translation: "{n} 次到访"
+
+- id: "footprints.panel_visits_cities"
+  translation: "{n} 次到访 · {cities} 座城市"
 
 - id: "footprints.panel_year_visits"
   translation: "{year} 年 · {n} 次到访"

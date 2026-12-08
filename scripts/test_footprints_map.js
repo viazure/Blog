@@ -213,17 +213,26 @@ function main() {
   if (!/data-fp-zoom-in/.test(partial) || !/data-fp-zoom-out/.test(partial)) {
     fail("模板缺少放大/缩小按钮");
   }
-  if (!/setListOpen\(/.test(map) || !/data-fp-list-open/.test(map)) {
-    fail("适配层应能开关右侧面板");
+  if (!/data-fp-list-open/.test(map)) {
+    fail("适配层应识别右侧面板开合（data-fp-list-open）");
   }
-  if (!/面板开合只 resize|只 resize，不复位相机/.test(map)) {
-    fail("面板开合应只 resize、不复位相机");
+  if (!/面板开合由 footprints\.js 管|切年才 fit/.test(map)) {
+    fail("面板开合应由 footprints.js 管，适配层切年才 fit");
   }
-  const setListOpenBody = map.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
+  if (/function setListOpen\(/.test(map)) {
+    fail("footprints-map.js 不应再保留死的 setListOpen");
+  }
+  if (!/function setListOpen\(/.test(fp) || !/isNarrowSheet\(\)/.test(fp) || !/SHEET_CLOSE_MS/.test(fp)) {
+    fail("footprints.js 窄屏面板开合应跳过 resize，并用 SHEET_CLOSE_MS");
+  }
+  const setListOpenBody = fp.match(/function setListOpen\([^)]*\)\s*\{[\s\S]*?\n  \}/);
   if (!setListOpenBody) {
-    fail("找不到 setListOpen 函数体");
+    fail("找不到 footprints.js 的 setListOpen 函数体");
   } else if (/refitCurrent\s*\(/.test(setListOpenBody[0])) {
     fail("setListOpen 内不得再调用 refitCurrent");
+  }
+  if (!/restoreCameraTimer/.test(map) || !/SHEET_CLOSE_MS/.test(map)) {
+    fail("关地点归位相机应可延后到 sheet 缩回之后");
   }
   pass("无 Key / 加载失败走中央可重试失败态；有加载态、懒加载、缩放与面板开合");
 
@@ -611,6 +620,17 @@ function main() {
   if (!/border:\s*2px\s+solid\s+#fff/.test(scss)) {
     fail("照片钉应为白框");
   }
+  if (/fp-pin--photo::after[\s\S]{0,280}clip-path:\s*polygon/.test(scss)) {
+    fail("选中照片钉指示角不应再用尖角 clip-path polygon");
+  }
+  if (!/fp-pin--photo::after[\s\S]{0,320}rotate\(45deg\)/.test(scss) ||
+      !/border-bottom-right-radius:\s*2px/.test(scss)) {
+    fail("选中照片钉指示角应对齐 hyoban：旋转方块 + 一角圆角");
+  }
+  if (/\.fp-row\s*\{[\s\S]{0,120}border-bottom:\s*1px\s+solid\s*\$rule/.test(scss) ||
+      /\.fp-rows\s*\{[\s\S]{0,120}border-top:\s*1px\s+solid\s*\$rule/.test(scss)) {
+    fail("多条记录行之间不应再画通栏分割线");
+  }
   if (!/data-icon="camera"/.test(map) && !/lucideCameraSvg/.test(map)) {
     fail("无照钉应内联 Lucide camera");
   }
@@ -696,6 +716,32 @@ function main() {
   }
   pass("点记录定位走腾讯真实 easeTo，舒适框与 reduced-motion 已接上");
 
+  if (!/function requestUserLocation\(/.test(map)) fail("定位我的位置应走 requestUserLocation");
+  if (!/TEXT\.locating/.test(map) || !/hideMapStatus\(/.test(map)) {
+    fail("定位过程应显示独立状态，不得占用空地图提示");
+  }
+  if (/timeout:\s*8000/.test(map)) fail("定位不得在权限框还开着时用 8 秒短超时");
+  if (!/status\.state === "denied"/.test(map) || !/queryState === "granted"/.test(map)) {
+    fail("已授权才对取点设 timeout；询问中不要短超时");
+  }
+  if (!/function flyToUserLocation\(/.test(map) || !/easeCameraTo\(local\.lat, local\.lng, zoom, pad\.leftBias/.test(map)) {
+    fail("定位成功应走 easeCameraTo，并把点抬出底栏");
+  }
+  if (!/enableHighAccuracy:\s*true/.test(map) || /enableHighAccuracy:\s*false/.test(map)) {
+    fail("定位我的位置应走精确定位 enableHighAccuracy: true");
+  }
+  if (!/function showUserLocation\(/.test(map) || !/fp-map-user-dot/.test(map) || !/fp-map-user-dot/.test(scss)) {
+    fail("定位成功应留下「我的位置」蓝点");
+  }
+  if (!/showUserLocation\(lat, lng\)/.test(map) || !/state\.userLocation/.test(map)) {
+    fail("应把用户位置存成 WGS84，切底图后重钉");
+  }
+  if (!/fp-user-pulse/.test(scss) || !/prefers-reduced-motion: reduce[\s\S]{0,80}\.fp-map-user-dot::after/.test(scss)) {
+    fail("我的位置圆点应有脉冲，并在减弱动效时关掉");
+  }
+  pass("定位我的位置：精确定位、独立状态、权限等待不短超时、成功走舒适框并留下圆点");
+
+
 // 15. 窄屏 sheet / 年份灰点 / Esc·下扫 / 归位 / 工具条不拉高
   if (!/fp-pin--dim/.test(scss) || !/@dim/.test(map)) {
     fail("筛年应保留其它年份灰点 fp-pin--dim");
@@ -709,6 +755,12 @@ function main() {
   if (!/Escape/.test(fp) || !/touchend/.test(fp)) {
     fail("应支持 Esc 关闭与窄屏下扫关 sheet");
   }
+  if (!/data-fp-sheet-dragging/.test(fp) || !/translate3d\(0, " \+ dy/.test(fp)) {
+    fail("窄屏下拉关记录时应让 sheet 跟随手指下移，不能只在松手后瞬间关掉");
+  }
+  if (!/data-fp-sheet-dragging/.test(scss) || !/transition:\s*none\s*!important/.test(scss)) {
+    fail("跟手拖拽时应关掉 sheet 原有 transform 过渡");
+  }
   if (!/\.fp-pin--dim/.test(scss) || !/--fp-sheet-max/.test(scss)) {
     fail("样式应含灰点钉与 sheet 高度变量");
   }
@@ -717,6 +769,13 @@ function main() {
   }
   if (!/fp-map-zoom[\s\S]{0,120}display:\s*none\s*!important/.test(scss)) {
     fail("窄屏应隐藏底部缩放控件");
+  }
+  if (!/@media \(hover:\s*hover\) and \(pointer:\s*fine\)[\s\S]{0,180}\.fp-map-tool[\s\S]{0,80}&:hover/.test(scss)
+      && !/fp-map-tool[\s\S]{0,400}@media \(hover:\s*hover\) and \(pointer:\s*fine\)[\s\S]{0,80}&:hover/.test(scss)) {
+    fail("工具钮悬停应限制在精确指针，避免触摸点击态粘住");
+  }
+  if (!/pointerup/.test(map) || !/pointerType === "mouse"/.test(map)) {
+    fail("触摸松手后应移走工具钮焦点，避免点击态粘住");
   }
   
   if (!/data-fp-settings-open/.test(map) || !/data-fp-settings-open/.test(scss)) {
@@ -730,6 +789,347 @@ function main() {
   }
 
   pass("窄屏 sheet、年份灰点、Esc/下扫与归位约定已落地");
+
+
+  // 切年：已加载过的照片要复用，加载不得卡住地图动画。
+  if (!/FootprintsImgPool/.test(fp) || !/function adoptCachedShots\(/.test(fp)) {
+    fail("列表切年应收回并复用已解码的缩略图，不要 innerHTML 后直接丢弃再下");
+  }
+  if (!/function pinImageEl\(/.test(map) || !/pool.harvest && entry.el/.test(map)) {
+    fail("卸钉时应把钉图收回图片池，创建钉时走 pinImageEl 复用");
+  }
+  if (!/decoding = "async"/.test(map) || !/decoding = "async"/.test(fp)) {
+    fail("钉图与缩略图应 decoding=async，避免解码抢主线程");
+  }
+  if (!/state.cameraFitting/.test(map) || !/function beginCameraFit\(/.test(map)) {
+    fail("fitBounds 动画期间应忽略 zoomend 重钉");
+  }
+  if (!/function resetCameraFitLock\(/.test(map)) {
+    fail("相机忙锁应可在连点切年时重置");
+  }
+  if (!/beginCameraFit\(duration(?:,| \|\|)/.test(map)) {
+    fail("相机忙锁应按动画 duration 计时，不要写死 800ms");
+  }
+  if (!/once\("moveend"/.test(map)) {
+    fail("忙锁结束应绑 Mapbox moveend，不能只信 setTimeout");
+  }
+  {
+    const lockBody = (map.match(/function beginCameraFit\(duration(?:,\s*opts)?\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const tmPart = lockBody.slice(lockBody.indexOf('provider === "tencent"'));
+    if (!/tm\.on\("moveend", onTmEnd\)/.test(tmPart)) {
+      fail("腾讯忙锁结束应听 moveend（与动画结束同时），不要用中途/停稳后都会触发的 idle");
+    }
+    if (/idle/.test(tmPart.replace(/\/\/[^\n]*/g, ""))) {
+      fail("腾讯忙锁不应再绑 idle");
+    }
+    if (!/ms \+ 120/.test(lockBody)) fail("忙锁应保留 duration+120ms 超时兜底");
+  }
+  {
+    const drawBody = (map.match(/function draw\(data, opts\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    if (!drawBody) fail("找不到 draw");
+    if (/clearOverlays\(\)|clearMarkers\(\)/.test(drawBody)) {
+      fail("draw 不应整批清钉，应交给增量 paintMarkers");
+    }
+  }
+  {
+    const resetBody = (map.match(/if \(resetBtn\) \{[\s\S]*?refitCurrent\(\);[\s\S]*?\}\);[\s\S]*?\}/) || [""])[0];
+    if (!/resetViewWillRefit\(\)/.test(resetBody) || !/if \(viewWillChange\) return;/.test(resetBody)) {
+      fail("归位按钮应在年份/地点会变（切年 fit 或 restoreSavedCamera）时跳过 40ms refitCurrent");
+    }
+    if (resetBody.indexOf("resetViewWillRefit") > resetBody.indexOf('dispatchEvent(new CustomEvent("footprints:reset-view")')) {
+      fail("应在派发 reset-view 之前判断年份/地点是否会变");
+    }
+  }
+  if (!/essential:\s*true/.test(map) || !/fitBounds\([\s\S]{0,180}duration:\s*duration/.test(map)) {
+    fail("年/总览 fitBounds 应传入 duration，Mapbox 加 essential: true");
+  }
+  if (!/function whenSheetSettled\(/.test(map) || !/applyData\(\{ fit: false \}\)/.test(map)) {
+    fail("切年应先 applyData({fit:false})，等 sheet 落稳再 fitToPoints");
+  }
+  if (!/whenSheetSettled\(\)\.then\(/.test(map) || !/function scheduleLocate\(/.test(map)) {
+    fail("定位飞入窄屏应等 sheet 落稳再 easeCameraTo");
+  }
+  if (!/sheetSettling/.test(map) || !/!sheetSettling/.test(map) || !/syncSheetOpenState/.test(map)) {
+    fail("whenSheetSettled 应识别 sheet 已开（无打开动画）并立刻 resolve，不要固定空等");
+  }
+  if (/function markCameraAnimating\(/.test(map) || /cameraAnimTimer/.test(map)) {
+    fail("markCameraAnimating / cameraAnimTimer 已无调用点，应删除");
+  }
+  if (!/function cancelPendingUserLocate\(/.test(map) || !/createGenerationGate/.test(map)) {
+    fail("应有 cancelPendingUserLocate + createGenerationGate，作废进行中的定位");
+  }
+  if (!/cancelPendingUserLocate\(\)/.test(map) || !/resetCameraFitLock\(\)/.test(map)) {
+    fail("归位点击应作废定位并 resetCameraFitLock");
+  }
+  // 归位按钮路径：先 cancel/reset 再 fit
+  {
+    const resetChunk = map.match(/if \(resetBtn\) \{[\s\S]*?refitCurrent\(\);[\s\S]*?\}\);[\s\S]*?\}/);
+    if (!resetChunk) fail("找不到 resetBtn 点击处理");
+    else {
+      const body = resetChunk[0];
+      if (!/cancelPendingUserLocate\(\)/.test(body)) fail("归位应调用 cancelPendingUserLocate");
+      if (!/resetCameraFitLock\(\)/.test(body)) fail("归位应 resetCameraFitLock 再 fit 总览");
+      if (body.indexOf("cancelPendingUserLocate") > body.indexOf("refitCurrent")) {
+        fail("cancelPendingUserLocate 应在 refitCurrent 之前");
+      }
+    }
+  }
+  if (!/if \(yearChanged\) \{[\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("切年应作废进行中的定位");
+  }
+  if (!/function destroyMap\(\) \{[\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("销毁地图应作废进行中的定位");
+  }
+  if (!/function locatePlace\([\s\S]*?cancelPendingUserLocate\(\)/.test(map)) {
+    fail("选地点飞入前应作废进行中的定位");
+  }
+  if (!/userLocateGate\.isCurrent\(token\)/.test(map) || !/flyToUserLocation/.test(map)) {
+    fail("定位成功回调应校验 token，再决定是否 flyToUserLocation");
+  }
+  // 无 GUI：模拟「定位 pending → 归位 → 迟到成功」不得再 fly
+  {
+    const api = require(MAP_JS);
+    if (!api || typeof api.createGenerationGate !== "function") {
+      fail("模块应导出 createGenerationGate 供定位作废断言");
+    } else {
+      const gate = api.createGenerationGate();
+      const token = gate.begin();
+      let flew = false;
+      function lateSuccess() {
+        if (!gate.isCurrent(token)) return;
+        flew = true;
+      }
+      gate.cancel(); // 归位作废
+      lateSuccess();
+      if (flew) fail("定位 pending 时归位后，迟到成功不得再 fly");
+      if (gate.isCurrent(token)) fail("归位后旧定位 token 应失效");
+      const token2 = gate.begin();
+      lateSuccess(); // 仍用旧 token
+      if (flew) fail("新定位开始后旧回调仍不得 fly");
+      if (!gate.isCurrent(token2)) fail("新定位 token 应有效");
+      // 用新 token 成功应允许
+      (function (t) {
+        if (!gate.isCurrent(t)) return;
+        flew = true;
+      })(token2);
+      if (!flew) fail("当前有效 token 的成功回调应能 fly");
+      pass("定位 pending → 归位 → 迟到成功不会 fly");
+    }
+  }
+
+  if (!/if \(state.cameraFitting\) return/.test(map) || !/function paintMarkers\(/.test(map)) {
+    fail("fit 期间 paintMarkers/replanPins 应直接返回");
+  }
+  if (!/function planItemKey\(/.test(map) || !/function updateMarkerEntry\(/.test(map)) {
+    fail("paintMarkers 应按 plan signature 做增量，不要签名一变就 clearMarkers 全拆");
+  }
+  if (/map\.on\("render",\s*pinAnchorZ\)/.test(map)) {
+    fail("Mapbox 选中锚点 z-index 不应每帧 render 写");
+  }
+  if (/fitBounds\([\s\S]{0,80}replanPins\(\)/.test(map)) {
+    fail("fitBounds 刚启动时不应同步 replanPins，以免动画中拆钉重下图片");
+  }
+  if (!/state.mapIdleOnce/.test(map)) {
+    fail("地图已就绪后切年不应再等 tilesloaded 才飞镜头");
+  }
+  pass("切年复用已加载图片，并把加载从地图动画里拆开");
+
+  if (!/fp-map-settings-body/.test(partial)) {
+    fail("设置面板应把选项放进可滚动的 body，与标题栏分开");
+  }
+  if (!/\.fp-map-settings-body[\s\S]{0,240}overflow:\s*auto/.test(scss)) {
+    fail("设置选项区域应内部滚动，标题栏不要跟着滑走");
+  }
+  if (!/flex:\s*0 0 auto/.test(scss) || !/fp-map-settings-head[\s\S]{0,120}flex:\s*0 0 auto/.test(scss)) {
+    fail("设置标题栏应 flex: 0 0 auto，避免被内容挤走");
+  }
+  if (/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,80}display:\s*block/.test(scss)) {
+    fail("窄屏设置面板打开时不能改回 display:block，否则选项无法滚动");
+  }
+  if (!/fp-map-settings:not\(\[hidden\]\)[\s\S]{0,120}display:\s*flex/.test(scss)) {
+    fail("窄屏设置面板打开时应保持 display:flex，才能滚选项、钉标题");
+  }
+  if (!/data-fp-settings-open\] > \.fp-years[\s\S]{0,80}opacity:\s*0/.test(scss)) {
+    fail("设置打开时应藏年份条，避免盖住设置标题");
+  }
+  if (!/z-index:\s*12/.test(scss)) {
+    fail("窄屏设置面板 z-index 应高于年份条");
+  }
+  if (!/fp-sheet-dragging\]\) > \.fp-years[\s\S]{0,80}transition:\s*none/.test(scss)) {
+    fail("下拉跟手时应关掉年份条 bottom 过渡");
+  }
+  pass("移动端设置标题栏固定，记录 sheet 下拉跟手关闭");
+
+  // 城市数：总览/按年副标题
+  if (!/panel_visits_cities/.test(fp) || !/function countCities\(/.test(fp)) {
+    fail("面板副标题应支持城市数（countCities + panel_visits_cities）");
+  }
+  if (!/panelVisitsSub\(/.test(fp)) {
+    fail("总览/按年副标题应走 panelVisitsSub");
+  }
+  const allJson = path.join(ROOT, "static", "data", "footprints", "all.json");
+  if (fs.existsSync(allJson)) {
+    const data = JSON.parse(fs.readFileSync(allJson, "utf8"));
+    const visits = data.visits || [];
+    function yearOf(v) {
+      const start = v && v.when && v.when.start ? String(v.when.start) : "";
+      return start ? parseInt(start.slice(0, 4), 10) : 0;
+    }
+    function citiesOf(list) {
+      const seen = new Set();
+      list.forEach((v) => {
+        const r = v && v.region ? String(v.region).trim() : "";
+        if (r) seen.add(r);
+      });
+      return seen.size;
+    }
+    function photoCount(list) {
+      return list.filter((v) => v && v.photos && v.photos.length).length;
+    }
+    const allCities = citiesOf(visits);
+    const allPhotos = photoCount(visits);
+    if (allPhotos !== 21 || allCities !== 11) {
+      fail("现行数据应为 21 次有图到访 · 11 座城市，实际 " + allPhotos + " · " + allCities);
+    }
+    const y2024 = visits.filter((v) => yearOf(v) === 2024);
+    const y2025 = visits.filter((v) => yearOf(v) === 2025);
+    if (photoCount(y2024) !== 18 || citiesOf(y2024) !== 9) {
+      fail("2024 年应为 18 次有图 · 9 座城市");
+    }
+    if (photoCount(y2025) !== 3 || citiesOf(y2025) !== 3) {
+      fail("2025 年应为 3 次有图 · 3 座城市（含铜仁）");
+    }
+    const tongren = visits.filter((v) => (v.region || "") === "铜仁市");
+    if (!tongren.length || (tongren[0].photos || []).length) {
+      fail("铜仁应为无图到访且计入城市数");
+    }
+  }
+  const lazy = fs.readFileSync(path.join(ROOT, "layouts", "_partials", "footprints-lazy.html"), "utf8");
+  const pageTpl = fs.readFileSync(path.join(ROOT, "layouts", "page", "footprints.html"), "utf8");
+  const i18n = fs.readFileSync(path.join(ROOT, "i18n", "zh-cn.yaml"), "utf8");
+  if (!/panel_visits_cities/.test(lazy) || !/panel_visits_cities/.test(i18n)) {
+    fail("i18n 与 footprints-lazy 应注入 panel_visits_cities");
+  }
+  if (!/panel_visits_cities/.test(pageTpl) || !/cityCount/.test(pageTpl)) {
+    fail("SSR footprints.html 应同步城市数副标题");
+  }
+  pass("总览/按年副标题含城市数，SSR 与 JS 计数约定一致");
+
+
+  // A/B/C：钉面缩略、忙锁藏钉、overlay 尺寸缓存
+  {
+    const api = require(MAP_JS);
+    if (!api || typeof api.pinCoverThumbUrl !== "function") {
+      fail("应导出 pinCoverThumbUrl 供钉面缩略断言");
+    } else {
+      const src = "https://webpimg.viazure.cc/IMG_20240325_194842.jpg";
+      const got = api.pinCoverThumbUrl(src);
+      if (got !== src + "?width=128") fail("webpimg 钉面应加 ?width=128，实际 " + got);
+      const webp = "https://webpimg.viazure.cc/a.webp";
+      if (api.pinCoverThumbUrl(webp) !== webp + "?width=128") fail("webp 钉面也应加 ?width=128");
+      if (api.pinCoverThumbUrl(src + "?width=64") !== src + "?width=64") {
+        fail("已有 width 的地址不应再叠一层");
+      }
+      if (api.pinCoverThumbUrl("/images/footprints/sample-green.jpg") !== "/images/footprints/sample-green.jpg") {
+        fail("站内相对图不应改写");
+      }
+      if (api.pinCoverThumbUrl("https://example.com/a.jpg") !== "https://example.com/a.jpg") {
+        fail("非 webpimg 域名不应改写");
+      }
+      if (api.pinCoverThumbUrl("http://webpimg.viazure.cc/a.jpg") !== "http://webpimg.viazure.cc/a.jpg") {
+        fail("非 https 不应改写");
+      }
+      pass("钉面封面只给 https://webpimg.viazure.cc 加 ?width=128");
+    }
+  }
+  if (!/function pinImageEl\(url\) \{[\s\S]*?pinCoverThumbUrl\(url\)/.test(map)) {
+    fail("钉面 pinImageEl 应走 pinCoverThumbUrl");
+  }
+  if (!/data-fp-full-src/.test(map) || !/addEventListener\("error", img\._fpThumbFallback\)/.test(map)) {
+    fail("缩略失败应回退原图");
+  }
+  if (/fp-shot[\s\S]{0,80}pinCoverThumbUrl/.test(fp)) {
+    fail("列表缩略图不应改走钉面缩略，灯箱读的是列表 img src");
+  }
+  if (!/fp-map--camera-fit/.test(map) || !/function setCameraFitPinHidden\(/.test(map)) {
+    fail("相机忙锁应切换钉层隐藏类 fp-map--camera-fit");
+  }
+  {
+    const beginBody = (map.match(/function beginCameraFit\(duration(?:,\s*opts)?\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const endBody = (map.match(/function endCameraFit\(\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    if (!beginBody) fail("找不到 beginCameraFit");
+    if (!/opts\.hidePins|hidePins/.test(beginBody)) fail("beginCameraFit 应按 opts.hidePins 决定是否藏钉");
+    if (!/if \(hidePins\) \{[\s\S]*setCameraFitPinHidden\(true\)/.test(beginBody)) {
+      fail("beginCameraFit 仅 hidePins 时才藏钉，不要无条件藏");
+    }
+    if (!/clearCameraFitTimers\(\)/.test(beginBody)) {
+      fail("beginCameraFit 应 clearCameraFitTimers，不要 resetCameraFitLock（避免预约显钉被立刻取消）");
+    }
+    if (!/carryHidden/.test(beginBody) || !/cameraFitHidePins = carryHidden/.test(beginBody)) {
+      fail("hidePins 段后立刻 easeCameraTo 应承接 carryHidden，结束时才能显钉");
+    }
+    if (!/wasHidden/.test(endBody) || !/if \(wasHidden\) setCameraFitPinHidden\(false\)/.test(endBody)) {
+      fail("endCameraFit 仅本段藏过钉才恢复钉层，避免 restore 淡入");
+    }
+    if (!/replanPins\(\);[\s\S]*wasHidden/.test(endBody)) {
+      fail("endCameraFit 应在 replanPins 之后再恢复钉层，避免闪两下");
+    }
+    if (!/function clearCameraFitTimers\(/.test(map) || !/function resetCameraFitLock\(/.test(map)) {
+      fail("应同时有 clearCameraFitTimers 与 resetCameraFitLock");
+    }
+  }
+  {
+    const easeBody = (map.match(/function easeCameraTo\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!easeBody) fail("找不到 easeCameraTo");
+    if (/hidePins\s*:\s*true/.test(easeBody)) fail("easeCameraTo（含 restoreSavedCamera）不应藏钉");
+    if (!/beginCameraFit\(duration \|\| 0\)/.test(easeBody)) {
+      fail("easeCameraTo 仍应走 beginCameraFit 忙锁，只是默认不藏钉");
+    }
+    const fitBody = (map.match(/function fitToPoints\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!fitBody) fail("找不到 fitToPoints");
+    if (!/beginCameraFit\(duration, \{ hidePins: true \}\)/.test(fitBody)) {
+      fail("fitToPoints 仍应 hidePins: true");
+    }
+    const expandBody = (map.match(/function expandClusterView\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!expandBody) fail("找不到 expandClusterView");
+    if (!/beginCameraFit\(duration, \{ hidePins: true \}\)/.test(expandBody)) {
+      fail("摊开聚合 fit 仍应 hidePins: true");
+    }
+    if ((expandBody.match(/easeCameraTo\(/g) || []).length < 2) {
+      fail("摊开聚合腾讯/Mapbox 补缩放都应走 easeCameraTo，以便承接 hidePins");
+    }
+    if (/once\("moveend", ensureZoom\)/.test(expandBody)) {
+      fail("Mapbox 补缩放不要单独绑 moveend ensureZoom，应与腾讯一样 timeout + easeCameraTo");
+    }
+  }
+  if (!/\.fp-map\.fp-map--camera-fit \.fp-pin-wrap[\s\S]{0,120}opacity:\s*0/.test(scss)) {
+    fail("忙锁期间钉层应为 opacity 0");
+  }
+  if (!/transition:\s*opacity 100ms/.test(scss)) {
+    fail("钉层淡入应为约 100ms 的 opacity 过渡");
+  }
+  if (!/prefers-reduced-motion:\s*reduce[\s\S]{0,180}\.fp-map \.fp-pin-wrap[\s\S]{0,80}transition:\s*none/.test(scss)) {
+    fail("prefers-reduced-motion 时钉层不要淡入动画");
+  }
+  {
+    const upd = stripComments((map.match(/FpPinOverlay\.prototype\.updateDOM = function \(\) \{[\s\S]*?\n    \};/) || [""])[0]);
+    if (!upd) fail("找不到 FpPinOverlay.updateDOM");
+    const reads = upd.match(/offsetWidth|offsetHeight/g) || [];
+    if (!/_fpSizeDirty/.test(upd) || !/_fpSizeW/.test(upd)) {
+      fail("updateDOM 应缓存宽高，尺寸变化时再量");
+    }
+    if (reads.length < 2) fail("updateDOM 仍应在脏时读取 offsetWidth/offsetHeight");
+    // 缓存命中路径不应无条件每帧量：测量应包在 dirty 判断里
+    const dirtyAt = upd.indexOf("_fpSizeDirty");
+    const measureAt = upd.indexOf("offsetWidth");
+    if (dirtyAt < 0 || measureAt < 0 || dirtyAt > measureAt) {
+      fail("offsetWidth 应位于尺寸脏检查之后");
+    }
+  }
+  if (!/ResizeObserver/.test(map) || !/function markOverlaySizesDirty\(/.test(map)) {
+    fail("overlay 尺寸缓存应在元素尺寸变化或窗口 resize 时失效");
+  }
+  pass("忙锁藏钉、停稳淡入，腾讯 overlay 宽高已缓存");
 
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");

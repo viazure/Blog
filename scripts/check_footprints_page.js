@@ -300,6 +300,9 @@ function checkPage() {
     ) {
       fail("地图容器缺少归位/定位/设置工具");
     }
+    if (!/\bdata-fp-map-status\b/.test(map) || !/\bdata-text-locating\b/.test(map) || !/\bdata-text-my-location\b/.test(map)) {
+      fail("地图容器缺少定位状态提示");
+    }
   } else {
     fail("缺少 .fp-map 地图容器");
   }
@@ -310,7 +313,7 @@ function checkPage() {
     fail("缺少面板开关（打开/关闭）");
   }
   if (!hasClass(html, "fp-page")) fail("足迹页根节点应带 .fp-page（整幅布局）");
-  if (!/data-fp-nav-mode="compact"/.test(html)) {
+  if (!hasAttrValue(html, "data-fp-nav-mode", "compact")) {
     fail("足迹导航 SSR 默认应为 compact");
   }
   if (!/\bfp-nav-brand\b/.test(html)) {

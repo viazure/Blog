@@ -8,6 +8,51 @@
  * footprints-panel-head.html ↔ setPanelHead；对照见 docs/ssr-js-fields.md。
  */
 
+/**
+ * 已解码的缩略图 / 钉图按 URL 收回复用。切年会拆掉列表和地图钉，
+ * 若每次新建 <img> 再设 src，浏览器往往重新取图、解码，并卡住地图动画。
+ */
+(function (root) {
+  var pool = Object.create(null);
+  var MAX_PER_URL = 8;
+
+  function harvest(rootEl) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    var imgs = rootEl.querySelectorAll("img.fp-pin-img, img.fp-shot");
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i];
+      var url = img.getAttribute("src") || "";
+      if (!url) continue;
+      if (img.parentNode) img.parentNode.removeChild(img);
+      if (!pool[url]) pool[url] = [];
+      if (pool[url].length < MAX_PER_URL) pool[url].push(img);
+    }
+  }
+
+  function take(url) {
+    var list = url ? pool[url] : null;
+    if (!list || !list.length) return null;
+    return list.pop();
+  }
+
+  function acquire(url, className) {
+    var img = take(url);
+    if (!img) {
+      img = document.createElement("img");
+      if (url) img.src = url;
+    } else if (url && img.getAttribute("src") !== url) {
+      img.src = url;
+    }
+    img.className = className || "";
+    if (!img.alt) img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    return img;
+  }
+
+  root.FootprintsImgPool = { harvest: harvest, take: take, acquire: acquire };
+})(typeof window !== "undefined" ? window : this);
+
 function visitCoversYear(visit, year) {
   var when = visit && visit.when ? visit.when : null;
   if (!when || when.precision === "unknown") return false;
@@ -211,6 +256,29 @@ if (typeof module !== "undefined" && module.exports) {
     return false;
   }
 
+  var listChromeTimer = 0;
+  var SHEET_CLOSE_MS = 260; // 对齐窄屏 sheet transform 0.24s，略留余量
+
+  function isNarrowSheet() {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 768px)").matches);
+  }
+
+  function scheduleListChromeSettled(fn) {
+    if (listChromeTimer) {
+      window.clearTimeout(listChromeTimer);
+      listChromeTimer = 0;
+    }
+    var delay = reduceMotion() ? 0 : isNarrowSheet() ? SHEET_CLOSE_MS : 40;
+    if (delay <= 0) {
+      fn();
+      return;
+    }
+    listChromeTimer = window.setTimeout(function () {
+      listChromeTimer = 0;
+      fn();
+    }, delay);
+  }
+
   function setListOpen(on) {
     if (!stage) return;
     var wasOpen = stage.hasAttribute("data-fp-list-open");
@@ -245,11 +313,11 @@ if (typeof module !== "undefined" && module.exports) {
       toggle.hidden = open;
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
     }
-    // 等面板可见性落稳再 resize，减少与列表图片同帧抢重绘。
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(function () {
-        window.dispatchEvent(new Event("resize"));
-      });
+    // 窄屏地图是 inset:0 叠层，sheet 缩回不改容器尺寸；动画中打 resize 会和
+    // transform / 相机归位抢主线程，体感卡顿。窄屏跳过；桌面等面板落稳再 resize。
+    if (isNarrowSheet()) return;
+    scheduleListChromeSettled(function () {
+      window.dispatchEvent(new Event("resize"));
     });
   }
 
@@ -415,12 +483,34 @@ if (typeof module !== "undefined" && module.exports) {
     if (rowsHost.dataset.fpRowsSig === sig && rowsHost.querySelector("[data-fp-row]")) {
       return;
     }
+    var pool = typeof window !== "undefined" ? window.FootprintsImgPool : null;
+    if (pool && pool.harvest) pool.harvest(rowsHost);
     rowsHost.dataset.fpRowsSig = sig;
     rowsHost.innerHTML = visits
       .map(function (row) {
         return renderVisit(row, opts);
       })
       .join("");
+    adoptCachedShots(rowsHost);
+  }
+
+  /** 把刚写入的缩略图换成池里已解码的节点，避免切年时照片闪一下再下一次。 */
+  function adoptCachedShots(host) {
+    var pool = typeof window !== "undefined" ? window.FootprintsImgPool : null;
+    if (!pool || !pool.take || !host) return;
+    var shots = host.querySelectorAll("img.fp-shot");
+    for (var i = 0; i < shots.length; i++) {
+      var fresh = shots[i];
+      var url = fresh.getAttribute("src") || "";
+      var cached = url ? pool.take(url) : null;
+      if (!cached) continue;
+      var attrs = fresh.attributes;
+      for (var j = 0; j < attrs.length; j++) {
+        if (attrs[j].name === "src") continue;
+        cached.setAttribute(attrs[j].name, attrs[j].value);
+      }
+      if (fresh.parentNode) fresh.parentNode.replaceChild(cached, fresh);
+    }
   }
 
   function renderPanelExtra(visits, placeMeta, year) {
@@ -443,7 +533,31 @@ if (typeof module !== "undefined" && module.exports) {
     panelExtra.innerHTML = html;
   }
 
-  function panelCopy(year, placeId, visitCount) {
+
+  function countCities(visits) {
+    var seen = Object.create(null);
+    var n = 0;
+    (visits || []).forEach(function (v) {
+      var region = v && v.region ? String(v.region).trim() : "";
+      if (!region || seen[region]) return;
+      seen[region] = true;
+      n += 1;
+    });
+    return n;
+  }
+
+  function panelVisitsSub(visitCount, cityCount) {
+    var n = visitCount || 0;
+    var cities = cityCount || 0;
+    if (cities > 0) {
+      return text("panel_visits_cities", "{n} 次到访 · {cities} 座城市")
+        .replace("{n}", String(n))
+        .replace("{cities}", String(cities));
+    }
+    return text("panel_visits", "{n} 次到访").replace("{n}", String(n));
+  }
+
+  function panelCopy(year, placeId, visitCount, cityCount) {
     var place = placeId ? indexPlace(placeId) : null;
     if (year && place) {
       return {
@@ -459,13 +573,13 @@ if (typeof module !== "undefined" && module.exports) {
     if (year) {
       return {
         title: text("year_title", "{year} 年").replace("{year}", String(year)),
-        // 面板只列有图到访，计数与列表一致（不再用 year_lit 全量）。
-        sub: text("panel_visits", "{n} 次到访").replace("{n}", String(visitCount || 0)),
+        // 有图到访次数与列表一致；城市数按范围内全部到访的 region 去重（含无图）。
+        sub: panelVisitsSub(visitCount, cityCount),
       };
     }
     return {
       title: text("panel_all", "全部记录"),
-      sub: text("panel_visits", "{n} 次到访").replace("{n}", String(visitCount || 0)),
+      sub: panelVisitsSub(visitCount, cityCount),
     };
   }
 
@@ -499,19 +613,23 @@ if (typeof module !== "undefined" && module.exports) {
     if (activePlace) page.setAttribute("data-fp-place", activePlace);
     else page.removeAttribute("data-fp-place");
 
-    var visits = filterVisitsByYear((ALL && ALL.visits) || [], activeYear);
+    var scopeVisits = filterVisitsByYear((ALL && ALL.visits) || [], activeYear);
+    var cityCount = 0;
+    var visits;
     if (activePlace) {
-      visits = visits.filter(function (v) {
+      visits = scopeVisits.filter(function (v) {
         return v && v.place_id === activePlace;
       });
     } else {
+      // 城市数：范围内全部到访的 region 去重（含无图，避免漏铜仁等）。
+      cityCount = countCities(scopeVisits);
       // 总览/按年：只列有照片的到访，避免无图空标题。
-      visits = visits.filter(function (v) {
+      visits = scopeVisits.filter(function (v) {
         return v && v.photos && v.photos.length;
       });
     }
 
-    var copy = panelCopy(activeYear, activePlace, visits.length);
+    var copy = panelCopy(activeYear, activePlace, visits.length, cityCount);
     var titleHref = "";
     if (place) {
       var allLinks = [];
@@ -1025,6 +1143,12 @@ if (typeof module !== "undefined" && module.exports) {
     if (settingsPanel && !settingsPanel.hidden) {
       settingsPanel.hidden = true;
       if (settingsBtn) settingsBtn.setAttribute("aria-expanded", "false");
+      if (stage) {
+        stage.removeAttribute("data-fp-settings-open");
+        if (!stage.hasAttribute("data-fp-list-open")) {
+          stage.style.removeProperty("--fp-overlay-sheet-h");
+        }
+      }
       ev.preventDefault();
       return;
     }
@@ -1039,36 +1163,132 @@ if (typeof module !== "undefined" && module.exports) {
     }
   });
 
-  /* 窄屏 sheet：从面板头下扫关闭 */
+  /* 窄屏 sheet：从标题栏（短横杠）下拉，面板跟着走，松手再关闭或回弹。 */
   (function bindSheetSwipe() {
     if (!panel || !stage) return;
     var startY = 0;
+    var startX = 0;
+    var startH = 0;
+    var lastY = 0;
+    var lastT = 0;
+    var velocity = 0;
     var tracking = false;
+    var dragging = false;
+    var swallowClick = false;
+
+    function clearDragStyle() {
+      panel.style.transform = "";
+      panel.style.transition = "";
+      panel.style.opacity = "";
+      panel.removeAttribute("data-fp-sheet-dragging");
+    }
+
     function onStart(ev) {
       if (!stage.hasAttribute("data-fp-list-open")) return;
-      if (!window.matchMedia("(max-width: 768px)").matches) return;
+      if (!isNarrowSheet()) return;
       var head = panel.querySelector("[data-fp-panel-head], .fp-panel-head");
       if (!head || !ev.touches || !ev.touches[0]) return;
       if (!head.contains(ev.target)) return;
+      if (ev.target.closest && ev.target.closest("[data-fp-panel-close], .fp-panel-close")) return;
       tracking = true;
+      dragging = false;
+      velocity = 0;
       startY = ev.touches[0].clientY;
+      startX = ev.touches[0].clientX;
+      lastY = startY;
+      lastT = ev.timeStamp || Date.now();
+      startH = panel.offsetHeight || 0;
     }
+
     function onMove(ev) {
       if (!tracking || !ev.touches || !ev.touches[0]) return;
-      var dy = ev.touches[0].clientY - startY;
-      if (dy > 8) ev.preventDefault();
+      var y = ev.touches[0].clientY;
+      var x = ev.touches[0].clientX;
+      var dy = y - startY;
+      var dx = x - startX;
+      if (!dragging) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+          tracking = false;
+          return;
+        }
+        if (dy <= 8) return;
+        dragging = true;
+        swallowClick = true;
+        panel.setAttribute("data-fp-sheet-dragging", "");
+        panel.style.transition = "none";
+      }
+      if (dy < 0) dy = 0;
+      ev.preventDefault();
+      var now = ev.timeStamp || Date.now();
+      var dt = now - lastT;
+      if (dt > 0) velocity = (y - lastY) / dt;
+      lastY = y;
+      lastT = now;
+      panel.style.transform = "translate3d(0, " + dy + "px, 0)";
+      var fade = startH ? Math.min(0.4, dy / startH) : 0;
+      panel.style.opacity = String(1 - fade);
+      if (startH) {
+        stage.style.setProperty("--fp-overlay-sheet-h", Math.round(Math.max(0, startH - dy)) + "px");
+      }
     }
-    function onEnd(ev) {
+
+    function onEnd() {
       if (!tracking) return;
       tracking = false;
-      var touch = (ev.changedTouches && ev.changedTouches[0]) || null;
-      if (!touch) return;
-      var dy = touch.clientY - startY;
-      if (dy > 72) closePanel();
+      if (!dragging) return;
+      dragging = false;
+      var dy = lastY - startY;
+      if (dy < 0) dy = 0;
+      var threshold = startH ? Math.min(Math.max(80, startH * 0.28), 240) : 80;
+      var shouldClose = dy > threshold || velocity > 0.65;
+      if (reduceMotion()) {
+        clearDragStyle();
+        if (shouldClose) closePanel();
+        else if (startH) stage.style.setProperty("--fp-overlay-sheet-h", Math.round(startH) + "px");
+        return;
+      }
+      if (shouldClose) {
+        panel.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+        panel.style.transform = "translate3d(0, 112%, 0)";
+        panel.style.opacity = "0";
+        var closed = false;
+        function finishClose() {
+          if (closed) return;
+          closed = true;
+          panel.removeEventListener("transitionend", finishClose);
+          clearDragStyle();
+          closePanel();
+        }
+        panel.addEventListener("transitionend", finishClose);
+        window.setTimeout(finishClose, 280);
+        return;
+      }
+      panel.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+      panel.style.transform = "translate3d(0, 0, 0)";
+      panel.style.opacity = "1";
+      var snapped = false;
+      function finishSnap() {
+        if (snapped) return;
+        snapped = true;
+        panel.removeEventListener("transitionend", finishSnap);
+        clearDragStyle();
+        var h = panel.getBoundingClientRect().height;
+        if (h > 0) stage.style.setProperty("--fp-overlay-sheet-h", Math.round(h) + "px");
+      }
+      panel.addEventListener("transitionend", finishSnap);
+      window.setTimeout(finishSnap, 280);
     }
+
+    panel.addEventListener("click", function (ev) {
+      if (!swallowClick) return;
+      swallowClick = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }, true);
     panel.addEventListener("touchstart", onStart, { passive: true });
     panel.addEventListener("touchmove", onMove, { passive: false });
     panel.addEventListener("touchend", onEnd, { passive: true });
+    panel.addEventListener("touchcancel", onEnd, { passive: true });
   })();
 
   document.addEventListener("footprints:reset-view", function () {

@@ -59,22 +59,52 @@
 {{- if $activeYear -}}
   {{- $filtered := slice -}}
   {{- range $visits -}}
-    {{- if in (.years | default (slice)) $activeYear }}{{ $filtered = $filtered | append . }}{{ end -}}
+    {{- $hit := false -}}
+    {{- $vy := .years | default (slice) -}}
+    {{- if and (gt (len $vy) 0) (in $vy $activeYear) }}{{ $hit = true }}{{ end -}}
+    {{- if not $hit -}}
+      {{- $when := .when | default dict -}}
+      {{- $start := string ($when.start | default "") -}}
+      {{- if ge (len $start) 4 -}}
+        {{- $sy := int (substr $start 0 4) -}}
+        {{- $ey := $sy -}}
+        {{- with $when.end -}}
+          {{- $es := string . -}}
+          {{- if ge (len $es) 4 }}{{ $ey = int (substr $es 0 4) }}{{ end -}}
+        {{- end -}}
+        {{- if and (ge $activeYear $sy) (le $activeYear $ey) }}{{ $hit = true }}{{ end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- if $hit }}{{ $filtered = $filtered | append . }}{{ end -}}
   {{- end -}}
   {{- $rows = $filtered -}}
 {{- end -}}
+{{- $scopeRows := $rows -}}
 {{- if $activePlace -}}
   {{- $filtered := slice -}}
   {{- range $rows -}}
     {{- if eq .place_id $activePlace }}{{ $filtered = $filtered | append . }}{{ end -}}
   {{- end -}}
   {{- $rows = $filtered -}}
+  {{- $scopeRows = $rows -}}
 {{- else -}}
   {{- $withPhotos := slice -}}
   {{- range $rows -}}
     {{- if gt (len (.photos | default (slice))) 0 }}{{ $withPhotos = $withPhotos | append . }}{{ end -}}
   {{- end -}}
   {{- $rows = $withPhotos -}}
+{{- end -}}
+{{/* 城市数：当前范围全部到访的 region 去重（含无图）；地点态副标题不用城市数。 */}}
+{{- $cityCount := 0 -}}
+{{- if not $activePlace -}}
+  {{- $seenCities := dict -}}
+  {{- range $scopeRows -}}
+    {{- $region := strings.TrimSpace (.region | default "") -}}
+    {{- if and $region (not (index $seenCities $region)) -}}
+      {{- $seenCities = merge $seenCities (dict $region true) -}}
+      {{- $cityCount = add $cityCount 1 -}}
+    {{- end -}}
+  {{- end -}}
 {{- end -}}
 {{/* ---- 面板标题 / 副标题 ---- */}}
 {{- $placeName := "" -}}
@@ -89,7 +119,11 @@
 {{- $panelSub := "" -}}
 {{- if eq $state "year" -}}
   {{- $panelTitle = replace (T "footprints.year_title") "{year}" (printf "%d" $activeYear) -}}
-  {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+  {{- if gt $cityCount 0 -}}
+    {{- $panelSub = replace (replace (T "footprints.panel_visits_cities") "{n}" (printf "%d" (len $rows))) "{cities}" (printf "%d" $cityCount) -}}
+  {{- else -}}
+    {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+  {{- end -}}
 {{- else if eq $state "place" -}}
   {{- $panelTitle = $placeName -}}
   {{- $panelSub = $placeRegion -}}
@@ -99,7 +133,11 @@
 {{- else if eq $state "invalid" -}}
   {{- $panelTitle = T "footprints.panel_all" -}}
 {{- else -}}
-  {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+  {{- if gt $cityCount 0 -}}
+    {{- $panelSub = replace (replace (T "footprints.panel_visits_cities") "{n}" (printf "%d" (len $rows))) "{cities}" (printf "%d" $cityCount) -}}
+  {{- else -}}
+    {{- $panelSub = replace (T "footprints.panel_visits") "{n}" (printf "%d" (len $rows)) -}}
+  {{- end -}}
 {{- end -}}
 {{/* ---- 地点态附加：文章链用于标题跳转；extra 只留「其它年份也有到访」 ---- */}}
 {{- $extraArticles := slice -}}
