@@ -288,7 +288,6 @@ class RecentListenLinkTests(unittest.TestCase):
         self.assertIn(build_music.track_key("Artist", "Album"), albums)
 
 
-
 class ChartDisplayMergeTests(unittest.TestCase):
     """排行榜展示合并：同艺人+歌名/专辑，按 mbid 收紧合并。"""
 
@@ -383,9 +382,7 @@ class ChartDisplayMergeTests(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual(build_music.playcount_of(merged[0]), 2)
         self.assertEqual(build_music.chart_row_mbid(merged[0]), self.RG_A)
-        self.assertEqual(
-            merged[0]["url"], f"https://musicbrainz.org/release-group/{self.RG_A}"
-        )
+        self.assertEqual(merged[0]["url"], f"https://musicbrainz.org/release-group/{self.RG_A}")
 
         # Same artist+album name but two release-group ids: keep both.
         left = self._row(
@@ -404,9 +401,7 @@ class ChartDisplayMergeTests(unittest.TestCase):
         )
         split = build_music.merge_chart_rows([left, right])
         self.assertEqual(len(split), 2)
-        self.assertEqual(
-            {build_music.chart_row_mbid(row) for row in split}, {self.RG_A, self.RG_B}
-        )
+        self.assertEqual({build_music.chart_row_mbid(row) for row in split}, {self.RG_A, self.RG_B})
 
     def test_ambiguous_mbids_do_not_absorb_empty_row(self) -> None:
         """同键已有两个不同 mbid 时，无编号行不猜归属，单独成组。"""
@@ -417,7 +412,6 @@ class ChartDisplayMergeTests(unittest.TestCase):
         self.assertEqual(len(merged), 3)
         mbids = {build_music.chart_row_mbid(row) for row in merged}
         self.assertEqual(mbids, {self.REC_A, self.REC_B, ""})
-
 
 
 class ShelfAdapterTests(unittest.TestCase):
