@@ -37,3 +37,12 @@ python scripts/build_workouts.py
 会写出 `data/*.json`、`static/trails.json` 和 `static/data/` 分片，再执行 `hugo server`。源数据缺失或解析不到活动时，脚本以非零状态退出。
 
 足迹页相反：`data/footprints/*.json` 是手维护的公开清单，不走 life-data，改完跑 `python scripts/build_footprints.py`（细则见 [docs/footprints.md](docs/footprints.md)）。
+
+## 实况图（Live / Motion）约定
+
+全站图片（文章正文、足迹列表、足迹地图）共用自写灯箱（`assets/js/lightbox-init.js`），采用「静图封面 + 可选配对 H.264 MP4」拆分方案，不在浏览器解析 HEIC/Motion Photo 原件：
+
+- **文章正文**：在 `<img>` 上附加 `data-lightbox-video="https://...mp4"`（`hugo.toml` 已开 `unsafe = true`）；不带该属性则灯箱不显示实况按钮。
+- **足迹清单**：`data/footprints/photos.json` 条目支持可选 `video`（`https://*.viazure.cc/...mp4` 或本地样例 `/images/footprints/...mp4`），由 `scripts/build_footprints.py` 校验并透传至分片、SSR/JS `.fp-shot` 与地图 `SiteLightbox.open`。
+- **灯箱 API**：`window.SiteLightbox.open(items, index, opts)` 的每项支持可选 `video` 字段；播放时强制 `muted` 叠在静图上，播完/切图/关闭/足迹筛选变化即暂停并卸载 `<video>`。
+- **管线期望**：私有照片管线在仓库外负责从 Apple Live Photo / 安卓 Motion Photo 拆出「去定位后的封面静图（WebP/JPG）+ H.264 MP4（建议静音轨）」，不把 `.heic`/`.heif`/`.mov`/`.pvt` 或带 GPS 原片提交进公开仓库。

@@ -28,6 +28,13 @@ IMAGE_EXTS_LOCAL = {".jpg", ".jpeg", ".png", ".webp"}
 IMAGE_EXTS_REJECTED = {".heic", ".heif"}
 IMAGE_LOCAL_PREFIX = "/images/footprints/"
 
+# 公开实况短视频：同源/同 CDN（viazure.cc 及子域）或 /images/footprints/ 本地样例；
+# 只接受拆好的 MP4（建议 H.264、静音轨），拒绝 HEIC/HEIF/MOV/PVT 原件。
+VIDEO_HOSTS = {"webpimg.viazure.cc", "viazure.cc"}
+VIDEO_DOMAIN_SUFFIX = ".viazure.cc"
+VIDEO_EXTS = {".mp4"}
+VIDEO_EXTS_REJECTED = {".heic", ".heif", ".mov", ".pvt"}
+
 ID_PATTERNS = {
     "place": re.compile(r"^place_[a-z0-9_]+$"),
     "visit": re.compile(r"^visit_[a-z0-9_]+$"),
@@ -366,6 +373,39 @@ def _check_asset(value, ctx: str, errors: list[str]) -> None:
         errors.append(f"{ctx}：扩展名必须 ∈ {sorted(IMAGE_EXTS)}，实际 {suffix or '无'}")
 
 
+def _check_video(value, ctx: str, errors: list[str]) -> None:
+    """校验可选实况配对短视频：只放行白名单 https 或 /images/footprints/ 下的 .mp4。"""
+    url = _text(value, ctx, errors, required=False)
+    if not url:
+        return
+    if url.startswith("/"):
+        if url.startswith("//") or ".." in url:
+            errors.append(f"{ctx}：相对路径不得以 // 开头或含 ..，实际 {url!r}")
+            return
+        if not url.startswith(IMAGE_LOCAL_PREFIX):
+            errors.append(f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}")
+            return
+        suffix = Path(url.split("?")[0].split("#")[0]).suffix.lower()
+        if suffix in VIDEO_EXTS_REJECTED:
+            errors.append(f"{ctx}：不接受 {suffix}，请在私有管线拆出封面静图 + H.264 MP4")
+        elif suffix not in VIDEO_EXTS:
+            errors.append(f"{ctx}：视频扩展名必须 ∈ {sorted(VIDEO_EXTS)}，实际 {suffix or '无'}")
+        return
+    if not url.startswith("https://"):
+        errors.append(f"{ctx}：必须是 https 地址或 {IMAGE_LOCAL_PREFIX} 相对路径，实际 {url!r}")
+        return
+    rest = url[len("https://") :]
+    host, _, path = rest.partition("/")
+    host = host.split("@")[-1].split(":")[0].lower()
+    if host not in VIDEO_HOSTS and not host.endswith(VIDEO_DOMAIN_SUFFIX):
+        errors.append(f"{ctx}：域名 {host!r} 不在白名单（viazure.cc 及子域）")
+    suffix = Path(path.split("?")[0].split("#")[0]).suffix.lower()
+    if suffix in VIDEO_EXTS_REJECTED:
+        errors.append(f"{ctx}：不接受 {suffix}，请在私有管线拆出封面静图 + H.264 MP4")
+    elif suffix not in VIDEO_EXTS:
+        errors.append(f"{ctx}：视频扩展名必须 ∈ {sorted(VIDEO_EXTS)}，实际 {suffix or '无'}")
+
+
 def _scan_leaks(node, path: tuple[str, ...], errors: list[str], where: str) -> None:
     """拦 EXIF/GPS 原结构、私有路径；public_location 的 lat/lng 放行。"""
     if isinstance(node, dict):
@@ -514,6 +554,8 @@ def load_dataset(repo_root: Path) -> Dataset:
             continue
         photo_id = _claim_id(item.get("id"), "photo", f"{ctx}.id")
         _check_asset(item.get("asset"), f"{ctx}.asset", errors)
+        if item.get("video") is not None:
+            _check_video(item.get("video"), f"{ctx}.video", errors)
         if item.get("caption") is not None:
             _text(item.get("caption"), f"{ctx}.caption", errors, required=False)
         # 照片可选公开坐标：地图放大后按 GPS 散开；与地点同形，CRS 必须显式。
@@ -726,6 +768,9 @@ def _visit_entry(ds: Dataset, visit_id: str) -> dict:
 
 def _photo_entry(photo: dict) -> dict:
     entry = {"id": photo["id"], "asset": photo["asset"]}
+    video = photo.get("video")
+    if isinstance(video, str) and video.strip():
+        entry["video"] = video.strip()
     if photo.get("caption"):
         entry["caption"] = photo["caption"]
     if photo.get("visit_id"):

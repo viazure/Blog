@@ -2202,7 +2202,9 @@ if (typeof module !== "undefined" && module.exports) {
         return p && p.asset;
       })
       .map(function (p) {
-        return { src: p.asset, title: p.caption || placeName };
+        var item = { src: p.asset, title: p.caption || placeName };
+        if (p.video) item.video = p.video;
+        return item;
       });
   }
 

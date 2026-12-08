@@ -68,6 +68,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 |------|------|------|
 | `id` | 是 | `photo_*` |
 | `asset` | 是 | 公开地址，见 §3 |
+| `video` | 否 | 可选实况配对短视频（H.264 MP4），见 §3；无则按普通静图处理 |
 | `caption` | 否 | 说明文字 |
 | `visit_id` / `place_id` | 至少一个 | 两者都给时，所属地点必须一致 |
 | `public_location` | 否 | 与地点同形；有则地图优先按照片 GPS 出钉（近距合并），无则回退地点钉 |
@@ -108,6 +109,11 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 - **站点内示例/本地图**：允许根相对路径，必须以 `/images/footprints/` 开头，不得是 `//`，
   不得含 `..`；扩展名仅 `.jpg` `.jpeg` `.png` `.webp`（不含 `.avif`）。随机外域仍拒绝。
 - **`heic` / `heif` 一律拒绝**，仓库里也不得出现 `*.HEIC` / `*.HEIF`；`.gif` 也不接受。
+- **可选实况短视频（`video`）**：采用「静图封面 + 配对短视频」拆分方案，不在浏览器端解析
+  Apple Live Photo 或安卓 Motion Photo 原件。远程必须 `https://`（白名单 `viazure.cc` 及子域，
+  如 `webpimg.viazure.cc`），本地样例允许 `/images/footprints/` 根相对路径（禁 `//` 与 `..`）；
+  扩展名仅接受 `.mp4`（建议 H.264、静音轨；灯箱播放时亦会强制 `muted`），拒绝 `.heic`/`.heif`/`.mov`/`.pvt`。
+  实况拆分（输出封面静图 + MP4）由私有照片管线在仓库外完成。
 - 构建**不下载、不解析**远端图，也不读 EXIF/XMP/IPTC。门禁只保证 URL 形态、域名/路径、扩展名、
   仓库无 HEIC；**不能**据此宣称 CI 已证明 WebP 已去定位。剥 EXIF 的证据在私有管线。
 
@@ -155,7 +161,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
 | `static/data/footprints/year-unknown.json` | 只有 `unknown` 到访的地点行与 `lit`；**总会生成** |
 
 - 行结构：`{id, name, region?, admin?, public_location, visits[], photos[], articles[], visited_at}`。
-  `visits[]` 是 `{id, when, label, span?, note?}`，`photos[]` 是 `{id, asset, caption?, visit_id?, place_id?}`，
+  `visits[]` 是 `{id, when, label, span?, note?}`，`photos[]` 是 `{id, asset, video?, caption?, visit_id?, place_id?}`，
   `articles[]` 是 `{article_ref, fragment, title?}`。
 - `label` 是**构建期格式化好**的到访日期（`2024 年 4 月`、`2025 年 7 月 1 日 09:30`），数字与中文之间留空格，保留真实精度、不补
   `-01`；`span` 只在跨日/跨月时出现。SSR 与前端共用这一份文字，不要在前端重写日期格式。

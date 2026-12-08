@@ -523,6 +523,67 @@ class FootprintsTest(unittest.TestCase):
         edit_json(self.repo, "photos.json", floating)
         self.assert_rejected("至少要有一个")
 
+    # ------------------------------------------------------------ 实况短视频
+
+    def test_photo_video_https_mp4_is_accepted_and_emitted(self):
+        video_url = "https://webpimg.viazure.cc/footprints/demo-live.mp4"
+
+        def add_video(obj):
+            obj["photos"][0]["video"] = video_url
+
+        edit_json(self.repo, "photos.json", add_video)
+        shards = build_shards(self.load())
+        visit_photos = shards["all"]["visits"][0]["photos"]
+        self.assertEqual(visit_photos[0].get("video"), video_url)
+        year_photos = shards["years"][2024]["places"][0]["photos"]
+        self.assertEqual(year_photos[0].get("video"), video_url)
+
+    def test_photo_without_video_omits_video_key_in_shards(self):
+        shards = build_shards(self.load())
+        visit_photos = shards["all"]["visits"][0]["photos"]
+        self.assertNotIn("video", visit_photos[0])
+
+    def test_photo_video_local_relative_mp4_is_accepted(self):
+        def local_video(obj):
+            obj["photos"][0]["video"] = "/images/footprints/demo.mp4"
+
+        edit_json(self.repo, "photos.json", local_video)
+        ds = self.load()
+        self.assertEqual(ds.photos[0]["video"], "/images/footprints/demo.mp4")
+
+    def test_photo_video_rejects_mov_and_pvt(self):
+        def mov(obj):
+            obj["photos"][0]["video"] = "https://webpimg.viazure.cc/footprints/raw.mov"
+
+        edit_json(self.repo, "photos.json", mov)
+        self.assert_rejected("不接受 .mov")
+
+        def pvt(obj):
+            obj["photos"][0]["video"] = "https://webpimg.viazure.cc/footprints/raw.pvt"
+
+        edit_json(self.repo, "photos.json", pvt)
+        self.assert_rejected("不接受 .pvt")
+
+    def test_photo_video_rejects_foreign_host_and_http(self):
+        def foreign(obj):
+            obj["photos"][0]["video"] = "https://example.com/a.mp4"
+
+        edit_json(self.repo, "photos.json", foreign)
+        self.assert_rejected("不在白名单")
+
+        def insecure(obj):
+            obj["photos"][0]["video"] = "http://webpimg.viazure.cc/a.mp4"
+
+        edit_json(self.repo, "photos.json", insecure)
+        self.assert_rejected("必须是 https")
+
+    def test_photo_video_rejects_local_private_path(self):
+        def local_abs(obj):
+            obj["photos"][0]["video"] = "D:\\Videos\\live.mp4"
+
+        edit_json(self.repo, "photos.json", local_abs)
+        self.assert_rejected("本地路径")
+
     # ------------------------------------------------------------ 分片
 
     def test_shards_put_unknown_year_in_its_own_file(self):

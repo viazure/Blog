@@ -28,6 +28,9 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(12 12) scale(0.66666667) translate(-12 -12)"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></g></svg>';
   var ICON_FIT =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(12 12) scale(0.66666667) translate(-12 -12)"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></g></svg>';
+  // 实况同心圆图标（外虚内实，呼应 Live Photo 语义）
+  var ICON_LIVE =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="2.4 3.25"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
 
   var activeClose = null;
   var returnFocusEl = null;
@@ -68,12 +71,28 @@
     return item.title || item.caption || "";
   }
 
+  function itemVideo(item) {
+    if (!item || typeof item === "string") return "";
+    var raw = "";
+    if (item.nodeType === 1) {
+      raw = item.getAttribute("data-lightbox-video") || "";
+    } else {
+      raw = item.video || "";
+    }
+    return typeof raw === "string" ? raw.trim() : "";
+  }
+
   function normalizeItems(images) {
     var out = [];
     for (var i = 0; i < images.length; i++) {
       var src = itemSrc(images[i]);
       if (!src) continue;
-      out.push({ src: src, title: itemTitle(images[i]), ref: images[i] });
+      out.push({
+        src: src,
+        title: itemTitle(images[i]),
+        video: itemVideo(images[i]),
+        ref: images[i],
+      });
     }
     return out;
   }
@@ -158,6 +177,7 @@
     ov.tabIndex = -1;
     ov.innerHTML =
       '<div class="lb-tools">' +
+        '<button type="button" class="lb-tool lb-live" hidden aria-label="播放实况" title="播放实况" aria-pressed="false">' + ICON_LIVE + '<span class="lb-live-label">播放实况</span></button>' +
         '<button type="button" class="lb-tool lb-fit" aria-label="按原图显示" title="按原图显示" aria-pressed="false">' + ICON_ORIGINAL + "</button>" +
         '<button type="button" class="lb-tool lb-rotate" aria-label="旋转" title="旋转">' + ICON_ROTATE + "</button>" +
         '<button type="button" class="lb-tool lb-close" aria-label="关闭" title="关闭">' + ICON_CLOSE + "</button>" +
@@ -174,12 +194,18 @@
     if (scrollbar > 0) root.style.paddingRight = scrollbar + "px";
 
     var front = null;
+    var liveVideo = null;
+    var liveToken = 0;
+    var liveSpinnerTimer = 0;
+    var liveSpinnerShown = false;
     var spinner = ov.querySelector(".lb-spinner");
     var titleEl = ov.querySelector(".lb-title");
     var counter = ov.querySelector(".lb-counter");
     var prevBtn = ov.querySelector(".lb-prev");
     var nextBtn = ov.querySelector(".lb-next");
     var closeBtn = ov.querySelector(".lb-close");
+    var liveBtn = ov.querySelector(".lb-live");
+    var liveLabel = ov.querySelector(".lb-live-label");
     var fitBtn = ov.querySelector(".lb-fit");
     var rotateBtn = ov.querySelector(".lb-rotate");
     var stage = ov.querySelector(".lb-stage");
@@ -239,6 +265,7 @@
         front.style.width = nw * scale + "px";
         front.style.height = nh * scale + "px";
       }
+      syncLiveGeometry();
       var original = fitMode === "original";
       var fitTip = original ? "适应屏幕" : "按原图显示";
       fitBtn.setAttribute("aria-label", fitTip);
@@ -246,6 +273,13 @@
       fitBtn.setAttribute("aria-pressed", original ? "true" : "false");
       fitBtn.innerHTML = original ? ICON_FIT : ICON_ORIGINAL;
       requestAnimationFrame(placeTitle);
+    }
+
+    function syncLiveGeometry() {
+      if (!liveVideo || !front) return;
+      liveVideo.style.setProperty("--lb-rot", rot + "deg");
+      liveVideo.style.width = front.style.width;
+      liveVideo.style.height = front.style.height;
     }
 
     function resetView() {
@@ -268,6 +302,120 @@
       spinner.hidden = true;
     }
 
+    function syncLiveButton() {
+      if (!liveBtn) return;
+      var item = shown >= 0 ? items[shown] : null;
+      var hasVideo = !!(item && item.video);
+      liveBtn.hidden = !hasVideo;
+      var active = hasVideo && !!liveVideo;
+      liveBtn.classList.toggle("is-playing", active);
+      liveBtn.setAttribute("aria-pressed", active ? "true" : "false");
+      var tip = active ? "停止实况" : "播放实况";
+      liveBtn.setAttribute("aria-label", tip);
+      liveBtn.setAttribute("title", tip);
+      if (liveLabel) liveLabel.textContent = tip;
+    }
+
+    // 切图、关闭、播完或足迹筛选变化时必须彻底暂停并卸掉 video，禁止后台继续播。
+    function stopLive() {
+      liveToken++;
+      clearTimeout(liveSpinnerTimer);
+      if (liveSpinnerShown) {
+        liveSpinnerShown = false;
+        hideSpinner();
+      }
+      if (liveVideo) {
+        liveVideo.onplaying = null;
+        liveVideo.onended = null;
+        liveVideo.onerror = null;
+        try {
+          liveVideo.pause();
+        } catch (e) {
+          /* ignore */
+        }
+        liveVideo.removeAttribute("src");
+        try {
+          liveVideo.load();
+        } catch (e) {
+          /* ignore */
+        }
+        if (liveVideo.parentNode) liveVideo.remove();
+        liveVideo = null;
+      }
+      ov.classList.remove("is-live-playing", "is-live-loading");
+      syncLiveButton();
+    }
+
+    function toggleLive() {
+      var item = shown >= 0 ? items[shown] : null;
+      if (!item || !item.video || closed || !front) return;
+      if (liveVideo) {
+        stopLive();
+        return;
+      }
+      var seq = ++liveToken;
+      var video = document.createElement("video");
+      video.className = "lb-video";
+      // 无论源 MP4 是否含音轨，实况一律强制静音、行内播放、播完即停。
+      video.muted = true;
+      video.defaultMuted = true;
+      video.volume = 0;
+      video.setAttribute("muted", "");
+      video.playsInline = true;
+      video.setAttribute("playsinline", "");
+      video.setAttribute("webkit-playsinline", "");
+      video.loop = false;
+      video.controls = false;
+      video.preload = "auto";
+      video.disablePictureInPicture = true;
+      video.setAttribute("aria-hidden", "true");
+      video.src = item.video;
+
+      liveVideo = video;
+      frame.appendChild(video);
+      syncLiveGeometry();
+      ov.classList.add("is-live-loading");
+      syncLiveButton();
+
+      liveSpinnerTimer = setTimeout(function () {
+        if (seq !== liveToken || closed) return;
+        liveSpinnerShown = true;
+        spinner.hidden = false;
+      }, 160);
+
+      video.onplaying = function () {
+        if (seq !== liveToken || closed) return;
+        clearTimeout(liveSpinnerTimer);
+        if (liveSpinnerShown) {
+          liveSpinnerShown = false;
+          hideSpinner();
+        }
+        ov.classList.remove("is-live-loading");
+        ov.classList.add("is-live-playing");
+        video.classList.add("is-ready");
+      };
+      video.onended = function () {
+        if (seq !== liveToken) return;
+        stopLive();
+      };
+      video.onerror = function () {
+        if (seq !== liveToken) return;
+        stopLive();
+      };
+
+      try {
+        var playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(function () {
+            if (seq !== liveToken) return;
+            stopLive();
+          });
+        }
+      } catch (e) {
+        if (seq === liveToken) stopLive();
+      }
+    }
+
     function preload(i) {
       var item = items[(i + items.length) % items.length];
       if (item) take(item.src);
@@ -286,6 +434,7 @@
     }
 
     function reveal(index, el) {
+      stopLive();
       var item = items[index];
       var title = item.title || "";
       el.onload = null;
@@ -309,6 +458,7 @@
       cur = index;
       pending = -1;
       resetView();
+      syncLiveButton();
       if (!el.naturalWidth) {
         el.addEventListener("load", function onReady() {
           el.removeEventListener("load", onReady);
@@ -330,6 +480,7 @@
         return;
       }
       if (index === pending) return;
+      stopLive();
       cur = index;
       pending = index;
       var item = items[index];
@@ -374,6 +525,7 @@
       if (closed) return;
       closed = true;
       if (activeClose === close) activeClose = null;
+      stopLive();
       clearTimeout(spinnerTimer);
       clearTimeout(idleTimer);
       window.removeEventListener("resize", applyView);
@@ -427,6 +579,12 @@
       e.stopPropagation();
       close();
     });
+    if (liveBtn) {
+      liveBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleLive();
+      });
+    }
     fitBtn.addEventListener("click", function (e) {
       e.stopPropagation();
       fitMode = fitMode === "original" ? "fit" : "original";
@@ -502,7 +660,7 @@
   }
 
   /**
-   * 公开入口：地图照片钉等用 {src, title} 列表打开同一盏灯箱。
+   * 公开入口：地图照片钉等用 {src, title, video?} 列表打开同一盏灯箱。
    * opts.returnFocus — 关闭后焦点回到的节点。
    */
   function openItems(list, index, opts) {
@@ -532,8 +690,18 @@
     open(images, index, { returnFocus: img });
   });
 
-  // 本轮没有年份切换；离开足迹页或筛选变化时关掉灯箱。
+  // 离开足迹页或年/地点筛选变化时关掉灯箱并停播实况。
+  // 只在 year/place 真变时关闭，避免同一次 applyView 里 select-visit 刚 openLightbox
+  // 又被紧随其后的 state-change 立刻关掉。
+  var lastFpFilterKey = null;
   document.addEventListener("footprints:place-filter", closeActive);
+  document.addEventListener("footprints:state-change", function (ev) {
+    var detail = (ev && ev.detail) || {};
+    var key = String(detail.year || 0) + "|" + String(detail.placeId || "");
+    if (lastFpFilterKey === key) return;
+    lastFpFilterKey = key;
+    closeActive();
+  });
   window.addEventListener("popstate", function () {
     if (!/^\/footprints(\/|$)/.test(location.pathname || "")) closeActive();
   });

@@ -67,7 +67,7 @@
 | `public_location` | 地点公开坐标或 `null`；无坐标不打点 |
 | `when` / `label` / `span?` / `date` / `years[]` | `date` = `span \|\| label` |
 | `note?` | 短说明 |
-| `photos[]` | 该条到访照片（可带可选 `public_location`，地图优先按 GPS 散钉） |
+| `photos[]` | 该条到访照片（可带可选 `video` 配对 MP4 与 `public_location`；SSR 与 `renderVisit` 须同步在 `.fp-shot` 输出 `data-lightbox-video`，地图 `lightboxItemsForVisit` 透传 `video`） |
 | `articles[]` | `{article_ref, fragment, title?}` |
 
 `all.json` 的 `places[]`：`cover_visit_id` / `latest_visit_id` / `photos` / `visits[]`。
