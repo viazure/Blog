@@ -383,17 +383,13 @@ def _check_video(value, ctx: str, errors: list[str]) -> None:
             errors.append(f"{ctx}：相对路径不得以 // 开头或含 ..，实际 {url!r}")
             return
         if not url.startswith(IMAGE_LOCAL_PREFIX):
-            errors.append(
-                f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}"
-            )
+            errors.append(f"{ctx}：相对路径必须以 {IMAGE_LOCAL_PREFIX} 开头，实际 {url!r}")
             return
         suffix = Path(url.split("?")[0].split("#")[0]).suffix.lower()
         if suffix in VIDEO_EXTS_REJECTED:
             errors.append(f"{ctx}：不接受 {suffix}，请在私有管线拆出封面静图 + H.264 MP4")
         elif suffix not in VIDEO_EXTS:
-            errors.append(
-                f"{ctx}：视频扩展名必须 ∈ {sorted(VIDEO_EXTS)}，实际 {suffix or '无'}"
-            )
+            errors.append(f"{ctx}：视频扩展名必须 ∈ {sorted(VIDEO_EXTS)}，实际 {suffix or '无'}")
         return
     if not url.startswith("https://"):
         errors.append(f"{ctx}：必须是 https 地址或 {IMAGE_LOCAL_PREFIX} 相对路径，实际 {url!r}")

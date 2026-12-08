@@ -543,13 +543,13 @@ class FootprintsTest(unittest.TestCase):
         visit_photos = shards["all"]["visits"][0]["photos"]
         self.assertNotIn("video", visit_photos[0])
 
-    def test_photo_video_local_sample_mp4_is_accepted(self):
+    def test_photo_video_local_relative_mp4_is_accepted(self):
         def local_video(obj):
-            obj["photos"][0]["video"] = "/images/footprints/sample-live.mp4"
+            obj["photos"][0]["video"] = "/images/footprints/demo.mp4"
 
         edit_json(self.repo, "photos.json", local_video)
         ds = self.load()
-        self.assertEqual(ds.photos[0]["video"], "/images/footprints/sample-live.mp4")
+        self.assertEqual(ds.photos[0]["video"], "/images/footprints/demo.mp4")
 
     def test_photo_video_rejects_mov_and_pvt(self):
         def mov(obj):
