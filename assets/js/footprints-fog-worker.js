@@ -29,6 +29,9 @@ self.onmessage = function (ev) {
       if (!ready) boot(msg.gcjUrl, msg.fogUrl);
       var regions =
         typeof msg.regionsText === "string" ? JSON.parse(msg.regionsText) : msg.regions;
+      if (FootprintsFog.normalizeFogRegions) {
+        regions = FootprintsFog.normalizeFogRegions(regions);
+      }
       var places = msg.places || [];
       var provider = msg.provider || "mapbox";
       var fog = FootprintsFog.buildFogOfWar(regions, places);

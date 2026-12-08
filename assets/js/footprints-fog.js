@@ -201,11 +201,205 @@
     });
   }
 
+  var WORLD_LAT = 85;
+  var FOG_MASK_PAD = 0.5;
+
+  function ringArea(ring) {
+    var area = 0;
+    for (var i = 0; i < ring.length - 1; i++) {
+      area += Number(ring[i][0]) * Number(ring[i + 1][1]);
+      area -= Number(ring[i + 1][0]) * Number(ring[i][1]);
+    }
+    return area / 2;
+  }
+
+  function closedRing(ring) {
+    if (!ring || ring.length < 3) return null;
+    var out = ring.map(function (pair) {
+      return [Number(pair[0]), Number(pair[1])];
+    });
+    var first = out[0];
+    var last = out[out.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) {
+      out.push([first[0], first[1]]);
+    }
+    return out;
+  }
+
+  function rectRing(west, south, east, north) {
+    return closedRing([
+      [west, south],
+      [east, south],
+      [east, north],
+      [west, north],
+    ]);
+  }
+
+  function maxAbsLngSpan(ring) {
+    var max = 0;
+    for (var i = 1; i < ring.length; i++) {
+      var span = Math.abs(Number(ring[i][0]) - Number(ring[i - 1][0]));
+      if (span > max) max = span;
+    }
+    return max;
+  }
+
+  /** 无洞矩形按经度切片，保证每条边 |Δlng| ≤ 180，避免渲染器「绕远路」。 */
+  function pushFrameStrips(west, south, east, north, out) {
+    if (!(east > west) || !(north > south)) return;
+    var x = west;
+    while (x < east) {
+      var next = Math.min(east, x + 180);
+      if (next - x > 180) next = x + 180;
+      if (next > x) out.push([rectRing(x, south, next, north)]);
+      x = next;
+    }
+  }
+
+  /**
+   * 世界外环（±180）挖中国洞时，Tessellation 会从外环角点拉一条到洞顶点的
+   * Steiner bridge；腾讯 WebGL 上这条桥会显示成斜向深色带。
+   * 拆成「无洞外框矩形 + 紧贴中国 bbox 的带洞面」，避免跨太平洋长桥。
+   */
+  function normalizeFogMaskGeometry(geometry) {
+    if (!geometry || (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon")) {
+      return geometry;
+    }
+    var parts =
+      geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates || [];
+    var frames = [];
+    var kept = [];
+    var changed = false;
+
+    parts.forEach(function (rings) {
+      if (!rings || !rings.length) return;
+      var outer = closedRing(rings[0]);
+      if (!outer) return;
+      var holes = [];
+      for (var i = 1; i < rings.length; i++) {
+        var hole = closedRing(rings[i]);
+        if (hole) holes.push(hole);
+      }
+      // 无洞但外环自身跨 >180° 的残片也切开；有洞且外环过宽则整段重铺。
+      if (!holes.length) {
+        if (maxAbsLngSpan(outer) <= 180) {
+          kept.push([outer]);
+        } else {
+          changed = true;
+          var wb = Infinity;
+          var sb = Infinity;
+          var eb = -Infinity;
+          var nb = -Infinity;
+          outer.forEach(function (pair) {
+            var x = Number(pair[0]);
+            var y = Number(pair[1]);
+            if (x < wb) wb = x;
+            if (y < sb) sb = y;
+            if (x > eb) eb = x;
+            if (y > nb) nb = y;
+          });
+          pushFrameStrips(wb, sb, eb, nb, frames);
+        }
+        return;
+      }
+      if (maxAbsLngSpan(outer) <= 180) {
+        kept.push([outer].concat(holes));
+        return;
+      }
+
+      changed = true;
+      var minX = Infinity;
+      var minY = Infinity;
+      var maxX = -Infinity;
+      var maxY = -Infinity;
+      holes.forEach(function (hole) {
+        hole.forEach(function (pair) {
+          var x = Number(pair[0]);
+          var y = Number(pair[1]);
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        });
+      });
+      if (!isFinite(minX) || !isFinite(maxX) || !isFinite(minY) || !isFinite(maxY)) {
+        kept.push([outer].concat(holes));
+        return;
+      }
+
+      var west = Math.max(-180, minX - FOG_MASK_PAD);
+      var east = Math.min(180, maxX + FOG_MASK_PAD);
+      var south = Math.max(-WORLD_LAT, minY - FOG_MASK_PAD);
+      var north = Math.min(WORLD_LAT, maxY + FOG_MASK_PAD);
+      if (east <= west || north <= south) {
+        kept.push([outer].concat(holes));
+        return;
+      }
+
+      pushFrameStrips(-180, -WORLD_LAT, west, WORLD_LAT, frames);
+      pushFrameStrips(east, -WORLD_LAT, 180, WORLD_LAT, frames);
+      pushFrameStrips(west, -WORLD_LAT, east, south, frames);
+      pushFrameStrips(west, north, east, WORLD_LAT, frames);
+
+      var centerOuter = rectRing(west, south, east, north);
+      var centerHoles = holes.map(function (hole) {
+        return ringArea(hole) > 0 ? hole.slice().reverse() : hole;
+      });
+      if (ringArea(centerOuter) < 0) centerOuter = centerOuter.slice().reverse();
+      kept.push([centerOuter].concat(centerHoles));
+    });
+
+    if (!changed) return geometry;
+    var coordinates = frames.concat(kept).filter(function (poly) {
+      return poly && poly[0] && poly[0].length >= 4;
+    });
+    if (!coordinates.length) return geometry;
+    return coordinates.length === 1
+      ? { type: "Polygon", coordinates: coordinates[0] }
+      : { type: "MultiPolygon", coordinates: coordinates };
+  }
+
+  /** 规范化 FeatureCollection 里所有 fogged 面（加载 / 生成共用）。 */
+  function normalizeFogRegions(regions) {
+    if (!regions || !Array.isArray(regions.features)) return regions;
+    return {
+      type: "FeatureCollection",
+      features: regions.features.map(function (feature) {
+        if (!(feature && feature.properties && feature.properties.fogged)) return feature;
+        return {
+          type: "Feature",
+          properties: feature.properties,
+          geometry: normalizeFogMaskGeometry(feature.geometry),
+        };
+      }),
+    };
+  }
+
+  /** 任一 ring 是否存在 |Δlng| > 180 的边（跨日界线长边）。 */
+  function hasAntimeridianSpan(geometry) {
+    var parts =
+      !geometry
+        ? []
+        : geometry.type === "Polygon"
+          ? [geometry.coordinates]
+          : geometry.type === "MultiPolygon"
+            ? geometry.coordinates || []
+            : [];
+    return parts.some(function (rings) {
+      return (rings || []).some(function (ring) {
+        return maxAbsLngSpan(ring || []) > 180;
+      });
+    });
+  }
+
   return {
     FOG: FOG,
     REACH: REACH,
     fogOpacity: fogOpacity,
     buildFogOfWar: buildFogOfWar,
     featuresWithOpacity: featuresWithOpacity,
+    normalizeFogMaskGeometry: normalizeFogMaskGeometry,
+    normalizeFogRegions: normalizeFogRegions,
+    hasAntimeridianSpan: hasAntimeridianSpan,
   };
 });

@@ -7,7 +7,8 @@
  *
  * 相对 hyoban 的体积取舍（本站不做扫光动画）：
  *   - 市界 simplify 8% keep-shapes（hyoban 30%）
- *   - 世界掩膜用「整幅世界 − 中国外轮廓」合并成 1 个 fogged 面，不用 10° 瓦片
+ *   - 世界掩膜语义「整幅 − 中国」合并成 1 个 fogged feature（不用 10° 瓦片）；
+ *     写出前 normalize，拆成无洞外框 + 紧 bbox 带洞，避免腾讯斜黑带
  *   - 不写 cx/cy；precision=0.001；紧凑 JSON
  *
  * 用法：node scripts/generate_city_boundaries.mjs
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const gcj = require("../assets/js/gcj02.js");
+const fogApi = require("../assets/js/footprints-fog.js");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const output = join(root, "static/footprints/cities.json");
@@ -51,7 +53,11 @@ function toWgsGeometry(geometry) {
     : { ...geometry, coordinates: geometry.coordinates.map(polygon) };
 }
 
-/** 单幅世界矩形（不做 hyoban 扫光瓦片）。 */
+/**
+ * 世界掩膜仍按「整幅 − 中国」语义，但外环不用单幅 ±180 矩形：
+ * 单幅挖洞会在 Tessellation 时从 (180,85) 拉桥到台湾等洞顶点，腾讯上呈斜黑带。
+ * 生成后由 normalizeFogMaskGeometry 拆成无洞外框 + 紧 bbox 带洞面。
+ */
 function getWorldFeature() {
   const ring = [
     [-180, -WORLD_LATITUDE],
@@ -142,7 +148,7 @@ try {
     ? erased.geometries
     : (erased.features || []).map((feature) => feature.geometry);
   const outside = outsideGeoms.map((geometry) => ({
-    geometry,
+    geometry: fogApi.normalizeFogMaskGeometry(geometry),
     properties: { fogged: true, id: "outside", name: "" },
     type: "Feature",
   }));
