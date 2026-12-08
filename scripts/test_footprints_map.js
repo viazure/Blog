@@ -810,8 +810,35 @@ function main() {
   if (!/beginCameraFit\(duration\)/.test(map)) {
     fail("相机忙锁应按动画 duration 计时，不要写死 800ms");
   }
-  if (!/once\("moveend"/.test(map) || !/off\("idle"/.test(map)) {
-    fail("忙锁结束应分别绑 Mapbox moveend 与腾讯 idle，不能只信 setTimeout");
+  if (!/once\("moveend"/.test(map)) {
+    fail("忙锁结束应绑 Mapbox moveend，不能只信 setTimeout");
+  }
+  {
+    const lockBody = (map.match(/function beginCameraFit\(duration\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const tmPart = lockBody.slice(lockBody.indexOf('provider === "tencent"'));
+    if (!/tm\.on\("moveend", onTmEnd\)/.test(tmPart)) {
+      fail("腾讯忙锁结束应听 moveend（与动画结束同时），不要用中途/停稳后都会触发的 idle");
+    }
+    if (/idle/.test(tmPart.replace(/\/\/[^\n]*/g, ""))) {
+      fail("腾讯忙锁不应再绑 idle");
+    }
+    if (!/ms \+ 120/.test(lockBody)) fail("忙锁应保留 duration+120ms 超时兜底");
+  }
+  {
+    const drawBody = (map.match(/function draw\(data, opts\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    if (!drawBody) fail("找不到 draw");
+    if (/clearOverlays\(\)|clearMarkers\(\)/.test(drawBody)) {
+      fail("draw 不应整批清钉，应交给增量 paintMarkers");
+    }
+  }
+  {
+    const resetBody = (map.match(/if \(resetBtn\) \{[\s\S]*?refitCurrent\(\);[\s\S]*?\}\);[\s\S]*?\}/) || [""])[0];
+    if (!/resetViewWillRefit\(\)/.test(resetBody) || !/if \(viewWillChange\) return;/.test(resetBody)) {
+      fail("归位按钮应在年份/地点会变（切年 fit 或 restoreSavedCamera）时跳过 40ms refitCurrent");
+    }
+    if (resetBody.indexOf("resetViewWillRefit") > resetBody.indexOf('dispatchEvent(new CustomEvent("footprints:reset-view")')) {
+      fail("应在派发 reset-view 之前判断年份/地点是否会变");
+    }
   }
   if (!/essential:\s*true/.test(map) || !/fitBounds\([\s\S]{0,180}duration:\s*duration/.test(map)) {
     fail("年/总览 fitBounds 应传入 duration，Mapbox 加 essential: true");

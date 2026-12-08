@@ -989,11 +989,6 @@ if (typeof module !== "undefined" && module.exports) {
     state.lastPlanSig = "";
   }
 
-  function clearOverlays() {
-    if (!state.map) return;
-    clearMarkers();
-    closeInfo();
-  }
 
   function indexData(data) {
     state.rows = Object.create(null);
@@ -1948,23 +1943,26 @@ if (typeof module !== "undefined" && module.exports) {
           }
         };
       } else if (state.provider === "tencent") {
+        // 腾讯 idle 在缩放动画中途、停稳之后都会触发：中途 idle 会提前解锁并重钉，
+        // 停稳后的 idle 又让聚合重算拖到镜头停住之后。改听 moveend（与动画结束、zoomend 同时），
+        // 与 Mapbox 一致；仍保留下面的 duration+120ms 超时兜底。
         var tm = state.map;
         function onTmEnd() {
           try {
-            if (tm && typeof tm.off === "function") tm.off("idle", onTmEnd);
+            if (tm && typeof tm.off === "function") tm.off("moveend", onTmEnd);
           } catch (e5) {
             /* ignore */
           }
           unlock();
         }
         try {
-          if (tm && typeof tm.on === "function") tm.on("idle", onTmEnd);
+          if (tm && typeof tm.on === "function") tm.on("moveend", onTmEnd);
         } catch (e6) {
           /* ignore */
         }
         cameraFitUnbind = function () {
           try {
-            if (tm && typeof tm.off === "function") tm.off("idle", onTmEnd);
+            if (tm && typeof tm.off === "function") tm.off("moveend", onTmEnd);
           } catch (e7) {
             /* ignore */
           }
@@ -3045,7 +3043,9 @@ if (typeof module !== "undefined" && module.exports) {
   function draw(data, opts) {
     opts = opts || {};
     if (!state.map) return Promise.resolve();
-    clearOverlays();
+    // 不整批清钉：交给 drawPoints → replanPins → paintMarkers 按 key 增量复用，
+    // 避免切年/归位时「先全清再整批新建」闪一下。
+    closeInfo();
     indexData(data);
     var points = collectPoints(data);
     var painted = drawPoints(points, { fit: opts.fit !== false });
@@ -3721,17 +3721,36 @@ if (typeof module !== "undefined" && module.exports) {
     }
   }
 
+  /**
+   * 归位点下去后，reset-view 会把年份/地点清回总览。
+   * 年份变了 → state-change 切年分支自己 fit；
+   * 地点清掉且存过点开前视野 → state-change 走 restoreSavedCamera。
+   * 这两种情况归位按钮不再额外 refitCurrent。
+   */
+  function resetViewWillRefit() {
+    var pageEl = document.querySelector(".fp-page");
+    var pageYear = pageEl ? parseInt(pageEl.getAttribute("data-fp-year") || "0", 10) || 0 : 0;
+    var pagePlace = pageEl ? pageEl.getAttribute("data-fp-place") || "" : "";
+    if ((state.filterYear || 0) !== 0 || pageYear !== 0) return true;
+    var hadPlace = !!(state.selectedPlaceId || pagePlace);
+    return hadPlace && !!state.savedCamera;
+  }
+
   if (resetBtn) {
     resetBtn.addEventListener("click", function () {
       // 作废进行中的定位，避免迟到的 finishOk 再飞走。
       cancelPendingUserLocate();
       resetCameraFitLock();
+      var viewWillChange = resetViewWillRefit();
       document.dispatchEvent(new CustomEvent("footprints:reset-view"));
       state.selectedPointId = "";
       state.selectedPlaceId = "";
       state.selectedVisitId = "";
       syncLinkedPins();
-      // 若已在总览，仍复位相机；筛年清掉后由 state-change 重画。
+      // 年份/地点变了：state-change 会自己 fit（切年）或 restoreSavedCamera（清地点），
+      // 这里不再补一次，避免连飞两次、与 restore 抢镜头。
+      // 只有年份和地点都没变（已在总览但被定位/手势挪走）才补一次归位。
+      if (viewWillChange) return;
       window.setTimeout(function () {
         refitCurrent();
       }, 40);
