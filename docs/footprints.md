@@ -290,7 +290,7 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
   - **相机**：选地点飞入；关面板/取消选中**不**复位；**只有切年**才 `fitToPoints`。
     切年时列表缩略图与地图钉收回已解码的 `<img>` 再挂回去，不要拆掉重下；所有相机动画
     （`fitBounds` / `easeCameraTo` / 拆聚合）共用忙锁，期间忽略 `zoomend` 重钉，结束事件
-    （Mapbox `moveend` / 腾讯 `idle`）或与动画同长的超时后再 `replanPins` 一次。图片用
+    （Mapbox / 腾讯均为 `moveend`）或与动画同长的超时后再 `replanPins` 一次。图片用
     `decoding="async"`，加载不得卡住镜头。地图已就绪后切年不必再等 `tilesloaded`；切年先
     重画点、等 sheet 落稳再 `fitBounds`，fit 期间不整表拆钉。
     窄屏记录 sheet 从标题栏（短横杠）下拉时，面板跟随手指下移并逐渐收起；超过阈值或

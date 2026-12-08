@@ -2002,7 +2002,8 @@ if (typeof module !== "undefined" && module.exports) {
     }, 0);
   }
 
-  function resetCameraFitLock() {
+  /** 只清忙锁计时/解绑，不动钉层显隐。beginCameraFit 链式接段时用这个，避免「预约显钉又立刻取消」丢状态。 */
+  function clearCameraFitTimers() {
     cameraFitGen += 1;
     if (cameraFitTimer) {
       window.clearTimeout(cameraFitTimer);
@@ -2018,6 +2019,10 @@ if (typeof module !== "undefined" && module.exports) {
     }
     state.cameraFitting = false;
     cameraAnimating = false;
+  }
+
+  function resetCameraFitLock() {
+    clearCameraFitTimers();
     // 仅本段藏过钉才恢复；未藏钉不要无故 toggle 淡入。
     // 归位/切年常先清锁。若同栈随后 beginCameraFit，会取消这次恢复，避免闪一下。
     if (cameraFitHidePins) {
@@ -2027,21 +2032,29 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   /** 所有相机动画共用忙锁：期间 zoomend 不 replan；结束再钉一次。
-   *  opts.hidePins：总览 fit / 摊开聚合等大幅换形态时藏钉；easeCameraTo（关记录 restore、进地点、定位）不藏。 */
+   *  opts.hidePins：总览 fit / 摊开聚合等大幅换形态时藏钉；easeCameraTo（关记录 restore、进地点、定位）不藏。
+   *  若上一段 hidePins 尚未显钉就立刻接下一段：要藏则保持藏；不要藏则本段结束后再显（避免钉层一直透明）。 */
   function beginCameraFit(duration, opts) {
     opts = opts || {};
     var hidePins = !!opts.hidePins;
     var ms = duration == null ? cameraAnimDuration() : duration;
     if (reducedMotion()) ms = 0;
-    resetCameraFitLock();
-    state.cameraFitting = true;
-    cameraAnimating = true;
-    cameraFitHidePins = hidePins;
+    // 链式：上一段仍在忙锁且藏过钉，或 reset 已预约显钉（同栈随后 begin 会清掉 timer）——都要带走「待显」语义。
+    var carryHidden = (state.cameraFitting && cameraFitHidePins) || !!pinRevealTimer;
+    clearCameraFitTimers();
     if (pinRevealTimer) {
       window.clearTimeout(pinRevealTimer);
       pinRevealTimer = 0;
     }
-    if (hidePins) setCameraFitPinHidden(true);
+    state.cameraFitting = true;
+    cameraAnimating = true;
+    if (hidePins) {
+      cameraFitHidePins = true;
+      setCameraFitPinHidden(true);
+    } else {
+      // 本段不主动藏；若仍带着上一段隐藏态，保持 flag，等 endCameraFit 再显。
+      cameraFitHidePins = carryHidden;
+    }
     var gen = cameraFitGen;
     function unlock() {
       if (gen !== cameraFitGen) return;
@@ -2326,7 +2339,8 @@ if (typeof module !== "undefined" && module.exports) {
     } catch (e3) {
       /* ignore */
     }
-    function ensureZoom() {
+    // 与腾讯相同：在首段忙锁超时前用 easeCameraTo 补缩放，走同一套 hidePins 承接，避免钉层一直透明。
+    window.setTimeout(function () {
       if (!state.map || state.provider !== "mapbox") return;
       var after = 0;
       try {
@@ -2336,26 +2350,8 @@ if (typeof module !== "undefined" && module.exports) {
       }
       if (after >= minZoom - 0.05) return;
       var center = b.getCenter();
-      try {
-        state.map.easeTo({
-          center: [center.lng, center.lat],
-          zoom: minZoom,
-          duration: duration,
-          essential: true,
-        });
-      } catch (e5) {
-        /* ignore */
-      }
-    }
-    if (duration <= 0) {
-      ensureZoom();
-    } else {
-      try {
-        state.map.once("moveend", ensureZoom);
-      } catch (e6) {
-        window.setTimeout(ensureZoom, duration + 40);
-      }
-    }
+      easeCameraTo(center.lat, center.lng, minZoom, 0, duration, 0);
+    }, Math.max(duration, 50) + 40);
   }
 
   function handleClusterClick(plan) {

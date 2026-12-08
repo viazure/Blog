@@ -1059,14 +1059,23 @@ function main() {
     const endBody = (map.match(/function endCameraFit\(\) \{[\s\S]*?\n  \}\n/) || [""])[0];
     if (!beginBody) fail("找不到 beginCameraFit");
     if (!/opts\.hidePins|hidePins/.test(beginBody)) fail("beginCameraFit 应按 opts.hidePins 决定是否藏钉");
-    if (!/if \(hidePins\) setCameraFitPinHidden\(true\)/.test(beginBody)) {
+    if (!/if \(hidePins\) \{[\s\S]*setCameraFitPinHidden\(true\)/.test(beginBody)) {
       fail("beginCameraFit 仅 hidePins 时才藏钉，不要无条件藏");
+    }
+    if (!/clearCameraFitTimers\(\)/.test(beginBody)) {
+      fail("beginCameraFit 应 clearCameraFitTimers，不要 resetCameraFitLock（避免预约显钉被立刻取消）");
+    }
+    if (!/carryHidden/.test(beginBody) || !/cameraFitHidePins = carryHidden/.test(beginBody)) {
+      fail("hidePins 段后立刻 easeCameraTo 应承接 carryHidden，结束时才能显钉");
     }
     if (!/wasHidden/.test(endBody) || !/if \(wasHidden\) setCameraFitPinHidden\(false\)/.test(endBody)) {
       fail("endCameraFit 仅本段藏过钉才恢复钉层，避免 restore 淡入");
     }
     if (!/replanPins\(\);[\s\S]*wasHidden/.test(endBody)) {
       fail("endCameraFit 应在 replanPins 之后再恢复钉层，避免闪两下");
+    }
+    if (!/function clearCameraFitTimers\(/.test(map) || !/function resetCameraFitLock\(/.test(map)) {
+      fail("应同时有 clearCameraFitTimers 与 resetCameraFitLock");
     }
   }
   {
@@ -1085,6 +1094,12 @@ function main() {
     if (!expandBody) fail("找不到 expandClusterView");
     if (!/beginCameraFit\(duration, \{ hidePins: true \}\)/.test(expandBody)) {
       fail("摊开聚合 fit 仍应 hidePins: true");
+    }
+    if ((expandBody.match(/easeCameraTo\(/g) || []).length < 2) {
+      fail("摊开聚合腾讯/Mapbox 补缩放都应走 easeCameraTo，以便承接 hidePins");
+    }
+    if (/once\("moveend", ensureZoom\)/.test(expandBody)) {
+      fail("Mapbox 补缩放不要单独绑 moveend ensureZoom，应与腾讯一样 timeout + easeCameraTo");
     }
   }
   if (!/\.fp-map\.fp-map--camera-fit \.fp-pin-wrap[\s\S]{0,120}opacity:\s*0/.test(scss)) {
