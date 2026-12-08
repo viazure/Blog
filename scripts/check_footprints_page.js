@@ -313,7 +313,7 @@ function checkPage() {
     fail("缺少面板开关（打开/关闭）");
   }
   if (!hasClass(html, "fp-page")) fail("足迹页根节点应带 .fp-page（整幅布局）");
-  if (!/data-fp-nav-mode="compact"/.test(html)) {
+  if (!hasAttrValue(html, "data-fp-nav-mode", "compact")) {
     fail("足迹导航 SSR 默认应为 compact");
   }
   if (!/\bfp-nav-brand\b/.test(html)) {

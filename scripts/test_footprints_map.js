@@ -807,14 +807,14 @@ function main() {
   if (!/function resetCameraFitLock\(/.test(map)) {
     fail("相机忙锁应可在连点切年时重置");
   }
-  if (!/beginCameraFit\(duration\)/.test(map)) {
+  if (!/beginCameraFit\(duration(?:,| \|\|)/.test(map)) {
     fail("相机忙锁应按动画 duration 计时，不要写死 800ms");
   }
   if (!/once\("moveend"/.test(map)) {
     fail("忙锁结束应绑 Mapbox moveend，不能只信 setTimeout");
   }
   {
-    const lockBody = (map.match(/function beginCameraFit\(duration\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const lockBody = (map.match(/function beginCameraFit\(duration(?:,\s*opts)?\) \{[\s\S]*?\n  \}\n/) || [""])[0];
     const tmPart = lockBody.slice(lockBody.indexOf('provider === "tencent"'));
     if (!/tm\.on\("moveend", onTmEnd\)/.test(tmPart)) {
       fail("腾讯忙锁结束应听 moveend（与动画结束同时），不要用中途/停稳后都会触发的 idle");
@@ -1055,11 +1055,36 @@ function main() {
     fail("相机忙锁应切换钉层隐藏类 fp-map--camera-fit");
   }
   {
-    const beginBody = (map.match(/function beginCameraFit\(duration\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const beginBody = (map.match(/function beginCameraFit\(duration(?:,\s*opts)?\) \{[\s\S]*?\n  \}\n/) || [""])[0];
     const endBody = (map.match(/function endCameraFit\(\) \{[\s\S]*?\n  \}\n/) || [""])[0];
-    if (!/setCameraFitPinHidden\(true\)/.test(beginBody)) fail("beginCameraFit 应藏钉");
-    if (!/replanPins\(\);[\s\S]*setCameraFitPinHidden\(false\)/.test(endBody)) {
+    if (!beginBody) fail("找不到 beginCameraFit");
+    if (!/opts\.hidePins|hidePins/.test(beginBody)) fail("beginCameraFit 应按 opts.hidePins 决定是否藏钉");
+    if (!/if \(hidePins\) setCameraFitPinHidden\(true\)/.test(beginBody)) {
+      fail("beginCameraFit 仅 hidePins 时才藏钉，不要无条件藏");
+    }
+    if (!/wasHidden/.test(endBody) || !/if \(wasHidden\) setCameraFitPinHidden\(false\)/.test(endBody)) {
+      fail("endCameraFit 仅本段藏过钉才恢复钉层，避免 restore 淡入");
+    }
+    if (!/replanPins\(\);[\s\S]*wasHidden/.test(endBody)) {
       fail("endCameraFit 应在 replanPins 之后再恢复钉层，避免闪两下");
+    }
+  }
+  {
+    const easeBody = (map.match(/function easeCameraTo\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!easeBody) fail("找不到 easeCameraTo");
+    if (/hidePins\s*:\s*true/.test(easeBody)) fail("easeCameraTo（含 restoreSavedCamera）不应藏钉");
+    if (!/beginCameraFit\(duration \|\| 0\)/.test(easeBody)) {
+      fail("easeCameraTo 仍应走 beginCameraFit 忙锁，只是默认不藏钉");
+    }
+    const fitBody = (map.match(/function fitToPoints\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!fitBody) fail("找不到 fitToPoints");
+    if (!/beginCameraFit\(duration, \{ hidePins: true \}\)/.test(fitBody)) {
+      fail("fitToPoints 仍应 hidePins: true");
+    }
+    const expandBody = (map.match(/function expandClusterView\([\s\S]*?\n  \}\n/) || [""])[0];
+    if (!expandBody) fail("找不到 expandClusterView");
+    if (!/beginCameraFit\(duration, \{ hidePins: true \}\)/.test(expandBody)) {
+      fail("摊开聚合 fit 仍应 hidePins: true");
     }
   }
   if (!/\.fp-map\.fp-map--camera-fit \.fp-pin-wrap[\s\S]{0,120}opacity:\s*0/.test(scss)) {

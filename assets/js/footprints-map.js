@@ -1982,8 +1982,10 @@ if (typeof module !== "undefined" && module.exports) {
   var cameraFitGen = 0;
   var cameraFitUnbind = null;
   var pinRevealTimer = 0;
+  /** 本段相机动画是否藏过钉；easeCameraTo / restore 路径不藏。 */
+  var cameraFitHidePins = false;
 
-  /** 相机忙锁期间藏钉层（不是整张底图）。停稳并完成重钉后再淡入。 */
+  /** 相机忙锁期间可选藏钉层（不是整张底图）。停稳并完成重钉后再淡入。 */
   function setCameraFitPinHidden(hidden) {
     if (!host || !host.classList) return;
     host.classList.toggle("fp-map--camera-fit", !!hidden);
@@ -2016,22 +2018,30 @@ if (typeof module !== "undefined" && module.exports) {
     }
     state.cameraFitting = false;
     cameraAnimating = false;
+    // 仅本段藏过钉才恢复；未藏钉不要无故 toggle 淡入。
     // 归位/切年常先清锁。若同栈随后 beginCameraFit，会取消这次恢复，避免闪一下。
-    schedulePinRevealIfUnlocked();
+    if (cameraFitHidePins) {
+      cameraFitHidePins = false;
+      schedulePinRevealIfUnlocked();
+    }
   }
 
-  /** 所有相机动画共用忙锁：期间 zoomend 不 replan；结束再钉一次。 */
-  function beginCameraFit(duration) {
+  /** 所有相机动画共用忙锁：期间 zoomend 不 replan；结束再钉一次。
+   *  opts.hidePins：总览 fit / 摊开聚合等大幅换形态时藏钉；easeCameraTo（关记录 restore、进地点、定位）不藏。 */
+  function beginCameraFit(duration, opts) {
+    opts = opts || {};
+    var hidePins = !!opts.hidePins;
     var ms = duration == null ? cameraAnimDuration() : duration;
     if (reducedMotion()) ms = 0;
     resetCameraFitLock();
     state.cameraFitting = true;
     cameraAnimating = true;
+    cameraFitHidePins = hidePins;
     if (pinRevealTimer) {
       window.clearTimeout(pinRevealTimer);
       pinRevealTimer = 0;
     }
-    setCameraFitPinHidden(true);
+    if (hidePins) setCameraFitPinHidden(true);
     var gen = cameraFitGen;
     function unlock() {
       if (gen !== cameraFitGen) return;
@@ -2111,13 +2121,15 @@ if (typeof module !== "undefined" && module.exports) {
     if (!state.cameraFitting) return;
     state.cameraFitting = false;
     cameraAnimating = false;
+    var wasHidden = cameraFitHidePins;
+    cameraFitHidePins = false;
     replanPins();
-    // 隐藏态下完成增量重钉，再淡入，避免停稳后连闪两下。
+    // 仅本段藏过钉：隐藏态下完成增量重钉，再淡入，避免停稳后连闪两下。
     if (pinRevealTimer) {
       window.clearTimeout(pinRevealTimer);
       pinRevealTimer = 0;
     }
-    setCameraFitPinHidden(false);
+    if (wasHidden) setCameraFitPinHidden(false);
   }
 
   function fitToPoints(points) {
@@ -2136,8 +2148,8 @@ if (typeof module !== "undefined" && module.exports) {
       if (!any) return Promise.resolve();
       return whenMapIdle().then(function () {
         if (!state.map || state.provider !== "tencent") return;
-        // 先飞镜头，动画期间不拆钉；图片加载也不堵在这条链上。
-        beginCameraFit(duration);
+        // 先飞镜头，动画期间藏钉；图片加载也不堵在这条链上。
+        beginCameraFit(duration, { hidePins: true });
         state.map.fitBounds(bounds, { padding: fitPadding(), maxZoom: 12, duration: duration });
       });
     }
@@ -2148,7 +2160,7 @@ if (typeof module !== "undefined" && module.exports) {
     });
     return whenMapIdle().then(function () {
       if (!state.map || state.provider !== "mapbox") return;
-      beginCameraFit(duration);
+      beginCameraFit(duration, { hidePins: true });
       state.map.fitBounds(mbBounds, {
         padding: fitPadding(),
         maxZoom: 12,
@@ -2261,7 +2273,7 @@ if (typeof module !== "undefined" && module.exports) {
     var duration = cameraAnimDuration();
     // 至少再推进约两级，否则低缩放大簇 fitBounds 视野几乎不变。
     var minZoom = Math.min(12, beforeZoom + 2.25);
-    beginCameraFit(duration);
+    beginCameraFit(duration, { hidePins: true });
 
     if (state.provider === "tencent") {
       var TMap = window.TMap;
