@@ -331,8 +331,10 @@ ID 一旦公开就是冻结的：改地点名可以，改 ID 会让旧深链与�
  （`geo.datav.aliyun.com/areas_v3/bound`，文档写数据来源于高德、「供学习交流使用」；
   川川 2026-12-06 确认与 hyoban 用同一来源）拉取地级市与省级（直辖市/港澳台整块），
   mapshaper 简化 **8%** keep-shapes（本站不做扫光，可比 hyoban 的 30% 更粗），
-  GCJ-02→WGS84（台湾保持 WGS84）。世界掩膜用「整幅世界 − 中国外轮廓」**合并为 1 个**
-  `fogged` 面（不用 hyoban 的 10° 瓦片），不写 `cx`/`cy`，`precision=0.001`。
+  GCJ-02→WGS84（台湾保持 WGS84）。世界掩膜语义仍是「整幅世界 − 中国外轮廓」、**合并为 1 个**
+  `fogged` feature（不用 hyoban 的 10° 瓦片）；几何上会拆成无洞外框矩形 + 紧贴中国
+  bbox 的带洞面，避免「±180 外环挖洞」在腾讯 Tessellation 上拉出跨太平洋 Steiner bridge
+  （斜黑带）。不写 `cx`/`cy`，`precision=0.001`。运行时 `normalizeFogRegions` 再兜一层。
   产出 `static/footprints/cities.json`（约 **0.7MB** 原始；CDN/宿主 gzip 后约 **0.19MB**），
   `/footprints/cities.json` 短缓存 + SWR。**页面运行时不调 DataV / 高德 / PlaceSearch /
   Geocoder，也不加载腾讯 `libraries=service`。**

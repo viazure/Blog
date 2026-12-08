@@ -130,6 +130,41 @@ function main() {
     pass("featuresWithOpacity 标注正确");
   }
 
+  // 斜黑带回归：世界外环 ±180 挖洞会在 (180,85)→台湾洞 拉 Steiner bridge
+  const badWorld = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-180, -85],
+        [180, -85],
+        [180, 85],
+        [-180, 85],
+        [-180, -85],
+      ],
+      [
+        [120, 20],
+        [120, 30],
+        [130, 30],
+        [130, 20],
+        [120, 20],
+      ].reverse(),
+    ],
+  };
+  if (!fog.hasAntimeridianSpan(badWorld)) fail("应检出跨日界线长边");
+  else pass("hasAntimeridianSpan 检出 ±180 外环");
+  const fixed = fog.normalizeFogMaskGeometry(badWorld);
+  if (fog.hasAntimeridianSpan(fixed)) fail("normalize 后仍有跨日界线长边");
+  else if (!fixed || (fixed.type !== "MultiPolygon" && fixed.type !== "Polygon")) {
+    fail("normalize 应返回 Polygon/MultiPolygon");
+  } else {
+    const parts = fixed.type === "Polygon" ? [fixed.coordinates] : fixed.coordinates;
+    const withHoles = parts.filter((p) => p.length > 1);
+    const frames = parts.filter((p) => p.length === 1);
+    if (withHoles.length !== 1 || frames.length < 1) {
+      fail("normalize 应为无洞外框 + 一个带洞中心，实际 holes=" + withHoles.length + " frames=" + frames.length);
+    } else pass("normalizeFogMaskGeometry 拆成外框+紧 bbox 带洞");
+  }
+
   if (fs.existsSync(CITIES)) {
     const zlib = require("zlib");
     const buf = fs.readFileSync(CITIES);
@@ -140,6 +175,10 @@ function main() {
     else pass("cities.json 含 " + n + " 座城市区划");
     if (outside !== 1) fail("outside 应合并为 1 个面，实际 " + outside);
     else pass("outside 已合并为 1 个面");
+    const fogged = (cities.features || []).find((f) => f.properties && f.properties.fogged);
+    if (!fogged || fog.hasAntimeridianSpan(fogged.geometry)) {
+      fail("cities.json fogged 不得含跨日界线长边（斜黑带）");
+    } else pass("cities.json fogged 无跨日界线长边");
     if (buf.length > 1200 * 1024) fail("cities.json 原始体积过大：" + buf.length);
     const gz = zlib.gzipSync(buf, { level: 9 });
     if (gz.length > 400 * 1024) fail("cities.json gzip 过大：" + gz.length);

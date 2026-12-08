@@ -2672,9 +2672,14 @@ if (typeof module !== "undefined" && module.exports) {
     return new Promise(function (resolve, reject) {
       whenIdle(function () {
         try {
+          var api = fogApi();
           var geojson = JSON.parse(text);
-          state.fogRegionsText = text;
+          // 拆掉「世界外环 + 中国洞」的跨太平洋 Steiner bridge（腾讯上呈斜黑带）
+          if (api && api.normalizeFogRegions) {
+            geojson = api.normalizeFogRegions(geojson);
+          }
           state.fogRegions = geojson;
+          state.fogRegionsText = JSON.stringify(geojson);
           resolve(geojson);
         } catch (err) {
           reject(err);
