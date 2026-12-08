@@ -3138,9 +3138,12 @@ html.dark {
   }
 
   .fp-page[data-fp-place] .fp-stage[data-fp-list-open] > .fp-years {
-    /* 地点 sheet 更高：图例可藏，地图条带留给选中钉 */
+    /* 地点 sheet 更高：图例可藏，地图条带留给选中钉。
+       bottom 钉回贴底并关掉过渡，避免关地点时从 sheet 上方滑回像飞入。 */
     opacity: 0;
     pointer-events: none;
+    bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    transition: none;
   }
 
   /* ---------- 底部 sheet ---------- */
