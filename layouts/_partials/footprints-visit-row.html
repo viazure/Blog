@@ -36,7 +36,7 @@
         <div class="fp-shots">
             {{- range $i, $p := $photos }}
             <span class="fp-shot-wrap">
-                <img class="fp-shot" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" draggable="false" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ $p.caption | default $row.name }}" data-fp-shot-index="{{ $i }}">
+                <img class="fp-shot" src="{{ $p.asset }}" alt="{{ $p.caption | default $row.name }}"{{ with $p.caption }} title="{{ . }}"{{ end }}{{ with $p.video }} data-lightbox-video="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" draggable="false" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ $p.caption | default $row.name }}" data-fp-shot-index="{{ $i }}">
             </span>
             {{- end }}
         </div>

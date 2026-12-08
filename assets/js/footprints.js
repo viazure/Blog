@@ -439,6 +439,7 @@ if (typeof module !== "undefined" && module.exports) {
           esc(alt) +
           '"' +
           (p.caption ? ' title="' + esc(p.caption) + '"' : "") +
+          (p.video ? ' data-lightbox-video="' + esc(p.video) + '"' : "") +
           ' width="128" height="128" loading="lazy" decoding="async" draggable="false" tabindex="0" role="button"' +
           ' aria-label="' +
           esc(text("photo_open", "打开照片") + "：" + alt) +
@@ -474,7 +475,8 @@ if (typeof module !== "undefined" && module.exports) {
             ":" +
             photos
               .map(function (p) {
-                return p && p.asset ? p.asset : "";
+                if (!p || !p.asset) return "";
+                return p.video ? p.asset + "|" + p.video : p.asset;
               })
               .join(",")
           );

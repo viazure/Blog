@@ -57,7 +57,7 @@
                  tabindex + role=button 让键盘也能开（footprints.js 把 Enter/Space 转成 click）。 */}}
             <div class="fp-shots">
                 {{- range $photos }}
-                <img class="fp-shot" src="{{ .asset }}" alt="{{ .caption | default $row.name }}"{{ with .caption }} title="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ .caption | default $row.name }}">
+                <img class="fp-shot" src="{{ .asset }}" alt="{{ .caption | default $row.name }}"{{ with .caption }} title="{{ . }}"{{ end }}{{ with .video }} data-lightbox-video="{{ . }}"{{ end }} width="128" height="128" loading="lazy" decoding="async" tabindex="0" role="button" aria-label="{{ T "footprints.photo_open" }}：{{ .caption | default $row.name }}">
                 {{- end }}
             </div>
             {{- end }}

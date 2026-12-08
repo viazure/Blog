@@ -92,9 +92,32 @@ article .page-content a img {
   pointer-events: auto;
 }
 
+// 实况视频叠在静图上，复用同一旋转变量与宽高，事件穿透以保留标题悬停和点空白关闭。
+.lb-video {
+  --lb-rot: 0deg;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: 96vw;
+  max-height: 96vh;
+  object-fit: contain;
+  border-radius: 0;
+  user-select: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--lb-rot));
+  pointer-events: none;
+  transition: opacity 0.16s ease-out;
+}
+
+.lb-video.is-ready {
+  opacity: 1;
+}
+
 // 旋转 90/270 后，限制的是旋转前的盒子，所以对调宽高。
 .lb-overlay.is-rot-90 .lb-img,
-.lb-overlay.is-rot-270 .lb-img {
+.lb-overlay.is-rot-270 .lb-img,
+.lb-overlay.is-rot-90 .lb-video,
+.lb-overlay.is-rot-270 .lb-video {
   max-width: 96vh;
   max-height: 96vw;
 }
@@ -116,7 +139,8 @@ article .page-content a img {
   margin: auto;
 }
 
-.lb-overlay.is-original .lb-img {
+.lb-overlay.is-original .lb-img,
+.lb-overlay.is-original .lb-video {
   max-width: none;
   max-height: none;
 }
@@ -205,7 +229,8 @@ article .page-content a img {
   background: $go-top-bg-hover;
 }
 
-.lb-arrow[hidden] {
+.lb-arrow[hidden],
+.lb-tool[hidden] {
   display: none;
 }
 
@@ -245,6 +270,29 @@ article .page-content a img {
   font-weight: 450;
   letter-spacing: -0.03em;
   line-height: 1;
+}
+
+// 实况按钮并入右上角工具条；仅当前项带 video 时显示。
+.lb-live {
+  width: auto;
+  padding: 0 14px;
+  border-radius: 999px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1;
+  white-space: nowrap;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+}
+
+.lb-live.is-playing {
+  color: $chrome-ink;
+  background: $go-top-bg-hover;
 }
 
 .lb-prev {
@@ -338,6 +386,12 @@ article .page-content a img {
     background: $dark-go-top-bg-hover;
   }
 
+  // 播放中用纯白字与加深毛玻璃底，与悬停态一致、无额外彩色。
+  .lb-live.is-playing {
+    color: $white;
+    background: $dark-go-top-bg-hover;
+  }
+
   .lb-counter {
     background: rgba(0, 0, 0, 0.28);
     color: rgba($white, 0.72);
@@ -368,7 +422,8 @@ html.dark {
   .lb-arrow,
   .lb-tool,
   .lb-title,
-  .lb-counter {
+  .lb-counter,
+  .lb-video {
     transition: none;
   }
 }
@@ -379,6 +434,12 @@ html.dark {
   .lb-close {
     width: 36px;
     height: 36px;
+  }
+
+  .lb-tool.lb-live {
+    width: auto;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .lb-arrow {
