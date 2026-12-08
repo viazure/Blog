@@ -1630,6 +1630,25 @@ html.dark .fp-year-chip-dot {
   overflow: visible !important;
   will-change: auto;
   touch-action: manipulation;
+  /* 只过渡透明度：相机忙锁结束后钉层淡入。不要过渡 transform，定位仍由 overlay 每帧写。 */
+  transition: opacity 100ms ease-out;
+}
+
+/* 飞镜期间藏钉层，底图照常动。立刻透明，停稳去掉该类后按上面的 100ms 淡入。 */
+.fp-map.fp-map--camera-fit .fp-pin-wrap {
+  opacity: 0;
+  transition: none;
+}
+
+.fp-map.fp-map--camera-fit .fp-pin-wrap .fp-pin,
+.fp-map.fp-map--camera-fit .fp-pin-wrap .fp-pin * {
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-map .fp-pin-wrap {
+    transition: none;
+  }
 }
 
 .fp-map .mapboxgl-marker {

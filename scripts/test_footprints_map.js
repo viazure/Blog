@@ -1015,6 +1015,82 @@ function main() {
   }
   pass("总览/按年副标题含城市数，SSR 与 JS 计数约定一致");
 
+
+  // A/B/C：钉面缩略、忙锁藏钉、overlay 尺寸缓存
+  {
+    const api = require(MAP_JS);
+    if (!api || typeof api.pinCoverThumbUrl !== "function") {
+      fail("应导出 pinCoverThumbUrl 供钉面缩略断言");
+    } else {
+      const src = "https://webpimg.viazure.cc/IMG_20240325_194842.jpg";
+      const got = api.pinCoverThumbUrl(src);
+      if (got !== src + "?width=128") fail("webpimg 钉面应加 ?width=128，实际 " + got);
+      const webp = "https://webpimg.viazure.cc/a.webp";
+      if (api.pinCoverThumbUrl(webp) !== webp + "?width=128") fail("webp 钉面也应加 ?width=128");
+      if (api.pinCoverThumbUrl(src + "?width=64") !== src + "?width=64") {
+        fail("已有 width 的地址不应再叠一层");
+      }
+      if (api.pinCoverThumbUrl("/images/footprints/sample-green.jpg") !== "/images/footprints/sample-green.jpg") {
+        fail("站内相对图不应改写");
+      }
+      if (api.pinCoverThumbUrl("https://example.com/a.jpg") !== "https://example.com/a.jpg") {
+        fail("非 webpimg 域名不应改写");
+      }
+      if (api.pinCoverThumbUrl("http://webpimg.viazure.cc/a.jpg") !== "http://webpimg.viazure.cc/a.jpg") {
+        fail("非 https 不应改写");
+      }
+      pass("钉面封面只给 https://webpimg.viazure.cc 加 ?width=128");
+    }
+  }
+  if (!/function pinImageEl\(url\) \{[\s\S]*?pinCoverThumbUrl\(url\)/.test(map)) {
+    fail("钉面 pinImageEl 应走 pinCoverThumbUrl");
+  }
+  if (!/data-fp-full-src/.test(map) || !/addEventListener\("error", img\._fpThumbFallback\)/.test(map)) {
+    fail("缩略失败应回退原图");
+  }
+  if (/fp-shot[\s\S]{0,80}pinCoverThumbUrl/.test(fp)) {
+    fail("列表缩略图不应改走钉面缩略，灯箱读的是列表 img src");
+  }
+  if (!/fp-map--camera-fit/.test(map) || !/function setCameraFitPinHidden\(/.test(map)) {
+    fail("相机忙锁应切换钉层隐藏类 fp-map--camera-fit");
+  }
+  {
+    const beginBody = (map.match(/function beginCameraFit\(duration\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    const endBody = (map.match(/function endCameraFit\(\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+    if (!/setCameraFitPinHidden\(true\)/.test(beginBody)) fail("beginCameraFit 应藏钉");
+    if (!/replanPins\(\);[\s\S]*setCameraFitPinHidden\(false\)/.test(endBody)) {
+      fail("endCameraFit 应在 replanPins 之后再恢复钉层，避免闪两下");
+    }
+  }
+  if (!/\.fp-map\.fp-map--camera-fit \.fp-pin-wrap[\s\S]{0,120}opacity:\s*0/.test(scss)) {
+    fail("忙锁期间钉层应为 opacity 0");
+  }
+  if (!/transition:\s*opacity 100ms/.test(scss)) {
+    fail("钉层淡入应为约 100ms 的 opacity 过渡");
+  }
+  if (!/prefers-reduced-motion:\s*reduce[\s\S]{0,180}\.fp-map \.fp-pin-wrap[\s\S]{0,80}transition:\s*none/.test(scss)) {
+    fail("prefers-reduced-motion 时钉层不要淡入动画");
+  }
+  {
+    const upd = stripComments((map.match(/FpPinOverlay\.prototype\.updateDOM = function \(\) \{[\s\S]*?\n    \};/) || [""])[0]);
+    if (!upd) fail("找不到 FpPinOverlay.updateDOM");
+    const reads = upd.match(/offsetWidth|offsetHeight/g) || [];
+    if (!/_fpSizeDirty/.test(upd) || !/_fpSizeW/.test(upd)) {
+      fail("updateDOM 应缓存宽高，尺寸变化时再量");
+    }
+    if (reads.length < 2) fail("updateDOM 仍应在脏时读取 offsetWidth/offsetHeight");
+    // 缓存命中路径不应无条件每帧量：测量应包在 dirty 判断里
+    const dirtyAt = upd.indexOf("_fpSizeDirty");
+    const measureAt = upd.indexOf("offsetWidth");
+    if (dirtyAt < 0 || measureAt < 0 || dirtyAt > measureAt) {
+      fail("offsetWidth 应位于尺寸脏检查之后");
+    }
+  }
+  if (!/ResizeObserver/.test(map) || !/function markOverlaySizesDirty\(/.test(map)) {
+    fail("overlay 尺寸缓存应在元素尺寸变化或窗口 resize 时失效");
+  }
+  pass("忙锁藏钉、停稳淡入，腾讯 overlay 宽高已缓存");
+
   if (failed) {
     console.error("map adapter tests FAILED (" + failed + ")");
     process.exit(1);

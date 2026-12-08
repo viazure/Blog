@@ -50,11 +50,33 @@ function createGenerationGate() {
   };
 }
 
+/**
+ * 钉面封面缩略。webpimg.viazure.cc（WebP Cloud）认 ?width=，不认 ?w= / ?height=。
+ * 照片钉 / 聚合脸约 38–42 CSS px，窄屏选中约 1.5 倍；128 覆盖 3x 未选中，体积仍是几 KB。
+ * 非该 https 域名、解析失败、已带 width 的地址原样返回。灯箱与列表不要走这里。
+ */
+var PIN_COVER_THUMB_WIDTH = 128;
+
+function pinCoverThumbUrl(url) {
+  if (!url || typeof url !== "string") return url || "";
+  try {
+    var parsed = new URL(url, "https://viazure.cc/");
+    if (parsed.protocol !== "https:") return url;
+    if (parsed.hostname !== "webpimg.viazure.cc") return url;
+    if (parsed.searchParams.has("width")) return url;
+    parsed.searchParams.set("width", String(PIN_COVER_THUMB_WIDTH));
+    return parsed.toString();
+  } catch (e) {
+    return url;
+  }
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     tencentDefaultControlIdsToRemove: tencentDefaultControlIdsToRemove,
     removeTencentDefaultControls: removeTencentDefaultControls,
     createGenerationGate: createGenerationGate,
+    pinCoverThumbUrl: pinCoverThumbUrl,
   };
 }
 
@@ -579,6 +601,7 @@ if (typeof module !== "undefined" && module.exports) {
   }
 
   function resizeMap() {
+    markOverlaySizesDirty();
     if (!state.map) return;
     try {
       if (typeof state.map.resize === "function") state.map.resize();
@@ -957,15 +980,30 @@ if (typeof module !== "undefined" && module.exports) {
     return typeof window !== "undefined" ? window.FootprintsImgPool : null;
   }
 
-  /** 优先取出已解码的钉图，避免切年 / 重算聚合时再下一次、抢主线程。 */
+  function bindPinThumbFallback(img, original, thumb) {
+    if (!img || !original || !thumb || original === thumb) return;
+    img.setAttribute("data-fp-full-src", original);
+    if (img._fpThumbFallback) return;
+    img._fpThumbFallback = function () {
+      var full = img.getAttribute("data-fp-full-src") || "";
+      if (!full) return;
+      if ((img.getAttribute("src") || "") === full) return;
+      img.src = full;
+    };
+    img.addEventListener("error", img._fpThumbFallback);
+  }
+
+  /** 优先取出已解码的钉图，避免切年 / 重算聚合时再下一次、抢主线程。钉面用 CDN 缩略，失败回原图。 */
   function pinImageEl(url) {
     var pool = imgPool();
-    var img = pool && pool.acquire ? pool.acquire(url, "fp-pin-img") : null;
+    var thumb = pinCoverThumbUrl(url);
+    var img = pool && pool.acquire ? pool.acquire(thumb, "fp-pin-img") : null;
     if (!img) {
       img = document.createElement("img");
       img.className = "fp-pin-img";
-      if (url) img.src = url;
+      if (thumb) img.src = thumb;
     }
+    bindPinThumbFallback(img, url, thumb);
     img.alt = "";
     img.draggable = false;
     img.decoding = "async";
@@ -980,6 +1018,7 @@ if (typeof module !== "undefined" && module.exports) {
         if (!entry) return;
         if (pool && pool.harvest && entry.el) pool.harvest(entry.el);
         if (entry.mb && entry.mb.remove) entry.mb.remove();
+        releaseOverlaySizeObserver(entry.overlay);
         if (entry.overlay && entry.overlay.setMap) entry.overlay.setMap(null);
       } catch (e) {
         /* 卸钉失败不阻塞 */
@@ -1192,6 +1231,40 @@ if (typeof module !== "undefined" && module.exports) {
     return points;
   }
 
+  function releaseOverlaySizeObserver(overlay) {
+    if (!overlay || !overlay._fpSizeObserver) return;
+    try {
+      overlay._fpSizeObserver.disconnect();
+    } catch (e) {
+      /* ignore */
+    }
+    overlay._fpSizeObserver = null;
+  }
+
+  function watchOverlaySize(overlay, el) {
+    if (!overlay || !el || typeof ResizeObserver === "undefined") return;
+    releaseOverlaySizeObserver(overlay);
+    try {
+      overlay._fpSizeObserver = new ResizeObserver(function () {
+        overlay._fpSizeDirty = true;
+      });
+      overlay._fpSizeObserver.observe(el);
+    } catch (e) {
+      overlay._fpSizeObserver = null;
+    }
+  }
+
+  function markOverlaySizesDirty() {
+    function mark(overlay) {
+      if (overlay) overlay._fpSizeDirty = true;
+    }
+    (state.markers || []).forEach(function (entry) {
+      if (entry) mark(entry.overlay);
+    });
+    mark(state.anchorDotOverlay);
+    mark(state.userDotOverlay);
+  }
+
   function ensureTencentOverlayClass() {
     if (state.DomOverlay || !window.TMap || !window.TMap.DOMOverlay) return state.DomOverlay;
     var TMap = window.TMap;
@@ -1205,13 +1278,26 @@ if (typeof module !== "undefined" && module.exports) {
       this.anchorMode = options.anchorMode || "center";
       this.offsetX = options.offsetX || 0;
       this.offsetY = options.offsetY || 0;
+      this._fpSizeW = 0;
+      this._fpSizeH = 0;
+      this._fpSizeDirty = true;
+      this._fpSizeObserver = null;
     };
     FpPinOverlay.prototype.createDOM = function () {
       if (this.el) {
         this.el.style.pointerEvents = "none";
         if (!this.el.style.zIndex) this.el.style.zIndex = "1101";
       }
+      this._fpSizeDirty = true;
+      watchOverlaySize(this, this.el);
       return this.el;
+    };
+    var parentOnDestroy = FpPinOverlay.prototype.onDestroy;
+    FpPinOverlay.prototype.onDestroy = function () {
+      releaseOverlaySizeObserver(this);
+      if (typeof parentOnDestroy === "function" && parentOnDestroy !== FpPinOverlay.prototype.onDestroy) {
+        parentOnDestroy.call(this);
+      }
     };
     FpPinOverlay.prototype.updateDOM = function () {
       if (!this.map || !this.dom) return;
@@ -1222,8 +1308,18 @@ if (typeof module !== "undefined" && module.exports) {
       }
       this.dom.style.overflow = "visible";
       var pixel = this.map.projectToContainer(this.position);
-      var w = this.dom.offsetWidth || 62;
-      var h = this.dom.offsetHeight || 62;
+      // offsetWidth/Height 会强制布局。镜头每帧都会进 updateDOM，尺寸只在首次、内容/断点变化时再量。
+      if (this._fpSizeDirty || !this._fpSizeW || !this._fpSizeH) {
+        var measuredW = this.dom.offsetWidth;
+        var measuredH = this.dom.offsetHeight;
+        if (measuredW && measuredH) {
+          this._fpSizeW = measuredW;
+          this._fpSizeH = measuredH;
+          this._fpSizeDirty = false;
+        }
+      }
+      var w = this._fpSizeW || 62;
+      var h = this._fpSizeH || 62;
       var ax = w / 2;
       var ay = this.anchorMode === "bottom" ? h : h / 2;
       // 定位 transform 写在外壳上，悬停 scale 只动内部 .fp-pin，避免互相覆盖与飞入动画。
@@ -1689,6 +1785,7 @@ if (typeof module !== "undefined" && module.exports) {
     try {
       if (pool && pool.harvest && entry.el) pool.harvest(entry.el);
       if (entry.mb && entry.mb.remove) entry.mb.remove();
+      releaseOverlaySizeObserver(entry.overlay);
       if (entry.overlay && entry.overlay.setMap) entry.overlay.setMap(null);
     } catch (e) {
       /* 卸钉失败不阻塞 */
@@ -1884,6 +1981,24 @@ if (typeof module !== "undefined" && module.exports) {
   var cameraFitTimer = 0;
   var cameraFitGen = 0;
   var cameraFitUnbind = null;
+  var pinRevealTimer = 0;
+
+  /** 相机忙锁期间藏钉层（不是整张底图）。停稳并完成重钉后再淡入。 */
+  function setCameraFitPinHidden(hidden) {
+    if (!host || !host.classList) return;
+    host.classList.toggle("fp-map--camera-fit", !!hidden);
+  }
+
+  function schedulePinRevealIfUnlocked() {
+    if (pinRevealTimer) {
+      window.clearTimeout(pinRevealTimer);
+      pinRevealTimer = 0;
+    }
+    pinRevealTimer = window.setTimeout(function () {
+      pinRevealTimer = 0;
+      if (!state.cameraFitting) setCameraFitPinHidden(false);
+    }, 0);
+  }
 
   function resetCameraFitLock() {
     cameraFitGen += 1;
@@ -1901,6 +2016,8 @@ if (typeof module !== "undefined" && module.exports) {
     }
     state.cameraFitting = false;
     cameraAnimating = false;
+    // 归位/切年常先清锁。若同栈随后 beginCameraFit，会取消这次恢复，避免闪一下。
+    schedulePinRevealIfUnlocked();
   }
 
   /** 所有相机动画共用忙锁：期间 zoomend 不 replan；结束再钉一次。 */
@@ -1910,6 +2027,11 @@ if (typeof module !== "undefined" && module.exports) {
     resetCameraFitLock();
     state.cameraFitting = true;
     cameraAnimating = true;
+    if (pinRevealTimer) {
+      window.clearTimeout(pinRevealTimer);
+      pinRevealTimer = 0;
+    }
+    setCameraFitPinHidden(true);
     var gen = cameraFitGen;
     function unlock() {
       if (gen !== cameraFitGen) return;
@@ -1990,6 +2112,12 @@ if (typeof module !== "undefined" && module.exports) {
     state.cameraFitting = false;
     cameraAnimating = false;
     replanPins();
+    // 隐藏态下完成增量重钉，再淡入，避免停稳后连闪两下。
+    if (pinRevealTimer) {
+      window.clearTimeout(pinRevealTimer);
+      pinRevealTimer = 0;
+    }
+    setCameraFitPinHidden(false);
   }
 
   function fitToPoints(points) {
@@ -2280,6 +2408,7 @@ if (typeof module !== "undefined" && module.exports) {
       }
     }
     state.anchorDotMb = null;
+    releaseOverlaySizeObserver(state.anchorDotOverlay);
     if (state.anchorDotOverlay && typeof state.anchorDotOverlay.setMap === "function") {
       try {
         state.anchorDotOverlay.setMap(null);
@@ -3766,6 +3895,7 @@ if (typeof module !== "undefined" && module.exports) {
       }
     }
     state.userDotMb = null;
+    releaseOverlaySizeObserver(state.userDotOverlay);
     if (state.userDotOverlay && typeof state.userDotOverlay.setMap === "function") {
       try {
         state.userDotOverlay.setMap(null);
