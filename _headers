@@ -1,0 +1,11 @@
+# Cloudflare Pages: shard JSON filenames have no hash; short cache + SWR.
+/data/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+# 边界资产路径带版本（/geo/v1/...），换版就换路径，因此可以长期缓存。
+/geo/v1/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 市界迷雾（无内容 hash；短缓存 + SWR）
+/footprints/cities.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
