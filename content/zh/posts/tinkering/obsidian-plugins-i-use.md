@@ -4,11 +4,11 @@ slug: obsidian-plugins-i-use
 author:
   - viazure
 date: 2024-11-02T19:58:19+08:00
-lastmod: 2025-09-22T16:34:06+08:00
+lastmod: 2026-12-28T11:01:40+08:00
 categories:
   - tinkering
 tags:
-  - obsidian_plugins
+  - obsidian/plugins
 share: true
 ---
 
@@ -27,7 +27,7 @@ share: true
 - [Enveloppe](https://github.com/Enveloppe/obsidian-enveloppe)：将 Obsidian 中的笔记发布为博客文章。
 - [Homepage](https://github.com/mirnovov/obsidian-homepage) ：设置软件启动时打开的页面。使用 [Dashboard++](https://github.com/TfTHacker/DashboardPlusPlus) 模板配合 Dataview 定制好了我的 Dashboard。
 - ~~[I18N](https://github.com/0011000000110010/obsidian-i18n)：翻译其他 Obsidian 的插件。开启沉浸式翻译模式时也能用于翻译笔记。~~ 已弃用，翻译内容较为依赖社区，翻译的更新频率无法与插件本身同步。
-- [Infio-Copilot](https://github.com/infiolab/infio-copilot)：类 Cursor 的 AI 辅助工具，具有智能自动补全和交互式对话功能。
+- ~~[Infio-Copilot](https://github.com/infiolab/infio-copilot)：类 Cursor 的 AI 辅助工具，具有智能自动补全和交互式对话功能。~~ 各种 agent harness 已经很好用了，而且我写自己的文章时，也不想让 AI 参与。
 - [Linter](https://github.com/platers/obsidian-linter)：格式验证及保存时格式化。
 - [Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api)：通过 REST API 与笔记交互。我主要用于搭配 [纸间书摘](https://www.xmnote.com/) 导入读书笔记。
 - [Manual Sorting](https://github.com/Kh4f/obsidian-manual-sorting)：拖拽手工排序。
